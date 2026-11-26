@@ -18,5 +18,5 @@
 
 [tools."http:mt5-bridge"]
 version = "0.3.0"
-url = "https://github.com/baysao/open-source-tradingview/releases/download/v{{ version }}/mt5-bridge-v{{ version }}-windows-x64.zip"
+url = "https://github.com/baysao/vtradingview/releases/download/v{{ version }}/mt5-bridge-v{{ version }}-windows-x64.zip"
 # The archive holds one file, `mt5-bridge.exe`, already named as the tool key expects.

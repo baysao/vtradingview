@@ -126,7 +126,7 @@ bash /opt/vtv/repo/ops/deploy.sh
 
 The prebuilt route uses `mise.toml`'s `[tools."http:vtv"]`: the release workflow
 (`.github/workflows/release.yml`, triggered by a `vX.Y.Z` tag) publishes
-`vtv-vX.Y.Z-linux-{x64,arm64}.tar.gz` from `baysao/open-source-tradingview`, and mise installs
+`vtv-vX.Y.Z-linux-{x64,arm64}.tar.gz` from `baysao/vtradingview`, and mise installs
 that asset under `~/.local/share/mise/installs/http-vtv/<version>/`. `--from-mise` pins the
 version with `mise use` and swaps in `mise which vtv`, so a rollback is the same one-liner as
 before. A deploy is then: tag → CI publishes → `ops/deploy.sh --from-mise <version>`.
