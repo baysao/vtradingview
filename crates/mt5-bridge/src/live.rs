@@ -300,11 +300,13 @@ mod tests {
             .expect("deadline answer");
         assert!(started.elapsed() >= policy().idle.min(policy().wait));
         assert_eq!(set.len(), 1, "one entry for the pair, not two");
-        // One poller over that window: the bar is static (advance 1 in a million calls), so a
-        // second spawned poller would roughly double the terminal calls below.
+        // One poller over that window: each iteration reads bars AND the last tick (two
+        // terminal calls) at a 10 ms cadence, and the window is capped by the 400 ms
+        // deadline, so one poller tops out near 80 calls; a second spawned poller would
+        // push it past 140. The bar is static (advance 1 in a million calls).
         let calls = fs.calls();
         assert!(
-            calls < 60,
+            calls < 120,
             "one shared poller made {calls} calls over the parked window"
         );
     }
