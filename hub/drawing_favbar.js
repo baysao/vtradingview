@@ -1,10 +1,10 @@
-// TradeX: floating favourites toolbar for drawing tools (TradingView-style), 2026-11-15.
+// VTradingView: floating favourites toolbar for drawing tools (TradingView-style), 2026-11-15.
 // Star a tool in the left drawing toolbar's flyout and it appears on a small floating bar over the chart.
 // Click a button to arm that tool (click again to disarm). Drag the grip to move the bar; double-click the grip to
 // switch between horizontal and vertical. Stars and bar position are kept in localStorage, so they survive a reload.
 // Vela calls ws.drawToolbar.setFavorites / setActiveTool for every chart cell, so the bar hooks those two calls.
 (function () {
-  const FAV_KEY = "tradexDrawFavs", POS_KEY = "tradexFavBar";
+  const FAV_KEY = "vtradingviewDrawFavs", POS_KEY = "vtradingviewFavBar";
   const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (_) { return d; } };
   const keep = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} };
 
@@ -130,5 +130,5 @@
   }
 
   window.addEventListener("resize", place);
-  window.TradeXFavBar = { mount, state: () => ({ favs: [...favs], active, hidden: !bar || bar.hidden, pos }) };
+  window.VTradingViewFavBar = { mount, state: () => ({ favs: [...favs], active, hidden: !bar || bar.hidden, pos }) };
 })();

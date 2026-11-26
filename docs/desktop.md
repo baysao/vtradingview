@@ -1,6 +1,6 @@
 # Desktop shell: sign-in, permissions, and building (phase 06)
 
-The desktop app is the Tauri crate `crates/desktop` ("TradeX", `com.vtradingview.tradex`). It opens
+The desktop app is the Tauri crate `crates/desktop` ("VTradingView", `com.vtradingview.desktop`). It opens
 `https://vtradingview.com/hub.html` in one webview window with a tray (Show and Quit). This page is
 what an auditor reads, so exhaustive beats reassuring.
 

@@ -1,6 +1,6 @@
 #![allow(clippy::disallowed_methods)] // denied inside `orderflow` only (float order)
 
-//! The TradeX hub server as a library. There is one entry point, [`app`]; every host (the
+//! The VTradingView hub server as a library. There is one entry point, [`app`]; every host (the
 //! `hub-server` binary, the contract suite, later the hosted site) serves this router.
 //!
 //! ```text

@@ -1,4 +1,4 @@
-// TradeX sync: keeps the allow-listed localStorage keys identical across a user's browsers.
+// VTradingView sync: keeps the allow-listed localStorage keys identical across a user's browsers.
 // Loaded FIRST on every page (before theme.js) so the Storage wrapper is installed before any
 // reader or writer runs. Plain script, no bundler, no framework; attaches window.VtvSync.
 //
@@ -12,10 +12,10 @@
   if (Storage.prototype.__vtv) return;
 
   // ---------- the allow-list ----------
-  // R16 names two tradex keys, not the tradex namespace, so no wildcard.
+  // R16 names two vtradingview keys, not the vtradingview namespace, so no wildcard.
   const EXACT = new Set([
     "chartHub", "chartHubDraft", "chartHubFavs", "chartHubIndicators",
-    "chartHubScripts", "chartHubTheme", "tradexDrawFavs", "tradexFavBar",
+    "chartHubScripts", "chartHubTheme", "vtradingviewDrawFavs", "vtradingviewFavBar",
   ]);
   // A placeholder for a future Vela persistence option: if it lands, its key is already allowed.
   const PREFIXES = ["vela:"];

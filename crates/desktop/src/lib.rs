@@ -1,4 +1,4 @@
-//! The TradeX desktop shell.
+//! The VTradingView desktop shell.
 //!
 //! One window on the hosted hub, one command the page may call, one deep-link hand-off, and a tray.
 //! Everything the page can do is in `capabilities/hub.json`; everything the window may load is in
@@ -85,7 +85,7 @@ pub fn run() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("error while running the TradeX desktop shell");
+        .expect("error while running the VTradingView desktop shell");
 }
 
 /// Parses one deep-link URL and delivers it, or logs the refusal and touches nothing.

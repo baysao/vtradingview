@@ -1,4 +1,4 @@
-// TradeX sign-in for the hub header (mockup 01) and the delete-account dialog (mockup 04).
+// VTradingView sign-in for the hub header (mockup 01) and the delete-account dialog (mockup 04).
 // One `/auth/me` on load; local mode renders nothing. Exposes `window.HubAuth = { me, onChange }`
 // for log_panel.js. A credential is never logged or stored anywhere.
 (() => {
@@ -107,7 +107,7 @@
   const DESK_STEPS = [
     "Click Try again to start a new sign-in.",
     "Complete it in the browser that opens.",
-    "When the browser asks to open TradeX, choose Open.",
+    "When the browser asks to open VTradingView, choose Open.",
   ];
   let deskBusy = false;                    // one desktop flow at a time (AC-2's double-click guard)
   let deskTimer = 0;                       // the 60 s code-life timer
@@ -172,7 +172,7 @@
       card.setAttribute("aria-busy", "true");
       icon.innerHTML = `<span class="spin" aria-hidden="true"></span>`;
       hd.textContent = "Finish signing in in your browser";
-      p.textContent = "We opened accounts.google.com in your default browser. When Google is done, the browser asks to open TradeX: choose Open.";
+      p.textContent = "We opened accounts.google.com in your default browser. When Google is done, the browser asks to open VTradingView: choose Open.";
       steps.hidden = true;
       clearTimeout(deskTimer);
       deskTimer = setTimeout(() => deskFail("expired"), 60000);   // the code's server-side life
@@ -475,13 +475,13 @@
     d.id = "authDel";
     d.setAttribute("aria-labelledby", "authDelTitle");
     d.innerHTML = `
-      <h3 id="authDelTitle">Delete your TradeX account?</h3>
+      <h3 id="authDelTitle">Delete your VTradingView account?</h3>
       <form method="dialog">
         <p class="lead">This deletes, from the server: your account and the Google sign-in link, every
           signed-in session on all devices, your saved layouts, drawings, scripts, favourites and theme,
           and your MT5 bridges.</p>
         <p class="small"><b class="warn">This cannot be undone.</b> What is stored in this browser stays
-          here, and you can keep using TradeX signed out.</p>
+          here, and you can keep using VTradingView signed out.</p>
         <p class="err" role="alert" hidden></p>
         <div class="acts">
           <button type="submit" class="auth-btn" value="cancel" autofocus>Cancel</button>

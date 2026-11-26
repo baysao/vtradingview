@@ -61,7 +61,7 @@ impl Sources {
     pub fn new(endpoints: Endpoints) -> Sources {
         let http = reqwest::Client::builder()
             .timeout(Duration::from_secs(15))
-            .user_agent("tradex-hub")
+            .user_agent("vtradingview-hub")
             .build()
             .expect("reqwest client builds with static settings");
         let deriv = deriv::RpcPool::new(endpoints.deriv_ws.clone());

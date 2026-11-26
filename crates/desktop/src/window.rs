@@ -27,7 +27,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         LABEL,
         WebviewUrl::External(hub_url.parse().expect("the hub URL is a valid URL")),
     )
-    .title("TradeX")
+    .title("VTradingView")
     .inner_size(1280.0, 820.0)
     .min_inner_size(720.0, 480.0)
     // The page surface is one function; see src/init.js.

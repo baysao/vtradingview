@@ -1,4 +1,4 @@
-//! The Rust model of the TradeX browser contract.
+//! The Rust model of the VTradingView browser contract.
 //!
 //! This crate is the model, not the oracle: the G1 contract suite in `hub-core/tests/contract.rs`
 //! compares raw JSON between the Python and Rust servers. Each module is owned by one Phase 01 plan

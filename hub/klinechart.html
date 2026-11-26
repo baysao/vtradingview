@@ -1,12 +1,12 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><title>TradeX - KLineChart Pro engine</title>
+<html><head><meta charset="utf-8"><title>VTradingView - KLineChart Pro engine</title>
 <link rel="stylesheet" href="vendor/klinecharts-pro.css">
 <style>
   html,body{margin:0;height:100%;background:#0f161d;color:#d6dee5;font:13px system-ui,Segoe UI,sans-serif}
   #top{display:flex;gap:8px;align-items:center;padding:6px 8px;border-bottom:1px solid #26333f;height:31px;box-sizing:border-box}
   #top button{background:#16212b;color:#d6dee5;border:1px solid #2b3946;padding:3px 8px;cursor:pointer}
   #chart{position:absolute;top:31px;left:0;right:0;bottom:0}
-  /* TradeX theme (theme.js sets the --vars) */
+  /* VTradingView theme (theme.js sets the --vars) */
   .klinecharts-pro[data-theme=dark], .klinecharts-pro[data-theme=light] {
     --klinecharts-pro-primary-color: var(--accent); --klinecharts-pro-background-color: var(--bg);
     --klinecharts-pro-popover-background-color: var(--panel); --klinecharts-pro-hover-background-color: var(--raised);
@@ -15,7 +15,7 @@
   }
   #chart.klinecharts-pro { font-family: var(--font); height: auto !important }  /* its CSS fixes 80vh; top/bottom stretch it instead */
 </style></head><body>
-<div id="top"><b>TradeX</b> <span style="color:#93a2af">KLineChart engine</span><button id="auto">Code trendline</button></div>
+<div id="top"><b>VTradingView</b> <span style="color:#93a2af">KLineChart engine</span><button id="auto">Code trendline</button></div>
 <div id="chart"></div>
 <!-- sync.js first: the Storage wrapper must be in place before this page's first write. -->
 <script src="sync.js"></script>

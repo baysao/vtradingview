@@ -1,4 +1,4 @@
-// TradeX sync harness: CUJ 3, 4 and 5 end to end against a served hub-server with
+// VTradingView sync harness: CUJ 3, 4 and 5 end to end against a served hub-server with
 // --features test-idp and VTV_TEST_IDP=1, driven through /__test-idp/*.
 //
 //   node hub/tests/sync_harness.js            (BASE=http://127.0.0.1:8771 by default)
@@ -79,7 +79,7 @@ try {
     const ctx = await browser.newContext();
     const p = await open(ctx, { seed: {
       chartHub: seedJSON({ key: "XAUUSD", cuj: 3 }),
-      tradexDrawFavs: seedJSON({ draws: [1] }),
+      vtradingviewDrawFavs: seedJSON({ draws: [1] }),
     } });
     await p.waitForTimeout(500);
     await signIn(ctx, { sub, email: `${sub}@example.test` });

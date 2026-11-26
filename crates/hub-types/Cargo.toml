@@ -1,7 +1,7 @@
 [package]
 name = "hub-types"
 version = "0.2.0"
-description = "Rust model of the TradeX browser contract (HTTP and websocket shapes)"
+description = "Rust model of the VTradingView browser contract (HTTP and websocket shapes)"
 edition.workspace = true
 license.workspace = true
 publish.workspace = true

@@ -57,7 +57,10 @@ jobs:
       # ring (via rustls) runs a C build script, so the aarch64 target needs the cross linker
       # and gcc, not just the rust target.
       - name: Cross toolchain for arm64
-        if: matrix.os == 'ubuntu-latest' && matrix.arch == 'arm64'
+        # 'arm64' is hub-server's spelling, 'linux-arm64' the mt5-bridge one; both need the cross
+        # gcc, and the mismatch meant the mt5-bridge arm64 leg never got a compiler (found by the
+        # first real tag: ring's build script died with ToolNotFound aarch64-linux-gnu-gcc).
+        if: matrix.os == 'ubuntu-latest' && (matrix.arch == 'arm64' || matrix.arch == 'linux-arm64')
         run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu
       - name: Build the release binary
         env:

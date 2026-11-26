@@ -127,7 +127,7 @@ fn the_identifier_and_product_name_do_not_collide_with_the_v02_shell() {
     // A shared identifier would make the two installers overwrite each other's uninstall entry.
     let cfg = config();
     assert_eq!(cfg["identifier"], "com.vtradingview.bridgemanager");
-    assert_ne!(cfg["productName"], "TradeX");
+    assert_ne!(cfg["productName"], "VTradingView");
 }
 
 #[test]

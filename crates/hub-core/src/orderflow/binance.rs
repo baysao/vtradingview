@@ -207,7 +207,7 @@ impl Fapi {
     /// `fapi` and `vision` are base URLs (`Endpoints.binance_fapi`, `binance_vision`).
     pub fn new(fapi: &str, vision: &str) -> Fapi {
         let http = reqwest::Client::builder()
-            .user_agent("tradex/1.0")
+            .user_agent("vtradingview/1.0")
             .build()
             .expect("reqwest client builds with static settings");
         Fapi {

@@ -65,7 +65,7 @@ async fn main() -> ExitCode {
     let _background = state.spawn_background();
     tracing::info!(
         target: "server",
-        "TradeX: open http://localhost:{port}/hub.html  (data on ws://localhost:{port}/ws)"
+        "VTradingView: open http://localhost:{port}/hub.html  (data on ws://localhost:{port}/ws)"
     );
 
     let app = hub_core::app(state).into_make_service_with_connect_info::<SocketAddr>();

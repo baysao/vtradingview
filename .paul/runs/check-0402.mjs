@@ -167,7 +167,7 @@ for (const file of PAGES) {
 // ---------- (b) sign-in flow through the test-idp mint renders a signed-in state
 {
   const page = await newPage(browser);
-  await page.goto(`${HOSTED}/hub.html`, { waitUntil: "networkidle" });
+  await page.goto(`${HOSTED}/hub.html?symbol=BTCUSD`, { waitUntil: "networkidle" });
   const st = await signInViaMint(page, { sub: "g-0402", email: "owner@example.test" });
   log(st === 200, "AC-1 sign-in through the test-idp mint", String(st));
   await page.reload({ waitUntil: "networkidle" });
@@ -180,7 +180,7 @@ for (const file of PAGES) {
 {
   const page = await newPage(browser);
   const beaconOnLoad = page.__seen.ttfc;
-  await page.goto(`${HOSTED}/vela.html`, { waitUntil: "networkidle" });
+  await page.goto(`${HOSTED}/vela.html?symbol=BTCUSD`, { waitUntil: "networkidle" });
   // L-007: real UI, real log. The vela page sets canvas dimensions once bars arrive.
   const drew = await page.waitForFunction(() => {
     const c = document.querySelector("#chart canvas");
@@ -256,7 +256,7 @@ for (const [file, engine] of [["lightweight.html", "lightweight"], ["klinechart.
 // ---------- (e) GET /admin/metrics as admin returns the shape with count >= 1
 {
   const page = await newPage(browser);
-  await page.goto(`${HOSTED}/hub.html`, { waitUntil: "networkidle" });
+  await page.goto(`${HOSTED}/hub.html?symbol=BTCUSD`, { waitUntil: "networkidle" });
   const anon = await page.evaluate(async () => (await fetch("/admin/metrics", { cache: "no-store" })).status);
   log(anon === 404, "AC-3 /admin/metrics signed out is 404", String(anon));
   await signInViaMint(page, { sub: "g-admin", email: "owner@example.test" });
@@ -292,7 +292,7 @@ if (RECONNECT) {
   const page = await newPage(browser);
   const huds = [];
   page.on("console", (m) => { if (/Feed offline|retrying/i.test(m.text())) huds.push(m.text()); });
-  await page.goto(`${HOSTED}/vela.html`, { waitUntil: "networkidle" });
+  await page.goto(`${HOSTED}/vela.html?symbol=BTCUSD`, { waitUntil: "networkidle" });
   await page.waitForFunction(() => {
     const c = document.querySelector("#chart canvas");
     return !!c && c.width > 100;
@@ -326,7 +326,7 @@ if (RECONNECT) {
 // ---------- (f) local mode: the same pages under the same CSP, plus one beacon and no sign-in
 if (LOCAL) {
   const page = await newPage(browser);
-  await page.goto(`${LOCAL}/hub.html`, { waitUntil: "networkidle" });
+  await page.goto(`${LOCAL}/hub.html?symbol=BTCUSD`, { waitUntil: "networkidle" });
   await page.waitForTimeout(1200);
   log(page.__seen.csp.length === 0, "AC-1 local hub.html: no CSP violation", page.__seen.csp.slice(0, 2).join(" | "));
   log((await page.locator("#authSlot").innerHTML()) === "", "AC-1 local mode: no sign-in control");

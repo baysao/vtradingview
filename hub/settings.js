@@ -1,4 +1,4 @@
-// TradeX - the MT5 bridges screen (07-04, mockup 03). One fetch client over the four
+// VTradingView - the MT5 bridges screen (07-04, mockup 03). One fetch client over the four
 // /api/me/mt5 routes (07-03's contract); every failure cause renders verbatim (CUJ 7).
 // No credential is logged or stored anywhere; the token field is cleared on every state change.
 (() => {

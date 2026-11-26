@@ -24,17 +24,17 @@ turns persistence on, the key lands inside the allow-list without another plan.
 | `chartHubFavs` | `hub/ind_core.js`, `hub/ind_dialog.js:62` | parent | no | yes |
 | `chartHubScripts` | `hub/ind_core.js`, `hub/pine_editor.js:45` | parent | no | yes |
 | `chartHubDraft` | `hub/pine_editor.js:5,6` | parent | no | yes (last-write-wins, no conflict notice) |
-| `tradexDrawFavs` | `hub/drawing_favbar.js:7` | iframe (Vela) | yes | yes |
-| `tradexFavBar` | `hub/drawing_favbar.js:7` | iframe (Vela) | yes | yes |
+| `vtradingviewDrawFavs` | `hub/drawing_favbar.js:7` | iframe (Vela) | yes | yes |
+| `vtradingviewFavBar` | `hub/drawing_favbar.js:7` | iframe (Vela) | yes | yes |
 
 ## The sync allow-list, exact
 
 `hub/sync.js` forwards exactly these keys and nothing else:
 
 - Exact names: `chartHub`, `chartHubDraft`, `chartHubFavs`, `chartHubIndicators`,
-  `chartHubScripts`, `chartHubTheme`, `tradexDrawFavs`, `tradexFavBar`.
+  `chartHubScripts`, `chartHubTheme`, `vtradingviewDrawFavs`, `vtradingviewFavBar`.
 - Prefix: `vela:` (placeholder, see above).
-- No wildcard `tradex*`: the spec named two keys, not a namespace.
+- No wildcard `vtradingview*`: the spec named two keys, not a namespace.
 
 ## Namespaces that are never synced
 

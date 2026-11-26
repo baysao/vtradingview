@@ -1,4 +1,4 @@
-# The TradeX desktop shell
+# The VTradingView desktop shell
 
 A Tauri 2 app that opens `https://vtradingview.com/hub.html` in a native window. It is the phase-06
 deliverable; the contract for the whole phase is `.paul/phases/06-desktop/06-ARCHITECTURE.md`.

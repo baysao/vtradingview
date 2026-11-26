@@ -1,5 +1,5 @@
 // Shared by every chart page: same feed, same lag meter, so the comparison is fair.
-// Inside the TradeX wrapper (?embed=1) the shell owns symbol, broker, timeframe, layout, theme and the status bar;
+// Inside the VTradingView wrapper (?embed=1) the shell owns symbol, broker, timeframe, layout, theme and the status bar;
 // the page shows only its chart and its own drawing tools.
 window.LabEmbedded = new URLSearchParams(location.search).get("embed") === "1" && window.parent !== window;
 if (LabEmbedded) {
@@ -39,7 +39,7 @@ window.LabFeed = (() => {
       const r = await fetch(u);
       const j = await r.json();
       if (!Array.isArray(j)) throw new Error(j.error || "history failed");
-      say({ bars: j.length });  // TradeX lifts its "Loading" cover only after the new ticker's candles arrived
+      say({ bars: j.length });  // VTradingView lifts its "Loading" cover only after the new ticker's candles arrived
       return j; // time in epoch seconds
     } catch (e) { say({ error: String(e.message || e) }); throw e; }
   }
@@ -158,7 +158,7 @@ window.LabSymbols = (() => {
 window.srcOf = (t) => { const s = LabSymbols.find((x) => x.ticker === t); return s ? s.source : "binance"; };
 window.LabDefaultSymbol = (LabSymbols.find((s) => s.ticker === "RMT_XAUUSD") || LabSymbols.find((s) => s.ticker === "frxXAUUSD") || LabSymbols.find((s) => /^XAUUSD/.test(s.ticker) && s.source === "mt5") || LabSymbols.find((s) => s.ticker === "BTCUSD")).ticker;
 
-// TradeX: the shell opens a page as hub-frame with ?symbol=&tf=&embed=1, sends {cmd:"set"} to switch,
+// VTradingView: the shell opens a page as hub-frame with ?symbol=&tf=&embed=1, sends {cmd:"set"} to switch,
 // and the page reports user changes back with LabNotify (only when embedded).
 window.LabParams = new URLSearchParams(location.search);
 if (LabParams.get("symbol") && LabSymbols.some((s) => s.ticker === LabParams.get("symbol"))) window.LabDefaultSymbol = LabParams.get("symbol");
