@@ -230,6 +230,10 @@ mod tests {
         fn calls(&self) -> usize {
             self.calls.load(Ordering::SeqCst)
         }
+
+        fn reset(&self) {
+            self.calls.store(0, Ordering::SeqCst);
+        }
     }
 
     impl Terminal for Fs {
@@ -286,6 +290,9 @@ mod tests {
         let first = set.wait("XAUUSDm", Tf::M1, "").await.expect("seed");
         // The second waiter holds the current key: it stays parked on the poller until the
         // deadline, so the poller window is long enough to count calls.
+        // Count the parked window only: on a loaded runner the gap between the two waits can
+        // idle the poller out (and respawn it), inflating the count without a second poller.
+        fs.reset();
         let started = Instant::now();
         let _second = set
             .wait("XAUUSDm", Tf::M1, &first.key)
