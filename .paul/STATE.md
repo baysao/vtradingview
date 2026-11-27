@@ -29,9 +29,10 @@ restart-on-failure, docs/manager.md written, and three real defects fixed in ins
 `--config` pointing at a file the binary never reads, and a restart-on-failure claim `/F` does not
 provide). What remains is the owner-run half: the install on 103.93.92.204, the reboot, and the four
 phase-08 checkpoint observations (DEBT-047, blocking phase-09-exit).
-Last activity: 2026-11-27 (resumed session) - DEBT-050 discharged: the release chain on the new
-repo is green (slug fix 7229b8d, attach-step shell:bash af7e2f1, tag re-targeted, run 45888075458
-6/6); ci one-poller test bound fixed (99f5d0f), ci verify in flight.
+Last activity: 2026-11-27T14:45+07:00 (/paul:pause) - this session: DEBT-050 + DEBT-048 discharged,
+the console-window defect fixed (windows-subsystem + CREATE_NO_WINDOW), 09-04 applied (manager
+auto-update/notifications/single-instance/window-state/file-logging), and v0.3.1 released as the
+first updater-capable release (latest.json published and verified via the API).
 
 - v0.1 Hosted launch: complete 2026-11-25 (4 phases, 13 plans)
 - v0.2 Accounts everywhere: complete 2026-11-26 (3 phases, 12 plans)
@@ -42,7 +43,7 @@ repo is green (slug fix 7229b8d, attach-step shell:bash af7e2f1, tag re-targeted
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ►        ○     [09-03 applying; owner host run blocks]
+  ✓        ►        ○     [09-03 held (owner host run); 09-04 applied this session]
 ```
 
 ## Accumulated Context
@@ -263,3 +264,20 @@ Resume context:
   (count the parked window only) + bound <120, two pollers >140 (99f5d0f). Local 40/40 twice.
 - Stale assets from the first-tag attempts remain on the release (mt5-bridge-v0.3.0-linux-linux-*
   tar.gz pairs, VTradingView_0.1.0_* AppImage/deb); mise fetches by exact name, owner may prune.
+
+Last session: 2026-11-27T14:45+07:00 (/paul:pause after 09-04 + v0.3.1)
+Stopped at: 09-04 fully applied (updater, notifications, single-instance, window-state, file
+logging) and v0.3.1 shipped green 6/6 with latest.json verified; 09-03 still held on DEBT-047.
+Next action: the OWNER's host run on 103.93.92.204 (DEBT-047, hold until 2026-12-04) — install
+the manager (also the cross-version updater E2E: 0.3.0 installed should offer 0.3.1 ~5 s after
+launch), tunnel login, reboot, four checkpoint observations → record in 09-03-SUMMARY →
+/paul:unify for 09-03 AND 09-04 → phase commit → phase-09 reflect (pstack).
+Resume file: .paul/HANDOFF-2026-11-27.md
+Resume context:
+- Everything durable is in 09-04-SUMMARY.md + the ledger; the handoff carries the six gotchas
+  (capability tomls by hand, tag/conf drift, draft-release trap, dev-box egress 404s release
+  downloads, updater FnMut callbacks, justrust fmt).
+- Updater trust root: ~/.tauri/vtradingview-updater.key (password-protected) + both GitHub
+  secrets set via gh; pubkey committed in tauri.conf.json (0.3.1 = the second key's).
+- Dev box egress 404s GitHub release downloads (verified NOT a release defect) — never treat the
+  local app's updater-check failure as a regression.
