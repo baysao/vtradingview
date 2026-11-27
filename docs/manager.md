@@ -171,6 +171,36 @@ parses nothing else, so `install` copies the deploy-root file beside the exe. Th
 | `BRIDGE_TOKEN is required` in `logs\bridge.err` | The env file is missing beside the exe (a `mise install` replaced its directory). **Install or repair** re-writes it. |
 
 Logs live under `<deploy root>\logs\`: `bridge.log`, `bridge.err`, `tunnel.log`, `tunnel.err`.
+The app's own log sits beside them in spirit: `%APPDATA%\com.vtradingview.bridgemanager\logs\bridgemanager.log`
+(bridgemanager.log). It survives app restarts; the panel itself is stateless.
+
+## App updates
+
+The app updates itself from GitHub releases. **App updates → Check for updates** runs the check
+manually; the app also checks once about five seconds after launch. When a release is found, the
+panel shows the version and an **Install now** button, and a Windows toast names it — after the
+download the app relaunches itself on the new version.
+
+Updates are signed (a minisign key, not the installer's code signature): the app refuses an
+unsigned manifest. The signature lives in `latest.json` on the release, produced by the same CI
+leg that builds the installer.
+
+### One-time setup for the updater (owner)
+
+1. The private key lives at `~/.tauri/vtradingview-updater.key` on the dev box (no password).
+   It must stay there — it is the trust root; whoever holds it can ship app updates.
+2. Copy its **contents** into a GitHub secret named `TAURI_SIGNING_PRIVATE_KEY` on
+   `baysao/vtradingview` (Settings → Secrets and variables → Actions → New repository secret),
+   and an empty string into `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+3. The next tagged release builds signed artifacts and publishes `latest.json`; from the release
+   after that, every installed app sees the update.
+
+Until the secrets exist, releases build without updater artifacts (the CI step patches it off) and
+**Check for updates** reports the manifest as unreachable — a normal state, not a defect.
+
+Notifications come through Windows' own toast system on: install finished (or failed), a bridge
+going offline or coming back, and an update being found. A second launch of the app does not open a
+second window — it brings the first one to the front.
 
 ## What this app is not
 

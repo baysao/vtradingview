@@ -11,6 +11,9 @@
     "allow-status",
     "allow-revoke",
     "allow-check-mcp",
-    "allow-install-progress"
+    "allow-install-progress",
+    "allow-notify",
+    "allow-check-update",
+    "allow-install-update"
   ]
 }

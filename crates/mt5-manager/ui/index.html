@@ -265,6 +265,25 @@ dialog h2 { margin-bottom: 2px; }
       </section>
     </li>
   </ol>
+
+  <!-- App meta, deliberately outside the numbered walk-through: the steps are how a host reaches a
+       streaming bridge; this card is about the program itself. -->
+  <section aria-labelledby="update-h">
+    <div class="step-head"><h2 id="update-h">App updates</h2></div>
+    <div class="row">
+      <span class="q">Installed version</span>
+      <span class="v" id="upd-current">0.3.0</span>
+    </div>
+    <div class="row">
+      <span class="q">Latest release (GitHub)</span>
+      <span class="v" id="upd-state">not checked yet</span>
+    </div>
+    <div class="actions">
+      <button id="update-check" type="button">Check for updates</button>
+      <button id="update-install" type="button" class="primary" hidden>Install now</button>
+    </div>
+    <div class="result" id="update-result" role="status" aria-live="polite"></div>
+  </section>
 </main>
 
 <footer>

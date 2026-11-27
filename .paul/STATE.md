@@ -29,8 +29,9 @@ restart-on-failure, docs/manager.md written, and three real defects fixed in ins
 `--config` pointing at a file the binary never reads, and a restart-on-failure claim `/F` does not
 provide). What remains is the owner-run half: the install on 103.93.92.204, the reboot, and the four
 phase-08 checkpoint observations (DEBT-047, blocking phase-09-exit).
-Last activity: 2026-11-27T22:50+07:00 - 09-03 apply: manager release leg, ONSTART hardening, the
-env-beside-exe fix, DEBT-045 + DEBT-046 discharged.
+Last activity: 2026-11-27 (resumed session) - DEBT-050 discharged: the release chain on the new
+repo is green (slug fix 7229b8d, attach-step shell:bash af7e2f1, tag re-targeted, run 45888075458
+6/6); ci one-poller test bound fixed (99f5d0f), ci verify in flight.
 
 - v0.1 Hosted launch: complete 2026-11-25 (4 phases, 13 plans)
 - v0.2 Accounts everywhere: complete 2026-11-26 (3 phases, 12 plans)
@@ -131,6 +132,13 @@ PLAN ──▶ APPLY ──▶ UNIFY
   live `measured_at` across two sequential curls, so the suite exits 1 whenever they straddle a
   second boundary (33/33 parity still passes both ways). Filed at 09-01; R-10: fixing it invalidates
   the phase-08 mutation results, so re-run mutate-mt5c.sh afterwards.
+- DEBT-050 done 2026-11-27 (fetch URLs moved to baysao/vtradingview 7229b8d; tag v0.3.0 re-targeted
+  to af7e2f1 and pushed; release run 45888075458 green 6/6 — mt5-bridge-v0.3.0-windows-x64.zip,
+  vtv-v0.3.0-linux-{x64,arm64}.tar.gz and the manager artifacts are on the new release; check true).
+- DEBT-048 done 2026-11-27 (its UPDATE-1 anchor — the msvc triple inside rust-toolchain.toml — was
+  removed by D-039's channel-only fix the same day, leaving the check unpassable; re-anchored on the
+  manager attach step's built-but-absent throw (release.yml:187), the tripwire that reds a gnu-built
+  installer instead of shipping it. DEBT-033 precedent).
 
 ### Skill Audit (Phase 09, plan 02)
 | Expected | Invoked | Notes |
@@ -164,11 +172,9 @@ PLAN ──▶ APPLY ──▶ UNIFY
 | /rsi | yes | no candidate; DEBT-016/017 carry the two that need building |
 
 ### Git State
-Last commit: 7317378 feat(08): rust MT5 bridge, mise distribution, python bridge retired (30 files)
-Branch: arch/axum-tauri (pushed through 914740b; the phase-08 commits are not pushed yet; the
-next push carries them; release.yml's new legs run on the next tag)
-Uncommitted: none (the phase commits landed everything; the suite's oracle copy stays in
-gitignored .paul/runs/)
+Last commit: 99f5d0f fix(09-03): bound the one-poller call count at 120 (ci one-poller test)
+Branch: main, remote baysao/vtradingview, pushed through 99f5d0f; tag v0.3.0 sits at af7e2f1
+Uncommitted: .paul/ bookkeeping (DEBT.toml, STATE.md, ledger.toml, archived handoffs)
 
 ### Blockers/Concerns
 - Design doc Blockers still in the spec: C1, C2, R1 to R7 (see ROADMAP.md gates and
@@ -220,88 +226,40 @@ un-sorts keys and pins total == 33. All gates re-run green after the edit (R-10)
 Filed: L-051..L-054, L-023 hit 6, L-026 hit 3, DEBT-044 (parity suite untracked; trigger
 phase:09). Pending owner yes: R-8 tighten + context-budget exemption line (see below).
 
-Last session: 2026-11-27T22:50+07:00 (09-03 apply, agent-side tasks done; host checkpoint blocks)
-Stopped at: 09-03 APPLIED IN PART — Task 1 and the two scheduled debt discharges are done and
-green; the blocking owner checkpoint on the real host (103.93.92.204) and Task 2/3's observations
-have not run, because they need the owner's RDP session, Cloudflare login and MT5 terminal.
-Toolchain switched to msvc mid-session by owner direction (D-038): rust-toolchain.toml now pins
-`1.95.0-x86_64-pc-windows-msvc` (the triple inside `channel`; a separate `target` key is ignored by
-rustup) and rustup default matches it. Reason: the owner ran the built app on the MT5 VPS and got
-0xC0000135 STATUS_DLL_NOT_FOUND for WebView2Loader.dll. Root cause measured: this box's
-default_host_tuple was x86_64-pc-windows-gnu, and webview2-com-sys-0.39.1/src/lib.rs:14-24 links the
-loader dynamically on non-msvc targets only. With msvc the exe imports no loader DLL (22.7 MB ->
-12.7 MB) and starts with a stripped PATH; re-verified via justrust (workspace 204 passed, manager
-78). DEBT-048 now guards the pin instead of the moot installer gap.
-Three defects found and fixed while wiring Task 1 (all pinned by new tests):
-  (1) install.rs registered VTVBridge with `--config <deploy root>\bridge.env`, but the bridge
-      binary parses NO arguments and loads bridge.env from ITS OWN directory
-      (crates/mt5-bridge/src/main.rs:141) - the task would have exited 1 with "BRIDGE_TOKEN is
-      required" on the host. Fixed by mirroring the env beside the exe (InstallPaths::env_beside_exe)
-      and dropping the argument; mutation-proven (mirror off -> exactly 1 test red).
-  (2) the "restart-on-failure" the comment claimed was `/F`, which only means force-overwrite;
-      schtasks /Create has no such flag. Fixed with an argv-only Set-ScheduledTask call carrying the
-      task name in VTV_TASK (the S1 lesson), pinned by every_registered_task_gets_restart_on_failure_settings.
-  (3) host-install.ps1 carried the same two defects plus ONLOGON; rewritten to ONSTART/SYSTEM with
-      restart settings and the env mirror.
-Gates now: manager 78 tests (was 74) exit 0, clippy 0 (plain and --features gui), fmt 0, root
-workspace 204 exit 0 (tauri-free), release.yml js-yaml 0, host-install.ps1 parses 0 errors,
-check-mt5c.sh 33/33 both passes exit 0, mutate-mt5c.sh 6 red/6 green.
-Discharged this session: DEBT-046 (D-035/D-036 transcribed into DECISIONS.md; ids now 1..37) and
-DEBT-045 (the differ gained a --normalize mode and the suite's inline logged-out comparison
-delegates to it; first clean exit 0, and R-10's mutation re-run follows it).
-DUE NOW (owner, blocking phase-09-exit, filed as DEBT-047): on 103.93.92.204 run the manager
-installer, `cloudflared tunnel login` once, then Install; paste back `schtasks /query /tn VTVBridge /v`
-and the tunnel config path; then one reboot and the four checkpoint observations.
-Owner verified the built panel live (2026-11-27): the preview exe launched, the MCP auto-check dots
-work against the local MT5 (Vantage terminal, MCP on 127.0.0.1:22346), and the ACL fix landed — the
-first capability tomls named the commands with hyphens while the runtime names are the Rust fn names
-(underscores); both permission files now grant `check_mcp` and `install_progress`. The clean-rebuild
-trap is recorded in the SUMMARY: tauri-build validates permissions/autogenerated/ BEFORE
-generate_handler compiles, so a fresh clone needs those tomls committed.
+Last session: 2026-11-27T03:20+07:00 (/paul:pause after the repo move)
+Stopped at: the git remote moved to baysao/vtradingview (branch main, HEAD 7acf5b7, tree clean).
+09-03 agent-side is fully shipped and committed (release leg, ONSTART hardening, three install.rs
+defect fixes, docs, the five-step panel, MCP auto-check dots, install progress, the VTradingView
+rename). The release chain for the host run is the open half: three files still name the old repo
+slug (mise.host.toml, mise.mt5.toml, ops/README.md), and tag v0.3.0 exists only locally — the new
+repo has no release, so every host install would 404 at `mise install mt5-bridge`.
+Next action: confirm ci green on 99f5d0f (the one-poller bound), then the loop HOLDS for DEBT-047's
+owner host run (103.93.92.204, hold_until 2026-12-04) which unblocks phase-09-exit; then /paul:unify.
+Resume file: none (HANDOFF-2026-11-27.md consumed and archived at .paul/handoffs/archive/)
+Resume context:
+- 09-03 shipped and verified live: the owner ran the built panel against their local MT5 (Vantage,
+  MCP 127.0.0.1:22346/mcp) — auto-check dots and install progress work; token accepted = 200
+  `MetaTrader 5 MCP`, wrong token = 401.
+- Toolchain: rust-toolchain.toml is channel-ONLY (D-039); the msvc host is rustup's
+  default-host on the dev box. Do not re-pin the triple in the file.
+- Manager capability = seven allow-* commands; permissions/autogenerated/check_mcp.toml and
+  install_progress.toml are committed and their commands.allow use the underscore fn names.
+- ci browser-gates red is NOT a regression: DEBT-049 (deriv market closed on weekends, no candle,
+  no beacon; partial ?symbol=BTCUSD fix, 43->49 PASS). continue-on-error covers it (DEBT-025).
+- Owner decisions stand: no site deploy (v0.1.1); DEBT-043 dropped; three instruction edits await
+  the owner's yes.
 
-Next action: the owner's host run (DEBT-047), then Task 2/3 close.
-Resume file: .paul/HANDOFF-2026-11-27-phase09-03.md  (open half is the checkpoint section of
-09-03-SUMMARY.md)
+Last session: 2026-11-27 resumed from the handoff (DEBT-050 chain)
+Stopped at: DEBT-050 discharged; ci verification of the one-poller bound (99f5d0f) in flight.
+Next action: ci green on 99f5d0f; everything else agent-side waits on DEBT-047 (hold 2026-12-04).
 Resume context:
-- The manager crate gates tauri/tauri-build behind a NON-DEFAULT `gui` feature: cargo test compiles
-  zero tauri (AC-1's webkit-free claim); cargo check --features gui is the compile proof (213 crates).
-- Commands are async + spawn_blocking: Tauri runs SYNC commands on the main thread, so a 30 s pair
-  would have frozen the window.
-- schtasks /Create /F replaces PowerShell Set-ScheduledTask (argv-only rule); outcome names
-  Installed vs Updated from the prior query.
-- Two design deviations documented in ui/index.html + polish-log: light-theme primary ink uses
-  --text (hub's accentInk/accent pair measures 3.72:1 < AA); danger buttons carry red as a 2px
-  BORDER, not text.
-- D-037 pins the Origin exemption to exactly two paths; the manager sends no cookie and no Origin
-  by construction (pair.rs test asserts zero get-calls and a 4-key body).
-- Owner decision stands: do NOT deploy; the live site stays v0.1.1.
-
-Last session: 2026-11-26T23:05+07:00 (/paul:pause, owner-requested)
-Stopped at: 09-01 UNIFIED (apply + unify + /security-review in one session). All gates green:
-fmt 0, clippy plain 0, clippy test-idp 0, workspace 0 (tauri-free), hosted 0 (19 binaries),
-pairing_routes 10 passed, gates 8/8 x 5 pages, receipts 0, debt 0 overdue. Committed as 97d57c3
-(83 files), so UNIFIED = landed.
-Next action: /paul:apply
-.paul/phases/09-bridge-manager/09-02-PLAN.md (the manager Tauri app; its blocker is the 09-01
-contract, now settled: pair takes {code, label, url, token} with no cookie and no Origin, 201
-carries revoke_code exactly once, and a refused attempt burns the code).
-Resume file: .paul/HANDOFF-2026-11-26-phase09-01.md
-Resume context:
-- The five deviations and the two security findings are in 09-01-SUMMARY.md; do not re-derive.
-- D-037 pins the Origin exemption to exactly two paths; the mint keeps the rule.
-- PILE-UP: 16 non-discharged rows vs a budget of 12 - the next plan must schedule one discharge
-  (DEBT-045 and DEBT-046 are the cheap ones).
-- check-mt5c.sh exits 1 on a pre-existing live-clock assertion (DEBT-045), not a 09-01 regression;
-  its differ still reports 33/33 twice.
-- Owner decision stands: do NOT deploy; the live site stays v0.1.1.
-- Two instruction edits still await the owner's yes: R-8 tighten, context-budget judged-gate line.
-Resume context:
-- Reflect outcomes at 07-04: L-024/L-029 validated, L-027 generalized, L-048..L-050 added,
-  D-034 (parallel_agents false), R-12, DEBT-040/041 filed; DEBT-042 carries the phase-07
-  security dispositions.
-- Instruction edits awaiting the owner's yes: tune design-taste-frontend's look-pass step
-  ("Read the shots; say explicitly when the harness cannot render images"); R-8 tighten
-  (bare `; echo exit=$?` only valid with nothing piped); context-budget exemption line
-  (judged gate commands are exempt from the no-single-call rule).
-- Owner decision stands: do NOT deploy; the live site stays v0.1.1.
-- CARL GLOBAL rules: justrust for cargo, ygrep/agentgrep first for searches.
+- Release v0.3.0 on baysao/vtradingview now carries all chain assets: mt5-bridge-v0.3.0-windows-x64.zip
+  + sha, vtv-v0.3.0-linux-{x64,arm64}.tar.gz + sha, mt5-manager setup.exe/zip + sha (run 45888075458).
+- release.yml's bridge attach step needed shell: bash — pwsh parse error killed the windows leg
+  on the first tag run (af7e2f1).
+- live::tests::one_poller_serves_every_waiter failed only on CI: two terminal calls per 10 ms
+  iteration and the window caps at the 400 ms deadline, so one poller tops out near 80 calls and
+  the old <60 bound sat at the crossover (CI measured 72). Fixed: Fs::reset before the second wait
+  (count the parked window only) + bound <120, two pollers >140 (99f5d0f). Local 40/40 twice.
+- Stale assets from the first-tag attempts remain on the release (mt5-bridge-v0.3.0-linux-linux-*
+  tar.gz pairs, VTradingView_0.1.0_* AppImage/deb); mise fetches by exact name, owner may prune.

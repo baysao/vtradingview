@@ -35,9 +35,10 @@ fn permissions() -> Vec<String> {
 }
 
 #[test]
-fn the_local_window_gets_exactly_the_seven_app_commands() {
-    // AC-2's list, in the order the plan names them. A superset is the defect this test exists for:
-    // one more permission is one more thing a compromised page could call.
+fn the_local_window_gets_exactly_the_app_commands() {
+    // AC-2's list, in the order the plans named them: 09-02's seven, then 09-04's three app-meta
+    // commands. A superset is the defect this test exists for: one more permission is one more
+    // thing a compromised page could call.
     assert_eq!(
         permissions(),
         vec![
@@ -53,6 +54,12 @@ fn the_local_window_gets_exactly_the_seven_app_commands() {
             // A read of the install's own in-memory progress snapshot: no side effect, no state
             // written, and the only way the panel can show a bar without an event bus (AC-2).
             "allow-install-progress".to_string(),
+            // 09-04's app-meta surface: a clipped-string OS toast, and the updater's check +
+            // install-and-relaunch. No file, shell or event surface; the plugin crates are touched
+            // only from app.rs behind these three commands.
+            "allow-notify".to_string(),
+            "allow-check-update".to_string(),
+            "allow-install-update".to_string(),
         ]
     );
 }
@@ -135,6 +142,6 @@ fn mutation_control_the_permission_list_is_read_from_the_file_not_a_constant() {
     // Proves the assertions above bite: a widened file must change what `permissions()` returns.
     // (The real mutation is recorded in the SUMMARY: add one permission, watch this suite fail.)
     let perms = permissions();
-    assert_eq!(perms.len(), 7);
+    assert_eq!(perms.len(), 10);
     assert!(perms.iter().all(|p| p.starts_with("allow-")));
 }

@@ -17,7 +17,16 @@ publish = false
 # with no webkit/WebView2 system dependency. Only a `--features gui` build links tauri, and only
 # that build needs the bundle `windows.ui` serves.
 default = []
-gui = ["dep:tauri", "dep:tauri-build"]
+gui = [
+  "dep:tauri",
+  "dep:tauri-build",
+  "dep:tauri-plugin-updater",
+  "dep:tauri-plugin-notification",
+  "dep:tauri-plugin-single-instance",
+  "dep:tauri-plugin-window-state",
+  "dep:tauri-plugin-log",
+  "dep:log",
+]
 
 [build-dependencies]
 # Optional for the same reason: without `gui`, build.rs is a no-op and tauri-build never runs.
@@ -33,8 +42,14 @@ reqwest = { version = "0.12", default-features = false, features = ["blocking", 
 url = "2.5"
 getrandom = "0.2"
 base64 = "0.22"
-tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["fmt", "env-filter"] }
+# The Tauri plugins, all behind `gui` like tauri itself (AC-1): the domain tests never link any of
+# them, and app.rs is the only file that touches them (09-04).
+log = { version = "0.4", optional = true }
+tauri-plugin-updater = { version = "2", optional = true }
+tauri-plugin-notification = { version = "2", optional = true }
+tauri-plugin-single-instance = { version = "2", optional = true }
+tauri-plugin-window-state = { version = "2", optional = true }
+tauri-plugin-log = { version = "2", optional = true }
 
 [dev-dependencies]
 serde_json = "1"

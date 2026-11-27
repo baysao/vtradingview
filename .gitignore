@@ -30,7 +30,7 @@ Thumbs.db
 target/
 dist/
 data/
-vendor/pgsqlite/
+vendor/
 # tauri-build's generated schemas and permission docs (both Tauri workspaces)
 crates/desktop/gen/
 crates/mt5-manager/gen/

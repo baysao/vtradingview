@@ -84,6 +84,8 @@ async function withBusy(button, fn) {
 
 let lastStatusAt = 0;
 
+let lastEdgeOk = null;
+
 function applyStatus(s) {
   setState(
     $("st-local"),
@@ -96,6 +98,15 @@ function applyStatus(s) {
   setState($("st-tunnel-task"), s.tunnel_task, s.tunnel_task.includes("running") ? "ok"
     : s.tunnel_task.includes("unknown") ? "unknown" : "bad");
   setState($("st-edge"), s.edge_detail, s.edge_ok ? "ok" : "unknown");
+  // The 15 s poller must not spam toasts: notify only on the edge transition itself, never on a
+  // steady state. The first reading establishes the baseline and stays quiet.
+  if (hasApp && lastEdgeOk !== null && lastEdgeOk !== s.edge_ok) {
+    invoke("notify", {
+      title: s.edge_ok ? "Bridge is back online" : "Bridge went offline",
+      body: s.edge_detail,
+    }).catch(() => {});
+  }
+  lastEdgeOk = s.edge_ok;
   lastStatusAt = Date.now();
   const secs = Math.max(0, Math.round(s.elapsed_ms / 100) / 10);
   $("status-when").textContent = `checked ${new Date().toLocaleTimeString()} in ${secs}s`;
@@ -113,6 +124,65 @@ async function refreshStatus(button) {
   };
   if (button) return withBusy(button, run);
   return run();
+}
+
+// ---------------------------------------------------------------- app updates (09-04)
+
+let updateReady = null; // the UpdateView once a check found one; null = up to date / unknown
+
+async function checkUpdate(button, quiet) {
+  const run = async () => {
+    const host = $("update-result");
+    try {
+      const upd = await invoke("check_update", {});
+      if (!upd) {
+        updateReady = null;
+        $("update-install").hidden = true;
+        paintUpdateState("up to date", "ok");
+        if (!quiet) showLine(host, "");
+      } else {
+        updateReady = upd;
+        $("update-install").hidden = false;
+        paintUpdateState(`${upd.version} available`, "unknown");
+        showLine(host, upd.notes || `Version ${upd.version} is ready to install.`);
+        // One toast per discovery: the launch check runs once and the button is a gesture, so no
+        // poller can repeat this.
+        invoke("notify", {
+          title: "BridgeManager update",
+          body: `Version ${upd.version} is available.`,
+        }).catch(() => {});
+      }
+    } catch (e) {
+      // The quiet path (launch) stays silent: no secrets yet, no network, or a draft release are
+      // all normal states for a fresh install, and a toast per launch trains the operator to
+      // dismiss them. An operator press reports verbatim.
+      if (!quiet) showError(host, e);
+    }
+  };
+  if (button) return withBusy(button, run);
+  return run();
+}
+
+async function installUpdate(button) {
+  await withBusy(button, async () => {
+    const host = $("update-result");
+    try {
+      paintUpdateState("downloading and installing…", "unknown");
+      await invoke("install_update", {});
+      // Success normally never reaches this line: the relaunch replaces the process.
+      paintUpdateState("restarting…", "unknown");
+    } catch (e) {
+      paintUpdateState(
+        updateReady ? `${updateReady.version} available` : "not checked yet",
+        updateReady ? "unknown" : undefined,
+      );
+      showError(host, e);
+    }
+  });
+}
+
+function paintUpdateState(text, cls) {
+  setState($("upd-state"), text, cls);
 }
 
 // ---------------------------------------------------------------- pair
@@ -270,9 +340,21 @@ async function install(button) {
         warn.textContent = "The tunnel is not registered yet: run `cloudflared tunnel login` in a browser on this host, then install again.";
         host.appendChild(warn);
       }
+      // The install can outlast the operator's attention: the toast is how a finished run finds
+      // them again. Fire-and-forget — the panel already carries the full outcome.
+      invoke("notify", {
+        title: "Bridge install finished",
+        body: out.tunnel_ready
+          ? "Bridge and tunnel are installed and healthy."
+          : "Installed, but the tunnel is not registered yet — see the panel.",
+      }).catch(() => {});
       await refreshStatus(null);
     } catch (e) {
       showError(host, e);
+      invoke("notify", {
+        title: "Bridge install failed",
+        body: e && e.cause ? e.cause : String(e),
+      }).catch(() => {});
     } finally {
       // Read the final snapshot before stopping, so a fast run does not leave the bar at 0.
       try {
@@ -362,6 +444,8 @@ for (const id of ["mcp-url", "mcp-token"]) {
 }
 // One check at load so the address dot is green before the operator types anything.
 if (hasApp) runMcpCheck();
+$("update-check").addEventListener("click", (e) => checkUpdate(e.currentTarget, false));
+$("update-install").addEventListener("click", (e) => installUpdate(e.currentTarget));
 $("revoke-run").addEventListener("click", openRevoke);
 $("revoke-confirm").addEventListener("click", confirmRevoke);
 $("revoke-cancel").addEventListener("click", () => $("revoke-dialog").close());
@@ -385,4 +469,6 @@ if (!hasApp) {
   $("status-when").replaceWith(note);
 } else {
   refreshStatus(null);
+  // The template checks 5 s after launch and stays quiet on failure; the button reports.
+  setTimeout(() => checkUpdate(null, true), 5000);
 }

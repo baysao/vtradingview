@@ -276,16 +276,132 @@ pub async fn revoke(st: tauri::State<'_, AppState>, hub_url: Option<String>) -> 
     Ok(format!("{} unregistered", held.label))
 }
 
-/// The app entry point: one window, loaded from `ui/`, holding the five commands above.
-pub fn run() {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "mt5_manager=info".into()),
-        )
-        .init();
+// ------------------------------------------------------------- app updates (09-04)
 
+/// One OS toast. The panel has no plugin JS API (no npm build), so this command is the only door
+/// to tauri-plugin-notification. Title and body are clipped: they are webview-supplied strings and
+/// a toast holds one sentence.
+#[tauri::command]
+pub fn notify(app: tauri::AppHandle, title: String, body: String) -> CmdResult<()> {
+    use tauri_plugin_notification::NotificationExt;
+    let clip = |s: &str, max: usize| -> String { s.trim().chars().take(max).collect() };
+    app.notification()
+        .builder()
+        .title(clip(&title, 80))
+        .body(clip(&body, 240))
+        .show()
+        .map_err(|e| CommandError::new(format!("the OS refused the notification: {e}"), None))
+}
+
+/// What the panel paints when a check finds an update.
+#[derive(serde::Serialize)]
+pub struct UpdateView {
+    /// This build's version (tauri.conf.json's).
+    pub current: String,
+    /// The version the release manifest offers.
+    pub version: String,
+    /// The release notes body, verbatim; empty when the manifest carries none.
+    pub notes: String,
+}
+
+/// The updater's verdict: `Ok(None)` is "up to date"; an Err carries the plugin's cause verbatim.
+/// The launch-time check calls this quietly, the button calls it with an operator watching.
+#[tauri::command]
+pub async fn check_update(app: tauri::AppHandle) -> CmdResult<Option<UpdateView>> {
+    use tauri_plugin_updater::UpdaterExt;
+    let updater = app
+        .updater()
+        .map_err(|e| CommandError::new(e.to_string(), None))?;
+    match updater
+        .check()
+        .await
+        .map_err(|e| CommandError::new(e.to_string(), None))?
+    {
+        None => Ok(None),
+        Some(u) => Ok(Some(UpdateView {
+            current: u.current_version.clone(),
+            version: u.version.clone(),
+            notes: u.body.clone().unwrap_or_default(),
+        })),
+    }
+}
+
+/// Download, install, relaunch. On success the relaunch replaces this process, so the command
+/// usually never returns; the panel paints "restarting…" and any failure lands verbatim instead of
+/// leaving a dead window.
+#[tauri::command]
+pub async fn install_update(app: tauri::AppHandle) -> CmdResult<UpdateView> {
+    use tauri_plugin_updater::UpdaterExt;
+    fn cause(e: impl std::fmt::Display) -> CommandError {
+        CommandError::new(e.to_string(), None)
+    }
+    let updater = app.updater().map_err(cause)?;
+    let Some(update) = updater.check().await.map_err(cause)? else {
+        return Err(CommandError::new(
+            "no update is available",
+            Some("Run Check for updates first; this button only finishes a found update."),
+        ));
+    };
+    // The panel already carries this version from its check; the install result never returns
+    // (restart diverges), so the view would be dead. The fields are read for their side effect:
+    // cloning before download_and_install consumes the update.
+    let _view = UpdateView {
+        current: update.current_version.clone(),
+        version: update.version.clone(),
+        notes: update.body.clone().unwrap_or_default(),
+    };
+    let counter = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let progress = counter.clone();
+    update
+        .download_and_install(
+            move |chunk: usize, total: Option<u64>| {
+                let n = progress.fetch_add(chunk as u64, std::sync::atomic::Ordering::SeqCst)
+                    + chunk as u64;
+                log::info!("update download: {n} of {} bytes", total.unwrap_or(0));
+            },
+            || log::info!("update downloaded; installing"),
+        )
+        .await
+        .map_err(cause)?;
+    // Relaunch is tauri core (AppHandle::restart, diverges): the new process replaces this one, so
+    // the command's success value never reaches the panel.
+    app.restart();
+}
+
+/// The app entry point: one window, loaded from `ui/`, holding the commands above.
+pub fn run() {
     tauri::Builder::default()
+        // Single-instance FIRST (the template registers it before everything): the callback runs
+        // whenever a second BridgeManager launches, and two instances on one host would race
+        // pairing and the schtasks calls.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(win) = app.get_webview_window("main") {
+                let _ = win.unminimize();
+                let _ = win.set_focus();
+            }
+        }))
+        // File + webview logging: a release GUI build has no console (windows_subsystem), so the
+        // LogDir target is the operator's only durable diagnostic on the host. The webview target
+        // mirrors everything into the devtools console, where the design gates read it.
+        .plugin(
+            tauri_plugin_log::Builder::new()
+                .targets([
+                    tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Stdout),
+                    tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::LogDir {
+                        file_name: Some("bridgemanager".into()),
+                    }),
+                    tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Webview),
+                ])
+                .level(if cfg!(debug_assertions) {
+                    log::LevelFilter::Debug
+                } else {
+                    log::LevelFilter::Info
+                })
+                .build(),
+        )
+        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             pair,
             install,
@@ -293,7 +409,10 @@ pub fn run() {
             status,
             revoke,
             check_mcp,
-            install_progress
+            install_progress,
+            notify,
+            check_update,
+            install_update
         ])
         .setup(|app| {
             // Managed here (not passed to a window builder): a `State<'_, T>` resolves only against
