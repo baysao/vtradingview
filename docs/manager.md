@@ -187,11 +187,12 @@ leg that builds the installer.
 
 ### One-time setup for the updater (owner)
 
-1. The private key lives at `~/.tauri/vtradingview-updater.key` on the dev box (no password).
-   It must stay there — it is the trust root; whoever holds it can ship app updates.
+1. The private key lives at `~/.tauri/vtradingview-updater.key` on the dev box. It must stay
+   there — it is the trust root; whoever holds it (and its password) can ship app updates.
 2. Copy its **contents** into a GitHub secret named `TAURI_SIGNING_PRIVATE_KEY` on
-   `baysao/vtradingview` (Settings → Secrets and variables → Actions → New repository secret),
-   and an empty string into `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+   `baysao/vtradingview` (Settings → Secrets and variables → Actions → New repository secret), and
+   the key's password into `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (GitHub rejects empty secrets, so
+   the key is password-protected by design).
 3. The next tagged release builds signed artifacts and publishes `latest.json`; from the release
    after that, every installed app sees the update.
 

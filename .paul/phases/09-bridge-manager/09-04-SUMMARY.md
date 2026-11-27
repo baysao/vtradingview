@@ -62,7 +62,9 @@ touched only from app.rs behind three new commands.
 ## Open (owner)
 
 - Copy `~/.tauri/vtradingview-updater.key` contents into GitHub secrets `TAURI_SIGNING_PRIVATE_KEY`
-  (+ empty `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`) on baysao/vtradingview. The next tagged release
+  and its password into `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` on baysao/vtradingview. GitHub rejects
+  empty secrets, so the key was regenerated password-protected (`-p`, first key overwritten
+  pre-release; the committed pubkey in tauri.conf.json is the second key's). The next tagged release
   then ships `latest.json` and every installed app starts seeing updates. Until then the updater
   check fails softly (observed) — documented in docs/manager.md § App updates.
 - Updater E2E across versions (0.3.0 → 0.3.1) lands only after the secrets exist.

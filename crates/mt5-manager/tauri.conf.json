@@ -28,7 +28,7 @@
     "updater": {
       "active": true,
       "dialog": false,
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDlBRjcwODdDMzQ2MzQ1NEUKUldST1JXTTBmQWozbWgwNEtReE84OXR4ekg0Qnc5ZGROTDlQZkhwZEVkMEN3THFBVk45L240UTkK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDM1NkFEQkIxQjJGMjQ5QTUKUldTbFNmS3lzZHRxTlk4OElHWFN1VmIyUXNsUWZodU0wTmNpMkVjOHUvdGtNSUMvTHFmb0grOFIK",
       "endpoints": [
         "https://github.com/baysao/vtradingview/releases/latest/download/latest.json"
       ]
