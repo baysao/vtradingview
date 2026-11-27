@@ -16,6 +16,11 @@ either one can repair what the other installed.
    `mt5-manager.exe`. The `.exe` inside the zip is portable — no installer, no admin prompt. The
    release also carries `-setup.exe` (an NSIS installer) if you prefer a Start-menu entry.
 
+   **SmartScreen will warn** ("unrecognized app"): the binaries ship unsigned until Q4's code-signing
+   certificate exists (DEBT-036), so Windows has no reputation to trust. Use **More info → Run
+   anyway**, or copy the exe over RDP file transfer instead of a browser download — a file without
+   the download Mark-of-the-Web does not trigger the prompt at all.
+
    **Before the first `v0.3.0` tag exists** there is no release asset to download. Build it on a
    Windows box with a Rust toolchain and WebView2 (the dev box qualifies) and copy the artefact
    over:
