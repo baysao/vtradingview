@@ -193,7 +193,12 @@ leg that builds the installer.
    `baysao/vtradingview` (Settings → Secrets and variables → Actions → New repository secret), and
    the key's password into `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (GitHub rejects empty secrets, so
    the key is password-protected by design).
-3. The next tagged release builds signed artifacts and publishes `latest.json`; from the release
+3. The release workflow mirrors every asset to the public distribution repo
+   `baysao/vtradingview-releases` — the source repo is private, so the updater's unauthenticated
+   fetch 404s there. Set a secret `MIRROR_TOKEN` on `baysao/vtradingview` holding a token with
+   `contents: write` on the mirror; without it the mirror leg skips green and the updater sees
+   nothing.
+4. The next tagged release builds signed artifacts and publishes `latest.json`; from the release
    after that, every installed app sees the update.
 
 Until the secrets exist, releases build without updater artifacts (the CI step patches it off) and

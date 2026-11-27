@@ -214,7 +214,9 @@ jobs:
           SIG_FILE=$(ls crates/mt5-manager/target/release/bundle/nsis/*.sig | head -1)
           test -n "$SIG_FILE" || { echo "no .sig beside the installer - was the build signed?"; ls crates/mt5-manager/target/release/bundle/nsis/ || true; exit 1; }
           VERSION=$(basename "$SIG_FILE" | sed -E 's/BridgeManager_([0-9.]+)_x64-setup\.exe\.sig/\1/')
-          URL="https://github.com/baysao/vtradingview/releases/download/${GITHUB_REF_NAME}/mt5-manager-v${VERSION}-windows-x64-setup.exe"
+          # The updater fetches anonymously, and the source repo is private: the URL must name the
+          # public mirror, not this repo (there an unauthenticated request is a 404).
+          URL="https://github.com/baysao/vtradingview-releases/releases/download/${GITHUB_REF_NAME}/mt5-manager-v${VERSION}-windows-x64-setup.exe"
           jq -n --arg v "$VERSION" --arg sig "$(tr -d '\r\n' < "$SIG_FILE")" --arg url "$URL" --arg d "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             '{version: $v, pub_date: $d, platforms: {"windows-x86_64": {signature: $sig, url: $url}}}' > dist/latest.json
           cat dist/latest.json
@@ -233,3 +235,31 @@ jobs:
             gh release create "$env:GITHUB_REF_NAME" --title "$env:GITHUB_REF_NAME" --notes "vtradingview $env:GITHUB_REF_NAME"
           }
           gh release upload "$env:GITHUB_REF_NAME" @FILES --clobber
+
+  # The source repo is private, so the updater (unauthenticated) and mise cannot download from
+  # its releases - both 404. This job mirrors every current-version asset plus latest.json to the
+  # public baysao/vtradingview-releases (whose tags mirror this repo's). Secrets-only posture:
+  # absent MIRROR_TOKEN skips the leg green, and the log says the updater will not see the release.
+  mirror:
+    needs: [build, manager]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Mirror current-version assets to the public releases repo
+        env:
+          GH_TOKEN: ${{ secrets.MIRROR_TOKEN }}
+          MIRROR_REPO: baysao/vtradingview-releases
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "MIRROR_TOKEN not set - skipped; the public mirror will not carry this release."
+            exit 0
+          fi
+          VERSION="${GITHUB_REF_NAME#v}"
+          mkdir -p dist
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern "*v${VERSION}-*" --dir dist --clobber
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern "latest.json" --dir dist --clobber \
+            || echo "no latest.json in this release (unsigned build)"
+          ls dist
+          gh release view "$GITHUB_REF_NAME" --repo "$MIRROR_REPO" >/dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" --repo "$MIRROR_REPO" --title "$GITHUB_REF_NAME" \
+                 --notes "Mirror of ${GITHUB_REPOSITORY} ${GITHUB_REF_NAME} (public distribution; the updater and mise fetch here anonymously)"
+          gh release upload "$GITHUB_REF_NAME" dist/* --repo "$MIRROR_REPO" --clobber

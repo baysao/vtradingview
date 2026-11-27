@@ -17,6 +17,8 @@
 # Docs: https://mise.jdx.dev/dev-tools/backends/http.html
 
 [tools."http:mt5-bridge"]
-version = "0.3.0"
-url = "https://github.com/baysao/vtradingview/releases/download/v{{ version }}/mt5-bridge-v{{ version }}-windows-x64.zip"
+version = "0.3.2"
+# The source repo is private, so an anonymous fetch (mise has no credentials) 404s on its
+# releases; the binaries live on the public mirror baysao/vtradingview-releases instead.
+url = "https://github.com/baysao/vtradingview-releases/releases/download/v{{ version }}/mt5-bridge-v{{ version }}-windows-x64.zip"
 # The archive holds one file, `mt5-bridge.exe`, already named as the tool key expects.

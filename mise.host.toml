@@ -18,7 +18,9 @@
 
 [tools."http:vtv"]
 version = "0.1.1"
-url = "https://github.com/baysao/vtradingview/releases/download/v{{ version }}/vtv-v{{ version }}-linux-{{ arch() }}.tar.gz"
+# The source repo is private, so an anonymous fetch (mise has no credentials) 404s on its
+# releases; the binaries live on the public mirror baysao/vtradingview-releases instead.
+url = "https://github.com/baysao/vtradingview-releases/releases/download/v{{ version }}/vtv-v{{ version }}-linux-{{ arch() }}.tar.gz"
 # The archive holds one file, `hub-server`; `bin` is the NAME it is installed AS, so the tool
 # answers `mise which vtv` (and the service ExecStart) rather than `mise which hub-server`.
 rename_exe = "vtv"
