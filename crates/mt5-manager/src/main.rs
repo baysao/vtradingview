@@ -1,5 +1,9 @@
 //! The thin builder. Everything the app does lives in the library (or in `run`).
 
+// A release GUI build must not allocate a console (the black window beside BridgeManager);
+// debug builds keep the console so panics and eprintln stay visible on the dev box.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 #[cfg(feature = "gui")]
 fn main() {
     mt5_manager::run();

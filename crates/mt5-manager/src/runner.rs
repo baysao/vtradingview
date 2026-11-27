@@ -8,6 +8,8 @@
 //! shell then re-splits.
 
 use std::collections::{HashMap, VecDeque};
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -107,6 +109,10 @@ impl CommandRunner for Real {
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped());
+        // The app is a GUI process: without CREATE_NO_WINDOW every mise/schtasks child
+        // allocates its own console and flashes a black window beside BridgeManager.
+        #[cfg(windows)]
+        cmd.creation_flags(0x0800_0000);
         // A minimal environment, not the app's: the app holds secrets in its own process.
         for (k, v) in std::env::vars().filter(|(k, _)| {
             matches!(
