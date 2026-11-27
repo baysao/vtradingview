@@ -138,6 +138,31 @@ fn the_identifier_and_product_name_do_not_collide_with_the_v02_shell() {
 }
 
 #[test]
+fn the_ui_shows_the_shipped_version() {
+    // The panel hardcodes the version in two places (the updates card and the footer); the 0.3.2
+    // cut shipped with both still reading 0.3.1 — display-only drift, but one that recurs at
+    // every bump unless a gate bites. DEBT-048's anchor pattern: assert the artifact carries the
+    // conf's version. (The runtime version itself is off the table for the UI — the updater's
+    // own comparison uses it, and a core:app permission is exactly what the test above forbids.)
+    let version = config()["version"]
+        .as_str()
+        .expect("tauri.conf.json has a version")
+        .to_string();
+    let ui =
+        std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ui/index.html"))
+            .expect("ui/index.html is readable");
+    for needle in [
+        format!("<span class=\"v\" id=\"upd-current\">{version}</span>"),
+        format!("BridgeManager {version}"),
+    ] {
+        assert!(
+            ui.contains(&needle),
+            "ui/index.html must show the shipped version {version}: missing {needle:?}"
+        );
+    }
+}
+
+#[test]
 fn mutation_control_the_permission_list_is_read_from_the_file_not_a_constant() {
     // Proves the assertions above bite: a widened file must change what `permissions()` returns.
     // (The real mutation is recorded in the SUMMARY: add one permission, watch this suite fail.)
