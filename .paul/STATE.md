@@ -88,6 +88,24 @@ sha256, latest.json from the .sig); gh release upload dist/* failed on the direc
 explicit file lists work. v0.3.5 verified: source + mirror draft:false 4 assets, latest.json 0.3.5
 signed (444-char signature), anonymous setup + zip fetches 200.
 
+Follow-up 4, 2026-11-28 evening: hub redeployed on 14.225.216.12 (the production VPS, shared with
+caddy/gateway/rustrak/fcom). The combined /app/.mise.toml now carries caddy AND http:vtv@0.3.2
+(url+rename_exe from mise.host.toml, tasks: caddy serve/reload/validate + vtv-restart/vtv-logs);
+vtv.service rewritten: User=ubuntu (owner simplification: all services ubuntu unless root),
+ExecStart=/home/ubuntu/.local/share/mise/installs/http-vtv/0.3.2/vtv, same hardening, /etc/vtv/env
+chgrp'd ubuntu (was root:vtv). Old unit + the vtv user's 0.1.1 binary kept for rollback (unit at
+/etc/systemd/system/vtv.service.bak-20261128). Hub static extracted from the v0.3.2 tag via
+`git archive | ssh tar` (the host checkout tracks the OLD public repo and cannot fetch the private
+one) + fresh SOURCE.txt (f7561a8); /app/vtradingview chown'd ubuntu:ubuntu; runtime dirs
+(hub/logs, hub/.cache) survived the extract (untracked). Public verified: health + SOURCE.txt show
+v0.3.2 through the tunnel, hub.html 200. Caddy: vtradingview.com + www blocks appended to
+/app/Caddyfile, validated+reloaded — but caddy binds nothing yet: an unmanaged gateway dev `server`
+(go-build cache binary, started today 03:02) holds 80/443 and serves nothing public; traffic still
+rides the cloudflared tunnel (ingress vtradingview.com/www → 8770). Path to "cloudflare off":
+stop the gateway server → caddy binds 80/443 → tunnel ingress → caddy:80 for ACME (or direct A
+record) → caddy serves TLS directly. The remote layout is /app/vtradingview (repo checkout +
+hub_link), NOT ops/deploy.sh's /opt/vtv.
+
 - v0.1 Hosted launch: complete 2026-11-25 (4 phases, 13 plans)
 - v0.2 Accounts everywhere: complete 2026-11-26 (3 phases, 12 plans)
 - v0.3 Bridge platform: [█████░░░░░] 50% (phase 08 complete; 09-01 + 09-02 unified, 09-03 + 09-04
