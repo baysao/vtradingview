@@ -125,6 +125,9 @@ jobs:
           $NAME = "mt5-manager-v${VERSION}-windows-x64"
           New-Item -ItemType Directory -Force -Path "dist/$NAME" | Out-Null
           Copy-Item "crates/mt5-manager/target/release/mt5-manager.exe" "dist/$NAME/"
+          # The portable zip must stand alone too: the exe resolves resources/ beside itself
+          # (bundled_bridge), so the bridge rides along exactly as in the NSIS install layout.
+          Copy-Item "crates/mt5-manager/resources" "dist/$NAME/resources" -Recurse
           # WebView2Loader.dll is a REQUIRED next-to-the-exe dependency on a `*-windows-gnu`
           # toolchain: webview2-com-sys links it dynamically there and statically only on
           # `target_env = "msvc"` (webview2-com-sys-0.39.1/src/lib.rs:14-24). The exe's import table
@@ -154,6 +157,9 @@ jobs:
           if ((Test-Path "crates/mt5-manager/target/release/WebView2Loader.dll") -and
               -not ($entries -match 'WebView2Loader\.dll$')) {
             throw "WebView2Loader.dll was built but is missing from $NAME.zip; the app would not start"
+          }
+          if (-not ($entries -match 'resources/mt5-bridge\.exe$')) {
+            throw "$NAME.zip is not self-contained: resources/mt5-bridge.exe missing"
           }
           $entries
       # The updater manifest: version, timestamp, and the signature of the NSIS installer inline.

@@ -2703,7 +2703,7 @@ dependencies = [
 
 [[package]]
 name = "mt5-manager"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "base64 0.22.1",
  "getrandom 0.2.17",
