@@ -1,17 +1,19 @@
 # Publish the production binaries as release assets, so a deploy installs prebuilt artefacts
-# instead of building on the VPS (mise.toml [tools."http:vtv"] and mise.mt5.toml
-# [tools."http:mt5-bridge"] fetch these URLs).
+# instead of building on a host.
 #
-# Trigger: a vX.Y.Z tag. Assets per tag, named exactly as the mise configs expect:
-#   vtv-vX.Y.Z-linux-x64.tar.gz          x86_64-unknown-linux-gnu  (hub-server)
-#   vtv-vX.Y.Z-linux-arm64.tar.gz        aarch64-unknown-linux-gnu  (hub-server)
-#   mt5-bridge-vX.Y.Z-windows-x64.zip    x86_64-pc-windows-msvc    (the required leg: the MT5
-#                                        host runs Windows; the exe sits at the archive root)
-#   mt5-bridge-vX.Y.Z-linux-x64.tar.gz   x86_64-unknown-linux-gnu  (Wine hosts, best-effort)
-#   mt5-bridge-vX.Y.Z-linux-arm64.tar.gz aarch64-unknown-linux-gnu (best-effort, untested
-#                                        against a real terminal)
-#   mt5-manager-vX.Y.Z-windows-x64.zip   (the `manager` job below: the Tauri operator console,
-#                                        built from its own workspace with --features gui)
+# Trigger: a vX.Y.Z tag. Assets per tag:
+#   mt5-bridge-vX.Y.Z-windows-x64.zip    x86_64-pc-windows-msvc  (the MT5 host runs Windows;
+#                                        the exe sits at the archive root)
+#   mt5-manager-vX.Y.Z-windows-x64.zip   (the `manager` job below: the Tauri operator console
+#                                        with the bridge exe bundled as a resource, built from
+#                                        its own workspace with --features gui)
+#
+# WINDOWS-ONLY by decision (2026-11-28): every consumer of these assets is a Windows host, and
+# each tag burned 20+ minutes of CI building ubuntu legs nobody downloads. The hub's own deploy
+# path (ops/deploy.sh --from-mise) built its binaries at v0.3.1 and does not need a fresh asset
+# per manager tag; if a linux asset is ever needed again, restore the matrix legs that produced
+# vtv-vX.Y.Z-linux-{x64,arm64}.tar.gz and mt5-bridge-vX.Y.Z-linux-{x64,arm64}.tar.gz (the last
+# release carrying them is v0.3.2, and the recipe is in git history at bc85224).
 name: release
 
 on:
@@ -23,95 +25,36 @@ permissions:
 
 jobs:
   build:
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        include:
-          - os: ubuntu-latest
-            target: x86_64-unknown-linux-gnu
-            arch: x64
-            bin: hub-server
-          - os: ubuntu-latest
-            target: aarch64-unknown-linux-gnu
-            arch: arm64
-            bin: hub-server
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-            arch: windows-x64
-            bin: mt5-bridge
-          - os: ubuntu-latest
-            target: x86_64-unknown-linux-gnu
-            arch: linux-x64
-            bin: mt5-bridge
-          - os: ubuntu-latest
-            target: aarch64-unknown-linux-gnu
-            arch: linux-arm64
-            bin: mt5-bridge
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
-      - run: rustup target add ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
         with:
-          key: ${{ matrix.target }}-${{ matrix.bin }}
-      # ring (via rustls) runs a C build script, so the aarch64 target needs the cross linker
-      # and gcc, not just the rust target.
-      - name: Cross toolchain for arm64
-        # 'arm64' is hub-server's spelling, 'linux-arm64' the mt5-bridge one; both need the cross
-        # gcc, and the mismatch meant the mt5-bridge arm64 leg never got a compiler (found by the
-        # first real tag: ring's build script died with ToolNotFound aarch64-linux-gnu-gcc).
-        if: matrix.os == 'ubuntu-latest' && (matrix.arch == 'arm64' || matrix.arch == 'linux-arm64')
-        run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu
+          key: mt5-bridge-windows-x64
       - name: Build the release binary
-        env:
-          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
-          CC_aarch64_unknown_linux_gnu: aarch64-linux-gnu-gcc
-        run: cargo build --release -p ${{ matrix.bin }} --target ${{ matrix.target }}
-      - name: "Package (windows: a zip, exe at the archive root)"
-        if: matrix.os == 'windows-latest'
+        run: cargo build --release -p mt5-bridge --target x86_64-pc-windows-msvc
+      - name: "Package (a zip, exe at the archive root)"
         shell: pwsh
         run: |
           $VERSION = "${env:GITHUB_REF_NAME}" -replace '^v',''
           $NAME = "mt5-bridge-v${VERSION}-windows-x64"
           New-Item -ItemType Directory -Force -Path "dist/$NAME" | Out-Null
-          Copy-Item "target/${{ matrix.target }}/release/mt5-bridge.exe" "dist/$NAME/"
+          Copy-Item "target/x86_64-pc-windows-msvc/release/mt5-bridge.exe" "dist/$NAME/"
           Compress-Archive -Path "dist/$NAME" -DestinationPath "dist/$NAME.zip"
           $Hash = (Get-FileHash "dist/$NAME.zip" -Algorithm SHA256).Hash.ToLower()
           "$Hash  $NAME.zip" | Set-Content "dist/$NAME.zip.sha256"
           Get-Content "dist/$NAME.zip.sha256"
-      - name: "Package (linux: tarballs, binary at the archive root)"
-        if: matrix.os == 'ubuntu-latest'
-        run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          if [ "${{ matrix.bin }}" = "hub-server" ]; then
-            NAME="vtv-v${VERSION}-linux-${{ matrix.arch }}"
-          else
-            NAME="mt5-bridge-v${VERSION}-linux-${{ matrix.arch }}"
-          fi
-          mkdir -p "dist/${NAME}"
-          cp "target/${{ matrix.target }}/release/${{ matrix.bin }}" "dist/${NAME}/"
-          tar -C dist -czf "dist/${NAME}.tar.gz" "${NAME}"
-          sha256sum "dist/${NAME}.tar.gz" > "dist/${NAME}.tar.gz.sha256"
-          cat "dist/${NAME}.tar.gz.sha256"
       - name: Attach to the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          if [ "${{ runner.os }}" = "Windows" ]; then
-            NAME="mt5-bridge-v${VERSION}-windows-x64"
-            FILES="dist/${NAME}.zip dist/${NAME}.zip.sha256"
-          elif [ "${{ matrix.bin }}" = "hub-server" ]; then
-            NAME="vtv-v${VERSION}-linux-${{ matrix.arch }}"
-            FILES="dist/${NAME}.tar.gz dist/${NAME}.tar.gz.sha256"
-          else
-            NAME="mt5-bridge-v${VERSION}-linux-${{ matrix.arch }}"
-            FILES="dist/${NAME}.tar.gz dist/${NAME}.tar.gz.sha256"
-          fi
-          # Create the release on the first matrix leg, attach on all.
+          NAME="mt5-bridge-v${VERSION}-windows-x64"
+          # Create the release here (the bridge job starts first), attach on all.
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes "vtradingview $GITHUB_REF_NAME"
-          gh release upload "$GITHUB_REF_NAME" $FILES --clobber
+          gh release upload "$GITHUB_REF_NAME" "dist/${NAME}.zip" "dist/${NAME}.zip.sha256" --clobber
 
   # The Tauri manager app: its own workspace (D-030), so the matrix above cannot carry it, and
   # `tauri` is an OPTIONAL dependency behind a non-default `gui` feature (AC-1 of 09-02), so the
