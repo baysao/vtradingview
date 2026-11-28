@@ -416,6 +416,7 @@ pub fn normalize_mcp_url(raw: Option<&str>) -> Result<String, Failure> {
 /// Where the bundled bridge binary sits inside the installed app (tauri.conf.json's
 /// `bundle.resources`). A dev build has no bundle, so the path only resolves in an installed app;
 /// [`bridge_bytes`] falls back to the mirror when it is missing.
+#[cfg(windows)]
 const BRIDGE_RESOURCE: &str = "resources/mt5-bridge.exe";
 
 /// Cloudflare's own pinned release asset (public, anonymous; the source repo's mirror does not
