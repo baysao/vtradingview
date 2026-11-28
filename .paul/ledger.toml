@@ -529,3 +529,10 @@ phase = 9
 plan = "09-04 (display-version drift gate)"
 at = "2026-11-28T00:25:00+07:00"
 result = "DISPLAY-ONLY DEFECT FOUND AND GATED: the 0.3.2 mirror install is correct end to end (the updater card's 'up to date' proves the running exe is 0.3.2 - it fetched the mirror manifest anonymously and its runtime version matched), but the panel's hardcoded version strings (ui/index.html:275 updates card, :290 footer) still read 0.3.1 - the 0.3.2 bump missed the ui (the 0.3.1 bump's lesson 'conf + Cargo.toml + ui' was not followed). Root cause = a drift-prone duplicate, so the fix is a gate not just a bump: capability.rs gains the_ui_shows_the_shipped_version, asserting ui/index.html carries tauri.conf.json's version in both places (DEBT-048 anchor pattern). Widening the capability with core:app:allow-version was rejected - no_plugin_or_core_permission_reaches_the_webview is a deliberate AC-2 boundary and a display label is not worth widening it for. Ships with the next tag; the installed 0.3.2 needs no re-release."
+
+[[entry]]
+action = "apply"
+phase = 9
+plan = "09-03 (v0.3.2 re-tag)"
+at = "2026-11-28T01:30:00+07:00"
+result = "V0.3.2 RE-TAGGED AND VERIFIED END TO END: the first v0.3.2 assets were built from 186061b, which predates the display-version fix f7561a8, so every fresh install showed 'Installed version 0.3.1' (the updater card itself was correct - the hardcoded ui strings were stale). Tag v0.3.2 force-moved to f7561a8; release run 2 green, mirror job green; both repos' releases non-draft; the re-downloaded mirror setup.exe silent-installed to a temp dir and the live app shows 'Installed version 0.3.2 / up to date' + footer 'BridgeManager 0.3.2' (screenshot-verified). LESSON: a version bump must precede the tag - CI now gates ui/conf drift (the_ui_shows_the_shipped_version), and a re-tag rebuilds+re-uploads with --clobber, so the URL stays stable for the host run."
