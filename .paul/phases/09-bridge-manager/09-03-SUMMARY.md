@@ -281,3 +281,15 @@ verified on the dev box during this plan.
 
 The owner's host run (DEBT-047), then Tasks 2 and 3 close, then UNIFY. The tree stays uncommitted
 until the phase transition (the session-reset rule), as with 09-02.
+
+## Addendum: the distribution chain is publicly fetchable (2026-11-27, evening session)
+
+The updater error ("Could not fetch a valid release JSON from the remote") was repo privacy, not
+dev-box egress — the pause handoff's gotcha #4 was a misdiagnosis. `baysao/vtradingview` is
+private, so every unauthenticated fetch (the Tauri updater and mise) 404s. The fix is a public
+distribution mirror, `baysao/vtradingview-releases` (source stays private): `release.yml` gains a
+`mirror` job (`MIRROR_TOKEN` secret), the updater endpoint and both mise URLs name the mirror, and
+the manager ships 0.3.2 (an endpoint change only takes effect in a new build; 0.3.0/0.3.1 keep the
+private URL). Backfilled v0.3.1 and the vtv history (0.1.0–0.2.0). Consequence for the host run:
+install **0.3.2** and expect "up to date" — that proves the anonymous fetch; the crossing proof
+(offering a newer version) waits for the next release.

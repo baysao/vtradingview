@@ -29,10 +29,13 @@ restart-on-failure, docs/manager.md written, and three real defects fixed in ins
 `--config` pointing at a file the binary never reads, and a restart-on-failure claim `/F` does not
 provide). What remains is the owner-run half: the install on 103.93.92.204, the reboot, and the four
 phase-08 checkpoint observations (DEBT-047, blocking phase-09-exit).
-Last activity: 2026-11-27T14:45+07:00 (/paul:pause) - this session: DEBT-050 + DEBT-048 discharged,
-the console-window defect fixed (windows-subsystem + CREATE_NO_WINDOW), 09-04 applied (manager
-auto-update/notifications/single-instance/window-state/file-logging), and v0.3.1 released as the
-first updater-capable release (latest.json published and verified via the API).
+Last activity: 2026-11-28T00:30+07:00 (evening session) - the updater "could not fetch" error was
+root-caused to repo PRIVACY (not egress; gotcha-4 corrected): created the public mirror
+baysao/vtradingview-releases, repointed the updater endpoint + mise URLs, added release.yml's
+mirror job (MIRROR_TOKEN), backfilled v0.3.1 + vtv history 0.1.0-0.2.0, and shipped v0.3.2
+(run 46036617814 green 7/7; anonymous latest.json + installer fetch verified 200). The panel's
+hardcoded version still read 0.3.1 — fixed + drift-gated in capability.rs (f7561a8, ci green).
+SmartScreen on the unsigned installer documented (3c08134).
 
 - v0.1 Hosted launch: complete 2026-11-25 (4 phases, 13 plans)
 - v0.2 Accounts everywhere: complete 2026-11-26 (3 phases, 12 plans)
@@ -265,12 +268,35 @@ Resume context:
 - Stale assets from the first-tag attempts remain on the release (mt5-bridge-v0.3.0-linux-linux-*
   tar.gz pairs, VTradingView_0.1.0_* AppImage/deb); mise fetches by exact name, owner may prune.
 
+Last session: 2026-11-28T05:05+07:00 (/paul:pause after mirror + bundle + Rustrak + v0.3.3)
+Stopped at: v0.3.3 (windows-only releases, first self-contained installer) tagged and its release
+run IN FLIGHT; 09-03 still held on DEBT-047.
+Next action: verify the v0.3.3 run green + mirror non-draft + anonymous 200 (draft-release
+gotcha may fire), then the OWNER's host run on 103.93.92.204 (DEBT-047, hold until 2026-12-04) —
+install v0.3.3, tunnel login, reboot, four checkpoint observations → 09-03-SUMMARY →
+/paul:unify for 09-03 AND 09-04 → phase commit → phase-09 reflect.
+Resume file: .paul/HANDOFF-2026-11-28.md
+Resume context:
+- Repo privacy (not egress) was the 404 root cause; public mirror baysao/vtradingview-releases
+  is now the distribution surface (updater endpoint + mise URLs + release.yml mirror job,
+  MIRROR_TOKEN — rotate to a scoped PAT, owner call).
+- Mise is GONE from the manager: bridge exe bundled as a Tauri resource (provisioned in
+  release.yml's manager job), cloudflared direct-downloads from Cloudflare's pinned 2026.11.2
+  URL (--version check; no upstream checksum exists). host-install.ps1 mirrors this.
+- Rustrak wired (project vtradingview:mt-manager, id 1, DSN in app.rs): sentry 0.49 panic
+  reporting, E2E verified as issue VTRADINGVIEW-MT-MANAGER-1. ClientOptions is non-exhaustive:
+  builder methods only.
+- v0.3.2 on the mirror is the OLD manager (3.5 MB, no bundled bridge); v0.3.3 is the first
+  self-contained one (~8 MB). The 0.3.0→0.3.1 updater crossing E2E is impossible (old binaries
+  carry the private endpoint); a fresh install of 0.3.3 checking the mirror = the proof.
+
 Last session: 2026-11-27T14:45+07:00 (/paul:pause after 09-04 + v0.3.1)
 Stopped at: 09-04 fully applied (updater, notifications, single-instance, window-state, file
 logging) and v0.3.1 shipped green 6/6 with latest.json verified; 09-03 still held on DEBT-047.
 Next action: the OWNER's host run on 103.93.92.204 (DEBT-047, hold until 2026-12-04) — install
-the manager (also the cross-version updater E2E: 0.3.0 installed should offer 0.3.1 ~5 s after
-launch), tunnel login, reboot, four checkpoint observations → record in 09-03-SUMMARY →
+manager **0.3.2** (the 0.3.0→0.3.1 crossing E2E is impossible: the old binaries carry the
+private-repo endpoint; 0.3.2 checking the mirror and reporting up-to-date is the anonymous-fetch
+proof), tunnel login, reboot, four checkpoint observations → record in 09-03-SUMMARY →
 /paul:unify for 09-03 AND 09-04 → phase commit → phase-09 reflect (pstack).
 Resume file: .paul/HANDOFF-2026-11-27.md
 Resume context:
@@ -279,5 +305,9 @@ Resume context:
   downloads, updater FnMut callbacks, justrust fmt).
 - Updater trust root: ~/.tauri/vtradingview-updater.key (password-protected) + both GitHub
   secrets set via gh; pubkey committed in tauri.conf.json (0.3.1 = the second key's).
-- Dev box egress 404s GitHub release downloads (verified NOT a release defect) — never treat the
-  local app's updater-check failure as a regression.
+- CORRECTED 2026-11-27 evening: the "dev box egress 404s release downloads" reading was wrong —
+  the repo is PRIVATE, so every unauthenticated fetch (updater, mise) 404s on baysao/vtradingview;
+  egress is fine (a public repo's release asset fetched 200 from this box). Fix: artifacts mirror
+  to the public baysao/vtradingview-releases; updater endpoint + mise URLs repointed; manager 0.3.2
+  shipped (186061b, tag v0.3.2). Never treat the local app's updater-check failure as a release
+  defect — check the mirror, not the private repo.
