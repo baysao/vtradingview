@@ -406,3 +406,5 @@ Resume context:
   to the public baysao/vtradingview-releases; updater endpoint + mise URLs repointed; manager 0.3.2
   shipped (186061b, tag v0.3.2). Never treat the local app's updater-check failure as a release
   defect — check the mirror, not the private repo.
+
+Follow-up 6, 2026-11-28 evening: the /app front is mise-managed end to end — mise-app.service (system, User=ubuntu, WorkingDirectory=/app, ExecStart=/home/ubuntu/.local/bin/mise run serve, AmbientCapabilities=CAP_NET_BIND_SERVICE) replaced caddy-vtv.service (now disabled, unit kept as .bak-20261128; rollback = re-enable it). The cgroup is mise run serve → caddy, so /app/.mise.toml owns both tools and the running task. All paths re-verified green after the swap (CF public, SOURCE.txt, direct-origin 443, local 443).
