@@ -370,6 +370,17 @@ pub async fn install_update(app: tauri::AppHandle) -> CmdResult<UpdateView> {
 
 /// The app entry point: one window, loaded from `ui/`, holding the commands above.
 pub fn run() {
+    // Error tracking (Rustrak, the self-hosted Sentry-compatible instance). The panic integration
+    // is a hook chained before the default one, so a crash both reports and dies normally. The
+    // DSN is the public ingest key for the vtradingview:mt-manager project — a DSN is a write-only
+    // key, safe to embed (the same posture as the updater pubkey). ClientOptions is
+    // #[non_exhaustive], so it is built through its methods, not a struct literal.
+    let _guard = sentry::init((
+        "https://54d262ca6fe74741b407007e584affed@sendme.giaodich.online/1",
+        sentry::ClientOptions::new()
+            .release(env!("CARGO_PKG_VERSION"))
+            .attach_stacktrace(true),
+    ));
     tauri::Builder::default()
         // Single-instance FIRST (the template registers it before everything): the callback runs
         // whenever a second BridgeManager launches, and two instances on one host would race
