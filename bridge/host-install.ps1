@@ -1,20 +1,18 @@
 ﻿# bridge/host-install.ps1: one-shot host setup for the MT5 bridge machine.
 #
 # Run on the Windows box that runs MetaTrader 5 (the Exness terminal). Idempotent: re-running
-# skips what is already installed. Every CLI dependency comes from the mise registry
-# (mt5-bridge, cloudflared); nothing is installed from vendor installers. The bridge itself is
-# the Rust release binary (crates/mt5-bridge), fetched as a prebuilt asset — no Python, no
-# build step.
+# skips what is already installed. Both binaries are fetched directly: the bridge from the
+# public releases mirror, cloudflared from Cloudflare's pinned release — no mise, no vendor
+# installers, no build step.
 #
 #   powershell -ExecutionPolicy Bypass -File bridge\host-install.ps1
 #   # or from CMD:  bridge\install.cmd
 #
 # What it does:
-#   1. installs mise (irm https://mise.run/powershell | iex)
-#   2. MISE_ENV=mt5 mise install mt5-bridge  (the release binary from mise.mt5.toml)
-#   3. mise install cloudflared (the HTTPS front)
-#   4. writes bridge\bridge.env (BRIDGE_TOKEN generated once, MT5_MCP_TOKEN asked once)
-#   5. registers ONSTART scheduled tasks that start the bridge and the tunnel as SYSTEM, with
+#   1. fetches mt5-bridge.exe (the pinned release asset from the mirror) and cloudflared.exe
+#      (Cloudflare's pinned release) into the deploy root
+#   2. writes bridge\bridge.env (BRIDGE_TOKEN generated once, MT5_MCP_TOKEN asked once)
+#   3. registers ONSTART scheduled tasks that start the bridge and the tunnel as SYSTEM, with
 #      restart-on-failure and no execution time limit; starts both now and saves the URL
 #
 # The only value it cannot fetch: MT5's MCP token (Tools > Options > MCP on the terminal).
@@ -35,41 +33,45 @@ $DeployRoot = "C:\Users\Administrator\project\vtradingview"
 if (-not $RepoRoot) { $RepoRoot = $DeployRoot }
 $BridgeDir = Join-Path $DeployRoot "bridge"
 $EnvFile = Join-Path $BridgeDir "bridge.env"
-$MiseConfig = Join-Path $BridgeDir "mise.mt5.toml"
 $LogDir = Join-Path $DeployRoot "logs"
-New-Item -ItemType Directory -Force -Path $BridgeDir, $LogDir | Out-Null
+$CloudflaredDir = Join-Path $DeployRoot "cloudflared"
+New-Item -ItemType Directory -Force -Path $BridgeDir, $LogDir, $CloudflaredDir | Out-Null
 
 function Say($m) { Write-Host "[host-install] $m" }
 
-# --- 1. mise (registry-backed tool manager)
-$MiseShim = "$env:USERPROFILE\.local\bin\mise.exe"
-if (Test-Path $MiseShim) {
-    Say "mise already installed: $MiseShim"
+# --- 1. the two binaries, fetched directly
+# The bridge: the pinned release asset from the public mirror (the source repo is private;
+# anonymous fetches 404 there). The version follows the manager's Cargo.toml.
+$BridgeExe = Join-Path $BridgeDir "mt5-bridge.exe"
+$BridgeVersion = "0.3.2"
+$BridgeUrl = "https://github.com/baysao/vtradingview-releases/releases/download/v$BridgeVersion/mt5-bridge-v$BridgeVersion-windows-x64.zip"
+if (Test-Path $BridgeExe) {
+    Say "bridge already present: $BridgeExe"
 } else {
-    Say "installing mise (mise.run)"
-    irm https://mise.run/powershell | iex
-    if (-not (Test-Path $MiseShim)) { throw "mise install did not produce $MiseShim" }
+    Say "fetching mt5-bridge v$BridgeVersion from the mirror"
+    $ZipPath = Join-Path $env:TEMP "mt5-bridge.zip"
+    Invoke-WebRequest -Uri $BridgeUrl -OutFile $ZipPath -UseBasicParsing
+    Expand-Archive -Path $ZipPath -DestinationPath $BridgeDir -Force
+    Remove-Item $ZipPath
+    if (-not (Test-Path $BridgeExe)) { throw "the bridge zip did not contain mt5-bridge.exe at its root" }
 }
-$Mise = $MiseShim
-
-# --- 2. the bridge binary (mise.mt5.toml: the release asset, MISE_ENV=mt5)
-if (-not (Test-Path $MiseConfig)) { throw "mise.mt5.toml not found at $MiseConfig (deploy the repo's bridge\ directory first)" }
-Say "mise install http:mt5-bridge (MISE_ENV=mt5)"
-$env:MISE_ENV = "mt5"
-# The config keys the tool `http:mt5-bridge`; bare `install mt5-bridge` resolves against mise's
-# registry and fails with "not found in mise tool registry". (`which` resolves the bare name.)
-& $Mise install "http:mt5-bridge" 2>&1 | Select-Object -Last 2
-$BridgeExe = (& $Mise which mt5-bridge 2>$null)
-if (-not $BridgeExe) { throw "mise which mt5-bridge returned nothing" }
-Remove-Item Env:MISE_ENV
 Say "bridge binary: $BridgeExe"
 
-# --- 3. cloudflared (the HTTPS front; mise registry: aqua:cloudflare/cloudflared)
-Say "mise install cloudflared"
-& $Mise install cloudflared 2>&1 | Select-Object -Last 2
-$TunnelExe = (& $Mise which cloudflared 2>$null)
-if (-not $TunnelExe) { throw "mise which cloudflared returned nothing" }
-Say "cloudflared: $TunnelExe"
+# cloudflared: Cloudflare's pinned release (public; no checksum is published for the bare exe,
+# so --version on the result is the integrity check).
+$TunnelExe = Join-Path $CloudflaredDir "cloudflared.exe"
+$CloudflaredVersion = "2026.11.2"
+if (Test-Path $TunnelExe) {
+    Say "cloudflared already present: $TunnelExe"
+} else {
+    Say "fetching cloudflared v$CloudflaredVersion from Cloudflare"
+    Invoke-WebRequest `
+        -Uri "https://github.com/cloudflare/cloudflared/releases/download/$CloudflaredVersion/cloudflared-windows-amd64.exe" `
+        -OutFile $TunnelExe -UseBasicParsing
+}
+$CfVersion = & $TunnelExe --version 2>$null
+if (-not $CfVersion) { throw "the downloaded cloudflared does not run (--version empty); delete it and re-run" }
+Say "cloudflared: $TunnelExe ($CfVersion)"
 
 # --- 4. bridge.env: BRIDGE_TOKEN generated once; MT5_MCP_TOKEN asked once and stored
 if (Test-Path $EnvFile) {
@@ -109,7 +111,7 @@ if (-not $BridgeEnv["MT5_MCP_TOKEN"]) { throw "MT5_MCP_TOKEN missing from $EnvFi
 # The bridge task carries NO argument: the binary loads `bridge.env` from its own directory and
 # parses nothing else (crates/mt5-bridge/src/main.rs:141), so the file is copied beside the exe
 # instead. The deploy-root copy stays canonical — it is what a person reads and edits — and this
-# mirror is refreshed on every run, which also restores it after `mise install` replaces the exe.
+# mirror is refreshed on every run, which also restores it after a re-download replaces the exe.
 #
 # Restart-on-failure is set in the settings object: `Register-ScheduledTask -Settings` needs it,
 # and schtasks.exe has no flag for it at all (the manager's install.rs makes the same two calls).

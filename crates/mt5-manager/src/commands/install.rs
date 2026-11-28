@@ -3,13 +3,17 @@
 //! The sequence is `bridge/host-install.ps1`'s, restated in argv (that script's measured steps are
 //! the contract; this module does not invent a different order):
 //!
-//! 1. `mise install http:mt5-bridge` under `MISE_ENV=mt5` (the pinned release asset, the
-//!    `mise.mt5.toml` this installer writes into the deploy root)
-//! 2. `mise install cloudflared`
+//! 1. the bridge binary: bundled with this app (a Tauri resource) and copied into the deploy root,
+//!    so manager and bridge versions always move together; a dev build without the resource
+//!    falls back to the mirror release the repo's `mise.mt5.toml` used to fetch
+//! 2. cloudflared: fetched from Cloudflare's pinned release URL (public, anonymous) into the
+//!    deploy root and verified by running `cloudflared --version` — Cloudflare publishes no
+//!    checksum for the bare exe, so the binary's own version answer is the integrity check
 //! 3. `bridge.env`: written once. An existing `BRIDGE_TOKEN` is **kept** — regenerating it would
 //!    silently orphan every hub registration that holds the old one (AC-5).
 //! 4. the named tunnel: reuse when it exists, create when it does not
-//! 5. the two scheduled tasks: registered when absent, updated in place when present
+//! 5. the two scheduled tasks: registered when absent, updated in place when present — both now
+//!    pointing inside the deploy root, never a tool cache a mise upgrade could relocate
 //! 6. start both and poll `/health` with one bounded deadline
 //!
 //! Decision 4 of the phase architecture: install and repair are the same path, so a half-broken
@@ -409,73 +413,77 @@ pub fn normalize_mcp_url(raw: Option<&str>) -> Result<String, Failure> {
     Ok(parsed.to_string().trim_end_matches('/').to_string())
 }
 
-/// The mise config the installer writes into the deploy root before the mise legs run. The VPS
-/// has no repo checkout (the manager app IS the distribution), so the app carries the config the
-/// repo's `mise.mt5.toml` carries there. The bridge URL names the public mirror: the source repo
-/// is private and mise fetches anonymously. cloudflared comes from mise's own registry backend.
-fn mise_mt5_toml() -> String {
-    r#"# Written by BridgeManager on every Install or repair; editing it is futile.
-# The bridge binary as a prebuilt release asset, fetched anonymously from the public mirror.
-[tools."http:mt5-bridge"]
-version = "0.3.2"
-url = "https://github.com/baysao/vtradingview-releases/releases/download/v{{ version }}/mt5-bridge-v{{ version }}-windows-x64.zip"
-# The archive holds one file, `mt5-bridge.exe`, already named as the tool key expects.
+/// Where the bundled bridge binary sits inside the installed app (tauri.conf.json's
+/// `bundle.resources`). A dev build has no bundle, so the path only resolves in an installed app;
+/// [`bridge_bytes`] falls back to the mirror when it is missing.
+const BRIDGE_RESOURCE: &str = "resources/mt5-bridge.exe";
 
-# The tunnel binary; mise's registry (aqua:cloudflare/cloudflared) resolves the asset per-OS.
-[tools.cloudflared]
-version = "latest"
-"#
-    .to_string()
+/// Cloudflare's own pinned release asset (public, anonymous; the source repo's mirror does not
+/// carry cloudflared). Pinned, not "latest": a scheduled task should survive a cloudflared
+/// release the same way it survives everything else — until someone runs install again.
+const CLOUDFLARED_URL: &str =
+    "https://github.com/cloudflare/cloudflared/releases/download/2026.11.2/cloudflared-windows-amd64.exe";
+
+/// The bridge binary's bytes: the bundled resource when the app was installed from an NSIS/zip
+/// bundle, else the pinned mirror release (a dev build, which has no bundle and a Rust toolchain
+/// to rebuild with anyway). The mirror is the same URL the repo's `mise.mt5.toml` used to fetch
+/// through mise; the zip holds the exe at its root, so the archive is the payload and the caller
+/// unzips.
+fn bridge_bytes<H: Http>(http: &H, version: &str) -> Result<Vec<u8>, Failure> {
+    if let Some(bytes) = bundled_bridge() {
+        return Ok(bytes);
+    }
+    let url = format!(
+        "https://github.com/baysao/vtradingview-releases/releases/download/v{version}/mt5-bridge-v{version}-windows-x64.zip"
+    );
+    let zip = http.download(&url, Duration::from_secs(120)).map_err(|e| {
+        Failure::Input(format!("the bridge release download failed: {}", e.cause()))
+    })?;
+    unzip_one_file(&zip, "mt5-bridge.exe")
+        .map_err(|e| Failure::Input(format!("the bridge release zip could not be read: {e}")))
 }
 
-/// `mise install <tool>` with the process-local env the host script sets.
-///
-/// `dir` is where the child runs: mise discovers its config by walking up from the child's cwd,
-/// and the app process has no useful cwd of its own (the VPS has no repo checkout), so every mise
-/// call runs inside the deploy root beside the `mise.mt5.toml` this installer wrote.
-fn mise_tool<R: CommandRunner>(
-    runner: &R,
-    tool: &str,
-    env: &[(&str, &str)],
-    dir: &str,
-) -> Result<CmdResult, Failure> {
-    let mut spec = crate::runner::CmdSpec::new("mise", &["install", tool]).with_cwd(dir);
-    spec.timeout = Duration::from_secs(300);
-    for (k, v) in env {
-        spec = spec.with_env(k, v);
-    }
-    let res = runner.run(&spec);
-    if res.ok() {
-        Ok(res)
-    } else {
-        Err(Failure::from_cmd("mise", &res))
-    }
+/// The bundled resource, when it exists (installed builds only). Tauri lays `bundle.resources`
+/// out beside the exe, so the path is resolved from the running binary's own directory — the
+/// app's cwd is wherever Windows launched it from, never a usable base.
+#[cfg(windows)]
+fn bundled_bridge() -> Option<Vec<u8>> {
+    let exe = std::env::current_exe().ok()?;
+    let dir = exe.parent()?;
+    std::fs::read(dir.join(BRIDGE_RESOURCE)).ok()
 }
 
-fn mise_which<R: CommandRunner>(
-    runner: &R,
-    tool: &str,
-    env: &[(&str, &str)],
-    dir: &str,
-) -> Result<String, Failure> {
-    let mut spec = crate::runner::CmdSpec::new("mise", &["which", tool]).with_cwd(dir);
-    for (k, v) in env {
-        spec = spec.with_env(k, v);
+#[cfg(not(windows))]
+fn bundled_bridge() -> Option<Vec<u8>> {
+    None
+}
+
+/// The single file named `name` out of a zip archive, as bytes. The bridge release zip holds
+/// exactly one file; anything else is a packaging error worth naming, not guessing around.
+fn unzip_one_file(zip: &[u8], name: &str) -> Result<Vec<u8>, String> {
+    let reader = std::io::Cursor::new(zip);
+    let mut archive = zip::ZipArchive::new(reader).map_err(|e| e.to_string())?;
+    let mut matched = None;
+    for i in 0..archive.len() {
+        let mut file = archive.by_index(i).map_err(|e| e.to_string())?;
+        if file.name().ends_with(name) {
+            if matched.is_some() {
+                return Err(format!("the zip holds more than one {name}"));
+            }
+            let mut buf = Vec::with_capacity(file.size() as usize);
+            std::io::copy(&mut file, &mut buf).map_err(|e| e.to_string())?;
+            matched = Some(buf);
+        }
     }
-    let res = runner.run(&spec);
-    let path = res.stdout.trim().to_string();
-    if res.ok() && !path.is_empty() {
-        Ok(path)
-    } else {
-        Err(Failure::Command {
-            program: "mise".to_string(),
-            cause: if res.ok() {
-                format!("mise which {tool} printed nothing")
-            } else {
-                res.cause()
-            },
-        })
-    }
+    matched.ok_or_else(|| format!("no {name} in the zip"))
+}
+
+/// cloudflared's bytes: one pinned Cloudflare release asset, downloaded anonymously. Cloudflare
+/// publishes no checksum for the bare exe, so the caller verifies by running `cloudflared
+/// --version` on the result — a truncated or HTML error page fails that loudly.
+fn cloudflared_bytes<H: Http>(http: &H) -> Result<Vec<u8>, Failure> {
+    http.download(CLOUDFLARED_URL, Duration::from_secs(300))
+        .map_err(|e| Failure::Input(format!("the cloudflared download failed: {}", e.cause())))
 }
 
 /// `cloudflared tunnel list --output json`, and whether `name` is in it.
@@ -631,34 +639,43 @@ pub fn install_stack_reporting<R: CommandRunner, F: Fs, H: Http, D: Delay, P: Pr
     validate_deploy_root(&paths.deploy_root)?;
     let mut steps = Vec::new();
 
-    // 1. the bridge binary and the tunnel binary, both from the mise registry. The mise config is
-    // written into the deploy root first (below): the VPS has no repo checkout, and mise only
-    // discovers config by walking up from the child's cwd. Tools are named by their FULL config
-    // key — bare `mise install mt5-bridge` resolves against the registry and fails ("not found in
-    // mise tool registry") when the config keys it `http:mt5-bridge`.
-    let mt5_env: &[(&str, &str)] = &[("MISE_ENV", "mt5")];
+    // 1. the bridge binary: bundled with this app, copied into the deploy root. Manager and
+    // bridge versions move together by construction; the scheduled task points inside the deploy
+    // root, never a tool cache an upgrade could relocate.
+    let bridge_exe = format!(r"{}\bridge\mt5-bridge.exe", paths.deploy_root);
     progress.report(Progress::at(
         1,
-        "mise install http:mt5-bridge",
-        "looking up the pinned bridge release",
+        "install the bridge",
+        "copying the bundled binary",
     ));
-    let mt5_toml_path = format!(r"{}\mise.mt5.toml", paths.deploy_root);
-    fs.write(&mt5_toml_path, &mise_mt5_toml())?;
-    let root = &paths.deploy_root;
-    let bridge_res = mise_tool(runner, "http:mt5-bridge", mt5_env, root)?;
-    let bridge_detail = download_detail("mise install http:mt5-bridge", &bridge_res);
-    let bridge_exe = mise_which(runner, "mt5-bridge", mt5_env, root)?;
+    let bridge = bridge_bytes(http, env!("CARGO_PKG_VERSION"))?;
+    fs.write_bytes(&bridge_exe, &bridge)?;
     steps.push(Step {
-        name: "mise install http:mt5-bridge",
+        name: "install the bridge",
         outcome: StepOutcome::Installed,
     });
 
-    progress.report(Progress::at(2, "mise install cloudflared", &bridge_detail));
-    let tunnel_res = mise_tool(runner, "cloudflared", &[], root)?;
-    let tunnel_detail = download_detail("mise install cloudflared", &tunnel_res);
-    let tunnel_exe = mise_which(runner, "cloudflared", &[], root)?;
+    // 2. cloudflared: one pinned Cloudflare release asset, fetched anonymously. No upstream
+    // checksum exists for the bare exe, so the download is verified by running the binary's own
+    // `--version` — a truncated or wrong file fails there loudly.
+    let tunnel_exe = format!(r"{}\cloudflared\cloudflared.exe", paths.deploy_root);
+    progress.report(Progress::at(
+        2,
+        "install cloudflared",
+        "downloading the pinned release from Cloudflare",
+    ));
+    let tunnel = cloudflared_bytes(http)?;
+    fs.write_bytes(&tunnel_exe, &tunnel)?;
+    let check = runner.run(
+        &crate::runner::CmdSpec::new(&tunnel_exe, &["--version"])
+            .with_timeout(std::time::Duration::from_secs(30)),
+    );
+    if !check.ok() {
+        return Err(Failure::from_cmd("cloudflared --version", &check));
+    }
+    let tunnel_detail = download_detail("cloudflared", &check);
     steps.push(Step {
-        name: "mise install cloudflared",
+        name: "install cloudflared",
         outcome: StepOutcome::Installed,
     });
 
@@ -962,6 +979,20 @@ mod tests {
         CmdResult::success(s)
     }
 
+    /// A real minimal zip holding one `mt5-bridge.exe` entry — the dev-build fallback unzips the
+    /// download, so the script must hand over archive bytes, not raw exe bytes.
+    fn bridge_zip() -> Vec<u8> {
+        vec![
+            80, 75, 3, 4, 20, 0, 0, 0, 0, 0, 227, 70, 124, 93, 179, 164, 101, 20, 23, 0, 0, 0, 23,
+            0, 0, 0, 14, 0, 0, 0, 109, 116, 53, 45, 98, 114, 105, 100, 103, 101, 46, 101, 120, 101,
+            77, 90, 144, 0, 102, 97, 107, 101, 45, 98, 114, 105, 100, 103, 101, 45, 112, 97, 121,
+            108, 111, 97, 100, 80, 75, 1, 2, 20, 0, 20, 0, 0, 0, 0, 0, 227, 70, 124, 93, 179, 164,
+            101, 20, 23, 0, 0, 0, 23, 0, 0, 0, 14, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 1, 0, 0,
+            0, 0, 109, 116, 53, 45, 98, 114, 105, 100, 103, 101, 46, 101, 120, 101, 80, 75, 5, 6,
+            0, 0, 0, 0, 1, 0, 1, 0, 60, 0, 0, 0, 67, 0, 0, 0, 0, 0,
+        ]
+    }
+
     fn token() -> Secret {
         Secret::new("mcp-token".to_string())
     }
@@ -976,10 +1007,7 @@ mod tests {
     #[test]
     fn a_first_install_writes_the_env_and_registers_both_tasks() {
         let runner = FakeRunner::new(vec![
-            ok(""),                              // mise install http:mt5-bridge
-            ok("C:\\mise\\mt5-bridge.exe\r\n"),  // mise which
-            ok(""),                              // mise install cloudflared
-            ok("C:\\mise\\cloudflared.exe\r\n"), // mise which
+            ok("cloudflared version 2026.11.2"), // the download's integrity check
             ok("[]"),                            // tunnel list: empty
             ok("SUCCESS"),                       // tunnel create mt5
             CmdResult::failure(1, "ERROR: The system cannot find the file specified.\r\n"), // VTVBridge?
@@ -992,13 +1020,19 @@ mod tests {
             ok("SUCCESS"), // start tunnel
         ]);
         let fs = FakeFs::default();
-        let http = FakeHttp::with_gets(vec![health_ok()]);
+        let http = FakeHttp::with_downloads_and_gets(
+            vec![Ok(bridge_zip()), Ok(b"MZ-cloudflared".to_vec())],
+            vec![health_ok()],
+        );
         let delay = FakeDelay::default();
         let out = install_stack(&runner, &fs, &http, &delay, &paths(), Some(&token()), None)
             .expect("install ok");
         assert!(out.health.is_some());
         assert!(out.tunnel_ready);
-        assert_eq!(out.bridge_exe, "C:\\mise\\mt5-bridge.exe");
+        assert_eq!(
+            out.bridge_exe,
+            format!(r"{}\bridge\mt5-bridge.exe", paths().deploy_root)
+        );
 
         let env = fs.read(&paths().env_file()).expect("env written");
         assert!(env.contains("BRIDGE_TOKEN="));
@@ -1006,6 +1040,8 @@ mod tests {
         assert!(env.contains("BRIDGE_PORT=8797"));
 
         let names: Vec<&str> = out.steps.iter().map(|s| s.name).collect();
+        assert!(names.contains(&"install the bridge"));
+        assert!(names.contains(&"install cloudflared"));
         assert!(names.contains(&"task VTVBridge"));
         assert!(names.contains(&"task VTVTunnel"));
         let bridge_step = out
@@ -1014,6 +1050,22 @@ mod tests {
             .find(|s| s.name == "task VTVBridge")
             .unwrap();
         assert_eq!(bridge_step.outcome, StepOutcome::Installed);
+        // Both binaries landed in the deploy root: the bridge unzipped from the release payload
+        // (23 bytes = the scripted archive's entry), cloudflared written as downloaded (14).
+        let bytes = fs.bytes_written();
+        assert_eq!(
+            bytes,
+            vec![
+                (
+                    format!(r"{}\bridge\mt5-bridge.exe", paths().deploy_root),
+                    b"MZ\x90\x00fake-bridge-payload".len()
+                ),
+                (
+                    format!(r"{}\cloudflared\cloudflared.exe", paths().deploy_root),
+                    b"MZ-cloudflared".len()
+                ),
+            ]
+        );
     }
 
     #[test]
@@ -1021,10 +1073,7 @@ mod tests {
         let existing = "BRIDGE_TOKEN=the-original-token\nMT5_MCP_TOKEN=orig-mcp\nBRIDGE_BIND=127.0.0.1\nBRIDGE_PORT=8797\n";
         let fs = FakeFs::with_file(&paths().env_file(), existing);
         let runner = FakeRunner::new(vec![
-            ok(""),
-            ok("C:\\mise\\mt5-bridge.exe\r\n"),
-            ok(""),
-            ok("C:\\mise\\cloudflared.exe\r\n"),
+            ok("cloudflared version 2026.11.2"),
             ok(r#"[{"id":"abc","name":"mt5"}]"#), // tunnel exists: reuse
             ok("TaskName: \\VTVBridge\r\n"),      // exists
             ok("SUCCESS"),                        // /Create /F
@@ -1035,7 +1084,10 @@ mod tests {
             ok("SUCCESS"),
             ok("SUCCESS"),
         ]);
-        let http = FakeHttp::with_gets(vec![health_ok()]);
+        let http = FakeHttp::with_downloads_and_gets(
+            vec![Ok(bridge_zip()), Ok(b"MZ-cloudflared".to_vec())],
+            vec![health_ok()],
+        );
         let delay = FakeDelay::default();
         let out =
             install_stack(&runner, &fs, &http, &delay, &paths(), None, None).expect("repair ok");
@@ -1071,10 +1123,7 @@ mod tests {
     #[test]
     fn no_tunnel_certificate_stops_the_tunnel_half_and_names_the_owners_command() {
         let runner = FakeRunner::new(vec![
-            ok(""),
-            ok("C:\\mise\\mt5-bridge.exe\r\n"),
-            ok(""),
-            ok("C:\\mise\\cloudflared.exe\r\n"),
+            ok("cloudflared version 2026.11.2"),
             CmdResult::failure(1, "Cannot determine default configuration path\r\n"), // tunnel list
             CmdResult::failure(1, "ERROR: The system cannot find the file specified.\r\n"),
             ok("SUCCESS"), // create VTVBridge
@@ -1082,7 +1131,10 @@ mod tests {
             ok("SUCCESS"), // start bridge
         ]);
         let fs = FakeFs::default();
-        let http = FakeHttp::with_gets(vec![health_ok()]);
+        let http = FakeHttp::with_downloads_and_gets(
+            vec![Ok(bridge_zip()), Ok(b"MZ-cloudflared".to_vec())],
+            vec![health_ok()],
+        );
         let delay = FakeDelay::default();
         let out = install_stack(&runner, &fs, &http, &delay, &paths(), Some(&token()), None)
             .expect("partial install is not an error");
@@ -1171,10 +1223,7 @@ mod tests {
         // settings calls, and the task name travels in the environment, never in the script text
         // (the S1 lesson: trailing -Command tokens are concatenated into the script).
         let runner = FakeRunner::new(vec![
-            ok(""),
-            ok("C:\\mise\\mt5-bridge.exe\r\n"),
-            ok(""),
-            ok("C:\\mise\\cloudflared.exe\r\n"),
+            ok("cloudflared version 2026.11.2"),
             ok("[]"),
             ok("SUCCESS"),
             CmdResult::failure(1, "not found\r\n"),
@@ -1187,7 +1236,10 @@ mod tests {
             ok("SUCCESS"),
         ]);
         let fs = FakeFs::default();
-        let http = FakeHttp::with_gets(vec![health_ok()]);
+        let http = FakeHttp::with_downloads_and_gets(
+            vec![Ok(bridge_zip()), Ok(b"MZ-cloudflared".to_vec())],
+            vec![health_ok()],
+        );
         let out = install_stack(
             &runner,
             &fs,
@@ -1232,14 +1284,12 @@ mod tests {
     #[test]
     fn the_task_gets_an_env_file_the_binary_can_actually_read() {
         // The binary loads `bridge.env` beside its own exe and parses no arguments
-        // (crates/mt5-bridge/src/main.rs:141), so the deploy-root copy is NOT what it reads when
-        // `mise which` puts the exe elsewhere. Without this mirror the task starts, finds no
-        // BRIDGE_TOKEN, and exits 1 — a silent "installed" bridge that never answers /health.
+        // (crates/mt5-bridge/src/main.rs:141). The bundled exe lives in the deploy root's
+        // bridge\ directory, so the canonical env_file and the exe-side copy are the SAME path —
+        // this test pins that convergence: one file, written once, and the task's /TR pointing at
+        // the bundled exe.
         let runner = FakeRunner::new(vec![
-            ok(""),
-            ok("C:\\mise\\installs\\mt5-bridge\\0.3.0\\mt5-bridge.exe\r\n"),
-            ok(""),
-            ok("C:\\mise\\cloudflared.exe\r\n"),
+            ok("cloudflared version 2026.11.2"),
             ok("[]"),
             ok("SUCCESS"),
             CmdResult::failure(1, "not found\r\n"),
@@ -1252,7 +1302,10 @@ mod tests {
             ok("SUCCESS"),
         ]);
         let fs = FakeFs::default();
-        let http = FakeHttp::with_gets(vec![health_ok()]);
+        let http = FakeHttp::with_downloads_and_gets(
+            vec![Ok(bridge_zip()), Ok(b"MZ-cloudflared".to_vec())],
+            vec![health_ok()],
+        );
         install_stack(
             &runner,
             &fs,
@@ -1264,17 +1317,18 @@ mod tests {
         )
         .expect("install ok");
 
-        let exe_env = r"C:\mise\installs\mt5-bridge\0.3.0\bridge.env";
-        let written = fs.read(exe_env).expect("env mirrored beside the exe");
-        assert!(written.contains("BRIDGE_TOKEN="), "{written}");
-        assert!(written.contains("MT5_MCP_TOKEN=mcp-token"), "{written}");
+        let env = fs
+            .read(&paths().env_file())
+            .expect("env written beside the bundled exe");
+        assert!(env.contains("BRIDGE_TOKEN="), "{env}");
+        assert!(env.contains("MT5_MCP_TOKEN=mcp-token"), "{env}");
+        // The bridge exe's directory IS the deploy root's bridge\ dir, so no second copy exists.
         assert_eq!(
-            written,
-            fs.read(&paths().env_file()).expect("canonical copy"),
-            "the mirror is a copy, not a second source of truth"
+            paths().env_file(),
+            format!(r"{}\bridge\bridge.env", paths().deploy_root)
         );
-        // And the bridge task's /TR is the bare exe: the binary would ignore anything appended.
-        // (The tunnel task keeps its --config; cloudflared does read that flag.)
+        // And the bridge task's /TR is the bare bundled exe: the binary would ignore anything
+        // appended. (The tunnel task keeps its --config; cloudflared does read that flag.)
         let specs = runner.recorded();
         let mut trs: Vec<(String, String)> = Vec::new();
         for spec in specs.iter().filter(|s| s.program == "schtasks") {
@@ -1303,7 +1357,8 @@ mod tests {
             .map(|(_, tr)| tr.as_str())
             .expect("the bridge task");
         assert_eq!(
-            bridge_tr, "\"C:\\mise\\installs\\mt5-bridge\\0.3.0\\mt5-bridge.exe\"",
+            bridge_tr,
+            format!("\"{}\\bridge\\mt5-bridge.exe\"", paths().deploy_root),
             "the bridge reads no arguments"
         );
     }
@@ -1527,10 +1582,7 @@ mod tests {
     #[test]
     fn install_reports_the_mcp_endpoint_as_its_own_step() {
         let runner = FakeRunner::new(vec![
-            ok(""),
-            ok("C:\\mise\\mt5-bridge.exe\r\n"),
-            ok(""),
-            ok("C:\\mise\\cloudflared.exe\r\n"),
+            ok("cloudflared version 2026.11.2"),
             ok("[]"),
             ok("SUCCESS"),
             CmdResult::failure(1, "not found\r\n"),
@@ -1545,8 +1597,8 @@ mod tests {
         let fs = FakeFs::default();
         // Two POSTs are consumed by the MCP step: the tokenless address probe, then the token probe.
         // Both answer 401 (the measured real behavior) — reachable address, stale token.
-        let http = FakeHttp::with_gets_and_posts(
-            vec![health_ok()],
+        let http = FakeHttp::with_downloads_and_posts(
+            vec![Ok(bridge_zip()), Ok(b"MZ-cloudflared".to_vec())],
             vec![
                 Ok(HttpResponse {
                     status: 401,

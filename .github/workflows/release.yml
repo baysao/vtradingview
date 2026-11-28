@@ -144,6 +144,18 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: tauri-cli
+      - name: Provision the bundled bridge binary
+        shell: pwsh
+        run: |
+          # The manager bundles the bridge exe as a Tauri resource (BRIDGE_RESOURCE in
+          # commands/install.rs), so manager and bridge versions ship together and the installer
+          # is self-contained. The manager builds in its own workspace (D-030), but the bridge is
+          # a root-workspace crate — build it here from the same tree and copy it into place
+          # before `cargo tauri build` packs the resources.
+          cargo build --release -p mt5-bridge --target x86_64-pc-windows-msvc
+          New-Item -ItemType Directory -Force -Path "crates/mt5-manager/resources" | Out-Null
+          Copy-Item "target/x86_64-pc-windows-msvc/release/mt5-bridge.exe" "crates/mt5-manager/resources/mt5-bridge.exe"
+          (Get-FileHash "crates/mt5-manager/resources/mt5-bridge.exe" -Algorithm SHA256).Hash
       - name: Build the manager (unsigned while Q4 is open)
         working-directory: crates/mt5-manager
         shell: pwsh

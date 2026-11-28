@@ -64,10 +64,9 @@ either one can repair what the other installed.
      refused), without installing anything;
    - press **Install or repair**.
 
-**While it runs** a progress bar names the step and, for a download, the file mise is fetching
-(`mt5-bridge-v0.3.0-windows-x64.zip`, `cloudflared-…-windows-amd64.exe`). Fifteen seconds of silence
-is worse than fifteen seconds of "3 of 8: bridge.env", and mise names the asset it resolved — so the
-detail is read from mise's own output, never guessed.
+**While it runs** a progress bar names each step. The bridge binary ships inside the app (a
+bundled resource), so manager and bridge versions always match; cloudflared is downloaded from
+Cloudflare's pinned release and verified by running `cloudflared --version` on the result.
 
 **Step 1 checks the terminal too, not just the bridge.** After registering the tasks it probes the
 MCP address directly and reports the answer as its own step: `reachable: answered 401` means the
@@ -84,8 +83,8 @@ It then works through these steps in order, and the panel lists each one as *ins
 
 | Step | What happens |
 |------|--------------|
-| `mise install mt5-bridge` | fetches the pinned bridge release through mise (no Rust toolchain, no build) |
-| `mise install cloudflared` | fetches the tunnel binary the same way |
+| `install the bridge` | copies the bridge binary bundled with this app into the deploy root (no download at install time) |
+| `install cloudflared` | downloads Cloudflare's pinned release into the deploy root and runs `cloudflared --version` to verify it |
 | `bridge.env` | creates it if absent (`BRIDGE_TOKEN` generated once, `MT5_MCP_TOKEN` stored); **never rewritten** when present |
 | `bridge.env beside the binary` | copies the same file next to the exe, which is the only place the binary reads it |
 | `cloudflared tunnel` | reuses the named tunnel `mt5`, creates it when missing, or *skips* and tells you to run `cloudflared tunnel login` once |
@@ -173,7 +172,7 @@ parses nothing else, so `install` copies the deploy-root file beside the exe. Th
 | Pairing answers 502 | The hub reached your Bridge URL but the bridge did not answer: check **Status → Public URL** and the host's `logs\bridge.err`. |
 | The bridge works locally but not from the hub | The tunnel task is stopped, or the tunnel config points at another tunnel. **Control → Tunnel → Start**, then **Status**. |
 | After a reboot nothing is running | Check `schtasks /query /tn VTVBridge /v` — the task should say `ONSTART` and `Ready`/`Running`. If it says `ONLOGON`, an old install is still in place: run **Install or repair** to update it in place. |
-| `BRIDGE_TOKEN is required` in `logs\bridge.err` | The env file is missing beside the exe (a `mise install` replaced its directory). **Install or repair** re-writes it. |
+| `BRIDGE_TOKEN is required` in `logs\bridge.err` | The env file is missing beside the exe. **Install or repair** re-writes it. |
 
 Logs live under `<deploy root>\logs\`: `bridge.log`, `bridge.err`, `tunnel.log`, `tunnel.err`.
 The app's own log sits beside them in spirit: `%APPDATA%\com.vtradingview.bridgemanager\logs\bridgemanager.log`

@@ -2,7 +2,7 @@
 name = "mt5-manager"
 version = "0.3.2"
 edition = "2021"
-description = "The MT5 bridge's operator console (Tauri 2): the window pairs the host's bridge to the owner's hub account, and Rust process owns every schtasks/mise/cloudflared call"
+description = "The MT5 bridge's operator console (Tauri 2): the window pairs the host's bridge to the owner's hub account, and Rust process owns every schtasks/cloudflared call"
 license = "AGPL-3.0-only"
 publish = false
 
@@ -42,6 +42,8 @@ reqwest = { version = "0.12", default-features = false, features = ["blocking", 
 url = "2.5"
 getrandom = "0.2"
 base64 = "0.22"
+# Reading the bundled bridge release zip (the dev-build fallback path) and nothing else.
+zip = { version = "2", default-features = false, features = ["deflate"] }
 # The Tauri plugins, all behind `gui` like tauri itself (AC-1): the domain tests never link any of
 # them, and app.rs is the only file that touches them (09-04).
 log = { version = "0.4", optional = true }

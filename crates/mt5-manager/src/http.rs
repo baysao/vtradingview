@@ -63,6 +63,11 @@ pub trait Http {
         bearer: &str,
         timeout: Duration,
     ) -> Result<HttpResponse, HttpError>;
+
+    /// A binary download: the body as raw bytes, redirects followed (a release URL 302s to the
+    /// object store, and this call carries no credentials a redirect could leak — the refusal
+    /// above is about the bearer-carrying calls, not this one).
+    fn download(&self, url: &str, timeout: Duration) -> Result<Vec<u8>, HttpError>;
 }
 
 /// The production client: rustls, no default TLS, one client reused.
@@ -129,6 +134,34 @@ impl Http for Real {
             .body(body.to_string());
         send(req)
     }
+
+    fn download(&self, url: &str, timeout: Duration) -> Result<Vec<u8>, HttpError> {
+        // A per-request client, not the field: the field refuses redirects on purpose (the
+        // bearer-carrying calls above), and a release URL needs them followed. No credentials
+        // ride this call, so a followed redirect cannot leak anything.
+        let client = reqwest::blocking::Client::builder()
+            .use_rustls_tls()
+            .redirect(reqwest::redirect::Policy::limited(5))
+            .connect_timeout(Duration::from_secs(10))
+            .build()
+            .map_err(|e| HttpError::Transport(e.to_string()))?;
+        match client.get(url).timeout(timeout).send() {
+            Ok(resp) => resp.bytes().map(|b| b.to_vec()).map_err(|e| {
+                if e.is_timeout() {
+                    HttpError::Timeout
+                } else {
+                    HttpError::Transport(e.to_string())
+                }
+            }),
+            Err(e) => {
+                if e.is_timeout() {
+                    Err(HttpError::Timeout)
+                } else {
+                    Err(HttpError::Transport(e.to_string()))
+                }
+            }
+        }
+    }
 }
 
 fn send(req: reqwest::blocking::RequestBuilder) -> Result<HttpResponse, HttpError> {
@@ -159,8 +192,10 @@ pub struct Fake {
     pub posts: std::sync::Mutex<Vec<(String, String)>>,
     /// `(url, bearer)` for every authenticated POST, so a test can prove the token travelled.
     pub auths: std::sync::Mutex<Vec<(String, String)>>,
+    pub downloads: std::sync::Mutex<Vec<String>>,
     get_script: std::sync::Mutex<std::collections::VecDeque<Result<HttpResponse, HttpError>>>,
     post_script: std::sync::Mutex<std::collections::VecDeque<Result<HttpResponse, HttpError>>>,
+    download_script: std::sync::Mutex<std::collections::VecDeque<Result<Vec<u8>, HttpError>>>,
 }
 
 impl Fake {
@@ -186,6 +221,37 @@ impl Fake {
         *me.get_script.lock().expect("fake http") = gets.into();
         *me.post_script.lock().expect("fake http") = posts.into();
         me
+    }
+
+    /// The binary-download script (the cloudflared fetch).
+    pub fn with_downloads(script: Vec<Result<Vec<u8>, HttpError>>) -> Self {
+        let me = Self::default();
+        *me.download_script.lock().expect("fake http") = script.into();
+        me
+    }
+
+    /// Downloads plus POSTs (an install that also probes the MCP endpoint).
+    pub fn with_downloads_and_posts(
+        downloads: Vec<Result<Vec<u8>, HttpError>>,
+        posts: Vec<Result<HttpResponse, HttpError>>,
+    ) -> Self {
+        let me = Self::with_downloads(downloads);
+        *me.post_script.lock().expect("fake http") = posts.into();
+        me
+    }
+
+    /// Downloads plus GETs (an install whose /health poll still runs).
+    pub fn with_downloads_and_gets(
+        downloads: Vec<Result<Vec<u8>, HttpError>>,
+        gets: Vec<Result<HttpResponse, HttpError>>,
+    ) -> Self {
+        let me = Self::with_downloads(downloads);
+        *me.get_script.lock().expect("fake http") = gets.into();
+        me
+    }
+
+    pub fn download_calls(&self) -> Vec<String> {
+        self.downloads.lock().expect("fake http").clone()
     }
 
     pub fn get_calls(&self) -> Vec<(String, Option<String>)> {
@@ -249,6 +315,22 @@ impl Http for Fake {
             .expect("fake http")
             .push((url.to_string(), bearer.to_string()));
         self.post_json(url, body, t)
+    }
+
+    fn download(&self, url: &str, _t: Duration) -> Result<Vec<u8>, HttpError> {
+        self.downloads
+            .lock()
+            .expect("fake http")
+            .push(url.to_string());
+        self.download_script
+            .lock()
+            .expect("fake http")
+            .pop_front()
+            .unwrap_or_else(|| {
+                Err(HttpError::Transport(
+                    "fake: no scripted download".to_string(),
+                ))
+            })
     }
 }
 

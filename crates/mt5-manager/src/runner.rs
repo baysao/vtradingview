@@ -20,13 +20,10 @@ pub const COMMAND_TIMEOUT: Duration = Duration::from_secs(60);
 pub struct CmdSpec {
     pub program: String,
     pub args: Vec<String>,
-    /// Environment for this call only (e.g. `MISE_ENV=mt5`). Never inherited by the child beyond
-    /// what is listed: the host process may hold secrets in its own environment.
+    /// Environment for this call only (e.g. a task name for a PowerShell helper). Never inherited
+    /// by the child beyond what is listed: the host process may hold secrets in its own
+    /// environment.
     pub env: Vec<(String, String)>,
-    /// Working directory for this call. mise discovers its config by walking up from the child's
-    /// cwd, and the app runs from wherever Windows launched it — so every mise call that must see
-    /// the deploy root's `mise.mt5.toml` sets this explicitly.
-    pub cwd: Option<String>,
     pub timeout: Duration,
 }
 
@@ -36,7 +33,6 @@ impl CmdSpec {
             program: program.to_string(),
             args: args.iter().map(|s| s.to_string()).collect(),
             env: Vec::new(),
-            cwd: None,
             timeout: COMMAND_TIMEOUT,
         }
     }
@@ -46,8 +42,9 @@ impl CmdSpec {
         self
     }
 
-    pub fn with_cwd(mut self, dir: &str) -> Self {
-        self.cwd = Some(dir.to_string());
+    /// Override the default timeout (the `cloudflared --version` integrity check needs one).
+    pub fn with_timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = timeout;
         self
     }
 
@@ -119,10 +116,7 @@ impl CommandRunner for Real {
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped());
-        if let Some(dir) = &spec.cwd {
-            cmd.current_dir(dir);
-        }
-        // The app is a GUI process: without CREATE_NO_WINDOW every mise/schtasks child
+        // The app is a GUI process: without CREATE_NO_WINDOW every schtasks/cloudflared child
         // allocates its own console and flashes a black window beside BridgeManager.
         #[cfg(windows)]
         cmd.creation_flags(0x0800_0000);
@@ -208,12 +202,15 @@ impl CommandRunner for Fake {
     }
 }
 
-/// The filesystem seam: `bridge.env` and `config.yml` are written and read through it so the
-/// idempotency tests need no temp directory and touch no real host file.
+/// The filesystem seam: `bridge.env`, `config.yml` and the downloaded binaries are written and
+/// read through it so the idempotency tests need no temp directory and touch no real host file.
 pub trait Fs {
     /// The whole file, or `None` when it does not exist.
     fn read(&self, path: &str) -> Option<String>;
     fn write(&self, path: &str, contents: &str) -> Result<(), String>;
+    /// A binary write (the bundled bridge exe, the downloaded cloudflared). Text and bytes go
+    /// through different methods so a Fake can keep its files map a String map.
+    fn write_bytes(&self, path: &str, contents: &[u8]) -> Result<(), String>;
 }
 
 pub struct RealFs;
@@ -229,12 +226,20 @@ impl Fs for RealFs {
         }
         std::fs::write(path, contents).map_err(|e| format!("{path}: {e}"))
     }
+
+    fn write_bytes(&self, path: &str, contents: &[u8]) -> Result<(), String> {
+        if let Some(parent) = std::path::Path::new(path).parent() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("{path}: {e}"))?;
+        }
+        std::fs::write(path, contents).map_err(|e| format!("{path}: {e}"))
+    }
 }
 
 #[derive(Default)]
 pub struct FakeFs {
     pub files: Mutex<HashMap<String, String>>,
     pub writes: Mutex<Vec<String>>,
+    pub byte_writes: Mutex<Vec<(String, usize)>>,
 }
 
 impl FakeFs {
@@ -251,6 +256,11 @@ impl FakeFs {
     pub fn written(&self) -> Vec<String> {
         self.writes.lock().expect("fake fs").clone()
     }
+
+    /// `(path, len)` for every binary write, in order.
+    pub fn bytes_written(&self) -> Vec<(String, usize)> {
+        self.byte_writes.lock().expect("fake fs").clone()
+    }
 }
 
 impl Fs for FakeFs {
@@ -266,6 +276,18 @@ impl Fs for FakeFs {
             .insert(path.to_string(), contents.to_string());
         Ok(())
     }
+
+    fn write_bytes(&self, path: &str, contents: &[u8]) -> Result<(), String> {
+        self.byte_writes
+            .lock()
+            .expect("fake fs")
+            .push((path.to_string(), contents.len()));
+        self.files.lock().expect("fake fs").insert(
+            path.to_string(),
+            String::from_utf8_lossy(contents).to_string(),
+        );
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -274,14 +296,26 @@ mod tests {
 
     #[test]
     fn a_spec_is_argv_only_and_carries_its_own_env() {
-        let spec = CmdSpec::new("mise", &["install", "mt5-bridge"]).with_env("MISE_ENV", "mt5");
-        assert_eq!(spec.program, "mise");
-        assert_eq!(spec.argv(), "install mt5-bridge");
-        assert_eq!(spec.env, vec![("MISE_ENV".to_string(), "mt5".to_string())]);
+        let spec = CmdSpec::new("schtasks", &["/Query", "/TN", "VTVBridge"])
+            .with_env("VTV_TASK", "VTVBridge");
+        assert_eq!(spec.program, "schtasks");
+        assert_eq!(spec.argv(), "/Query /TN VTVBridge");
+        assert_eq!(
+            spec.env,
+            vec![("VTV_TASK".to_string(), "VTVBridge".to_string())]
+        );
         assert!(
-            !spec.argv().contains("MISE_ENV"),
+            !spec.argv().contains("VTV_TASK"),
             "env goes beside argv, never inside it"
         );
+    }
+
+    #[test]
+    fn a_timeout_override_travels_with_the_spec() {
+        let base = CmdSpec::new("cloudflared", &["--version"]);
+        assert_eq!(base.timeout, COMMAND_TIMEOUT);
+        let spec = base.with_timeout(Duration::from_secs(30));
+        assert_eq!(spec.timeout, Duration::from_secs(30));
     }
 
     #[test]
