@@ -37,9 +37,23 @@ mirror job (MIRROR_TOKEN), backfilled v0.3.1 + vtv history 0.1.0-0.2.0, and ship
 hardcoded version still read 0.3.1 — fixed + drift-gated in capability.rs (f7561a8, ci green).
 SmartScreen on the unsigned installer documented (3c08134).
 
+Follow-up session 2026-11-28 morning (resume): the paused v0.3.3 run verified green end to end —
+both repos draft:false (source 8 assets, incl. the desktop crate's deb/appimage the linux
+installers leg attached; mirror 6), the mirror's latest.json parses to 0.3.3 with a valid
+signature, and an anonymous fetch of the setup.exe returns 200. The same push fired desktop.yml's
+tag-only installers, whose red led to two repairs: e8d28ae gates BRIDGE_RESOURCE with
+#[cfg(windows)] (its only consumer, bundled_bridge(), is windows-only, so linux clippy saw dead
+code) and pins the two gh-release tag steps to shell: bash (pwsh, the windows runner default,
+cannot parse bash line continuations — "Missing expression after unary operator '--'"), and
+133e679 stubs resources/mt5-bridge.exe before check-linux's cargo check --features gui
+(tauri-build validates bundle.resources at build time; the dir is gitignored — release.yml's
+manager job builds the real exe). Desktop run 46115681696 green on 133e679; installers legs
+skipped (no tag).
+
 - v0.1 Hosted launch: complete 2026-11-25 (4 phases, 13 plans)
 - v0.2 Accounts everywhere: complete 2026-11-26 (3 phases, 12 plans)
-- v0.3 Bridge platform: [█████░░░░░] 50% (phase 08 complete; 09-01 + 09-02 applied, 09-03 next)
+- v0.3 Bridge platform: [█████░░░░░] 50% (phase 08 complete; 09-01 + 09-02 unified, 09-03 + 09-04
+  applied — 09-03 held on the owner host run)
 
 ## Loop Position
 
@@ -143,6 +157,10 @@ PLAN ──▶ APPLY ──▶ UNIFY
   removed by D-039's channel-only fix the same day, leaving the check unpassable; re-anchored on the
   manager attach step's built-but-absent throw (release.yml:187), the tripwire that reds a gnu-built
   installer instead of shipping it. DEBT-033 precedent).
+- OPEN OWNER CALL (2026-11-28 handoff): rotate MIRROR_TOKEN to a fine-grained PAT scoped to
+  baysao/vtradingview-releases; the current token is broad.
+- OPEN OWNER CALL (2026-11-28 handoff): decide the old public repo's fate and the hub/notices.html
+  source claim.
 
 ### Skill Audit (Phase 09, plan 02)
 | Expected | Invoked | Notes |
@@ -176,9 +194,11 @@ PLAN ──▶ APPLY ──▶ UNIFY
 | /rsi | yes | no candidate; DEBT-016/017 carry the two that need building |
 
 ### Git State
-Last commit: 99f5d0f fix(09-03): bound the one-poller call count at 120 (ci one-poller test)
-Branch: main, remote baysao/vtradingview, pushed through 99f5d0f; tag v0.3.0 sits at af7e2f1
-Uncommitted: .paul/ bookkeeping (DEBT.toml, STATE.md, ledger.toml, archived handoffs)
+Last commit: 133e679 fix(09-03): stub the bundle resource for check-linux's gui leg - tauri-build
+validates bundle.resources at build time
+Branch: main, remote baysao/vtradingview, pushed through 133e679; tag v0.3.3 sits at 9ca6b3e
+(release run 46112367444 green — the first self-contained manager installer)
+Uncommitted: .paul/ bookkeeping (STATE.md, archived handoffs)
 
 ### Blockers/Concerns
 - Design doc Blockers still in the spec: C1, C2, R1 to R7 (see ROADMAP.md gates and
