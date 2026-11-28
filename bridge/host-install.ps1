@@ -54,9 +54,11 @@ $Mise = $MiseShim
 
 # --- 2. the bridge binary (mise.mt5.toml: the release asset, MISE_ENV=mt5)
 if (-not (Test-Path $MiseConfig)) { throw "mise.mt5.toml not found at $MiseConfig (deploy the repo's bridge\ directory first)" }
-Say "mise install mt5-bridge (MISE_ENV=mt5)"
+Say "mise install http:mt5-bridge (MISE_ENV=mt5)"
 $env:MISE_ENV = "mt5"
-& $Mise install mt5-bridge 2>&1 | Select-Object -Last 2
+# The config keys the tool `http:mt5-bridge`; bare `install mt5-bridge` resolves against mise's
+# registry and fails with "not found in mise tool registry". (`which` resolves the bare name.)
+& $Mise install "http:mt5-bridge" 2>&1 | Select-Object -Last 2
 $BridgeExe = (& $Mise which mt5-bridge 2>$null)
 if (-not $BridgeExe) { throw "mise which mt5-bridge returned nothing" }
 Remove-Item Env:MISE_ENV

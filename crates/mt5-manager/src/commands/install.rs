@@ -3,7 +3,8 @@
 //! The sequence is `bridge/host-install.ps1`'s, restated in argv (that script's measured steps are
 //! the contract; this module does not invent a different order):
 //!
-//! 1. `mise install mt5-bridge` under `MISE_ENV=mt5` (the pinned release asset, `mise.mt5.toml`)
+//! 1. `mise install http:mt5-bridge` under `MISE_ENV=mt5` (the pinned release asset, the
+//!    `mise.mt5.toml` this installer writes into the deploy root)
 //! 2. `mise install cloudflared`
 //! 3. `bridge.env`: written once. An existing `BRIDGE_TOKEN` is **kept** — regenerating it would
 //!    silently orphan every hub registration that holds the old one (AC-5).
@@ -408,13 +409,37 @@ pub fn normalize_mcp_url(raw: Option<&str>) -> Result<String, Failure> {
     Ok(parsed.to_string().trim_end_matches('/').to_string())
 }
 
+/// The mise config the installer writes into the deploy root before the mise legs run. The VPS
+/// has no repo checkout (the manager app IS the distribution), so the app carries the config the
+/// repo's `mise.mt5.toml` carries there. The bridge URL names the public mirror: the source repo
+/// is private and mise fetches anonymously. cloudflared comes from mise's own registry backend.
+fn mise_mt5_toml() -> String {
+    r#"# Written by BridgeManager on every Install or repair; editing it is futile.
+# The bridge binary as a prebuilt release asset, fetched anonymously from the public mirror.
+[tools."http:mt5-bridge"]
+version = "0.3.2"
+url = "https://github.com/baysao/vtradingview-releases/releases/download/v{{ version }}/mt5-bridge-v{{ version }}-windows-x64.zip"
+# The archive holds one file, `mt5-bridge.exe`, already named as the tool key expects.
+
+# The tunnel binary; mise's registry (aqua:cloudflare/cloudflared) resolves the asset per-OS.
+[tools.cloudflared]
+version = "latest"
+"#
+    .to_string()
+}
+
 /// `mise install <tool>` with the process-local env the host script sets.
+///
+/// `dir` is where the child runs: mise discovers its config by walking up from the child's cwd,
+/// and the app process has no useful cwd of its own (the VPS has no repo checkout), so every mise
+/// call runs inside the deploy root beside the `mise.mt5.toml` this installer wrote.
 fn mise_tool<R: CommandRunner>(
     runner: &R,
     tool: &str,
     env: &[(&str, &str)],
+    dir: &str,
 ) -> Result<CmdResult, Failure> {
-    let mut spec = crate::runner::CmdSpec::new("mise", &["install", tool]);
+    let mut spec = crate::runner::CmdSpec::new("mise", &["install", tool]).with_cwd(dir);
     spec.timeout = Duration::from_secs(300);
     for (k, v) in env {
         spec = spec.with_env(k, v);
@@ -431,8 +456,9 @@ fn mise_which<R: CommandRunner>(
     runner: &R,
     tool: &str,
     env: &[(&str, &str)],
+    dir: &str,
 ) -> Result<String, Failure> {
-    let mut spec = crate::runner::CmdSpec::new("mise", &["which", tool]);
+    let mut spec = crate::runner::CmdSpec::new("mise", &["which", tool]).with_cwd(dir);
     for (k, v) in env {
         spec = spec.with_env(k, v);
     }
@@ -605,25 +631,32 @@ pub fn install_stack_reporting<R: CommandRunner, F: Fs, H: Http, D: Delay, P: Pr
     validate_deploy_root(&paths.deploy_root)?;
     let mut steps = Vec::new();
 
-    // 1. the bridge binary and the tunnel binary, both from the mise registry.
+    // 1. the bridge binary and the tunnel binary, both from the mise registry. The mise config is
+    // written into the deploy root first (below): the VPS has no repo checkout, and mise only
+    // discovers config by walking up from the child's cwd. Tools are named by their FULL config
+    // key — bare `mise install mt5-bridge` resolves against the registry and fails ("not found in
+    // mise tool registry") when the config keys it `http:mt5-bridge`.
     let mt5_env: &[(&str, &str)] = &[("MISE_ENV", "mt5")];
     progress.report(Progress::at(
         1,
-        "mise install mt5-bridge",
+        "mise install http:mt5-bridge",
         "looking up the pinned bridge release",
     ));
-    let bridge_res = mise_tool(runner, "mt5-bridge", mt5_env)?;
-    let bridge_detail = download_detail("mise install mt5-bridge", &bridge_res);
-    let bridge_exe = mise_which(runner, "mt5-bridge", mt5_env)?;
+    let mt5_toml_path = format!(r"{}\mise.mt5.toml", paths.deploy_root);
+    fs.write(&mt5_toml_path, &mise_mt5_toml())?;
+    let root = &paths.deploy_root;
+    let bridge_res = mise_tool(runner, "http:mt5-bridge", mt5_env, root)?;
+    let bridge_detail = download_detail("mise install http:mt5-bridge", &bridge_res);
+    let bridge_exe = mise_which(runner, "mt5-bridge", mt5_env, root)?;
     steps.push(Step {
-        name: "mise install mt5-bridge",
+        name: "mise install http:mt5-bridge",
         outcome: StepOutcome::Installed,
     });
 
     progress.report(Progress::at(2, "mise install cloudflared", &bridge_detail));
-    let tunnel_res = mise_tool(runner, "cloudflared", &[])?;
+    let tunnel_res = mise_tool(runner, "cloudflared", &[], root)?;
     let tunnel_detail = download_detail("mise install cloudflared", &tunnel_res);
-    let tunnel_exe = mise_which(runner, "cloudflared", &[])?;
+    let tunnel_exe = mise_which(runner, "cloudflared", &[], root)?;
     steps.push(Step {
         name: "mise install cloudflared",
         outcome: StepOutcome::Installed,
@@ -943,7 +976,7 @@ mod tests {
     #[test]
     fn a_first_install_writes_the_env_and_registers_both_tasks() {
         let runner = FakeRunner::new(vec![
-            ok(""),                              // mise install mt5-bridge
+            ok(""),                              // mise install http:mt5-bridge
             ok("C:\\mise\\mt5-bridge.exe\r\n"),  // mise which
             ok(""),                              // mise install cloudflared
             ok("C:\\mise\\cloudflared.exe\r\n"), // mise which

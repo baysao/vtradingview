@@ -23,6 +23,10 @@ pub struct CmdSpec {
     /// Environment for this call only (e.g. `MISE_ENV=mt5`). Never inherited by the child beyond
     /// what is listed: the host process may hold secrets in its own environment.
     pub env: Vec<(String, String)>,
+    /// Working directory for this call. mise discovers its config by walking up from the child's
+    /// cwd, and the app runs from wherever Windows launched it — so every mise call that must see
+    /// the deploy root's `mise.mt5.toml` sets this explicitly.
+    pub cwd: Option<String>,
     pub timeout: Duration,
 }
 
@@ -32,12 +36,18 @@ impl CmdSpec {
             program: program.to_string(),
             args: args.iter().map(|s| s.to_string()).collect(),
             env: Vec::new(),
+            cwd: None,
             timeout: COMMAND_TIMEOUT,
         }
     }
 
     pub fn with_env(mut self, key: &str, value: &str) -> Self {
         self.env.push((key.to_string(), value.to_string()));
+        self
+    }
+
+    pub fn with_cwd(mut self, dir: &str) -> Self {
+        self.cwd = Some(dir.to_string());
         self
     }
 
@@ -109,6 +119,9 @@ impl CommandRunner for Real {
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped());
+        if let Some(dir) = &spec.cwd {
+            cmd.current_dir(dir);
+        }
         // The app is a GUI process: without CREATE_NO_WINDOW every mise/schtasks child
         // allocates its own console and flashes a black window beside BridgeManager.
         #[cfg(windows)]
