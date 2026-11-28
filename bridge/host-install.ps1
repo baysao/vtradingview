@@ -40,15 +40,15 @@ New-Item -ItemType Directory -Force -Path $BridgeDir, $LogDir, $CloudflaredDir |
 function Say($m) { Write-Host "[host-install] $m" }
 
 # --- 1. the two binaries, fetched directly
-# The bridge: the pinned release asset from the public mirror (the source repo is private;
-# anonymous fetches 404 there). The version follows the manager's Cargo.toml.
+# The bridge: the pinned version's zip on the self-hosted static registry
+# (registry.giaodich.online — /app/registry on the VPS, served by caddy).
 $BridgeExe = Join-Path $BridgeDir "mt5-bridge.exe"
-$BridgeVersion = "0.3.2"
-$BridgeUrl = "https://github.com/baysao/vtradingview-releases/releases/download/v$BridgeVersion/mt5-bridge-v$BridgeVersion-windows-x64.zip"
+$BridgeVersion = "0.3.3"
+$BridgeUrl = "https://registry.giaodich.online/mt5-bridge-v$BridgeVersion-windows-x64.zip"
 if (Test-Path $BridgeExe) {
     Say "bridge already present: $BridgeExe"
 } else {
-    Say "fetching mt5-bridge v$BridgeVersion from the mirror"
+    Say "fetching mt5-bridge v$BridgeVersion from the registry"
     $ZipPath = Join-Path $env:TEMP "mt5-bridge.zip"
     Invoke-WebRequest -Uri $BridgeUrl -OutFile $ZipPath -UseBasicParsing
     Expand-Archive -Path $ZipPath -DestinationPath $BridgeDir -Force
@@ -57,16 +57,16 @@ if (Test-Path $BridgeExe) {
 }
 Say "bridge binary: $BridgeExe"
 
-# cloudflared: Cloudflare's pinned release (public; no checksum is published for the bare exe,
-# so --version on the result is the integrity check).
+# cloudflared: the pinned 2026.11.2 binary mirrored into the self-hosted registry (no checksum
+# is published for the bare exe, so --version on the result is the integrity check).
 $TunnelExe = Join-Path $CloudflaredDir "cloudflared.exe"
 $CloudflaredVersion = "2026.11.2"
 if (Test-Path $TunnelExe) {
     Say "cloudflared already present: $TunnelExe"
 } else {
-    Say "fetching cloudflared v$CloudflaredVersion from Cloudflare"
+    Say "fetching cloudflared v$CloudflaredVersion from the registry"
     Invoke-WebRequest `
-        -Uri "https://github.com/cloudflare/cloudflared/releases/download/$CloudflaredVersion/cloudflared-windows-amd64.exe" `
+        -Uri "https://registry.giaodich.online/cloudflared-windows-amd64.exe" `
         -OutFile $TunnelExe -UseBasicParsing
 }
 $CfVersion = & $TunnelExe --version 2>$null

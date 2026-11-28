@@ -420,23 +420,24 @@ pub fn normalize_mcp_url(raw: Option<&str>) -> Result<String, Failure> {
 #[cfg(windows)]
 const BRIDGE_RESOURCE: &str = "resources/mt5-bridge.exe";
 
-/// Cloudflare's own pinned release asset (public, anonymous; the source repo's mirror does not
-/// carry cloudflared). Pinned, not "latest": a scheduled task should survive a cloudflared
-/// release the same way it survives everything else — until someone runs install again.
-const CLOUDFLARED_URL: &str =
-    "https://github.com/cloudflare/cloudflared/releases/download/2026.11.2/cloudflared-windows-amd64.exe";
+/// The self-hosted static registry (registry.giaodich.online — /app/registry on the VPS, served
+/// by caddy): the pinned cloudflared 2026.11.2 binary is mirrored there, so installs do not
+/// depend on Cloudflare's GitHub. Pinned, not "latest": a scheduled task should survive a
+/// cloudflared release the same way it survives everything else — until someone runs install
+/// again. No checksum is published for the bare exe, so the caller verifies by running
+/// `cloudflared --version`.
+const CLOUDFLARED_URL: &str = "https://registry.giaodich.online/cloudflared-windows-amd64.exe";
 
 /// The bridge binary's bytes: the bundled resource when the app was installed from an NSIS/zip
-/// bundle, else the pinned mirror release (a dev build, which has no bundle and a Rust toolchain
-/// to rebuild with anyway). The mirror is the same URL the repo's `mise.mt5.toml` used to fetch
-/// through mise; the zip holds the exe at its root, so the archive is the payload and the caller
-/// unzips.
+/// bundle, else the version's zip on the self-hosted registry (a dev build, which has no bundle
+/// and a Rust toolchain to rebuild with anyway). The zip holds the exe at its root, so the
+/// archive is the payload and the caller unzips.
 fn bridge_bytes<H: Http>(http: &H, version: &str) -> Result<Vec<u8>, Failure> {
     if let Some(bytes) = bundled_bridge() {
         return Ok(bytes);
     }
     let url = format!(
-        "https://github.com/baysao/vtradingview-releases/releases/download/v{version}/mt5-bridge-v{version}-windows-x64.zip"
+        "https://registry.giaodich.online/mt5-bridge-v{version}-windows-x64.zip"
     );
     let zip = http.download(&url, Duration::from_secs(120)).map_err(|e| {
         Failure::Input(format!("the bridge release download failed: {}", e.cause()))
