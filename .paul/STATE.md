@@ -50,6 +50,26 @@ cannot parse bash line continuations — "Missing expression after unary operato
 manager job builds the real exe). Desktop run 46115681696 green on 133e679; installers legs
 skipped (no tag).
 
+Follow-up 2, 2026-11-28 midday: the owner reported an Install-or-repair error on the MT5 host and
+asked for error reporting. Rustrak was verified present but panic-only (smoke issue
+VTRADINGVIEW-MT-MANAGER-1; a returned Result::Err never reached it), so the wiring landed: every
+CommandError (all 11 commands) now logs one line to the local LogDir file and captures one Rustrak
+event tagged failure_kind (72f87e1; capture test + capability tests updated; log made non-optional;
+a new report_event command funnels uncaught webview errors/rejections with source=webview). v0.3.4
+cut (b5c9c60): version bumped in the four enforced places, and the portable zip now ships
+resources/ with a release-time throw guard — v0.3.3's setup.exe was verified self-contained by
+silent install, but its zip shipped only the exe, which on the host forced the mirror-download
+fallback (the prime suspect for the owner's error). The v0.3.4 release run: build 4 min, manager
+~18 min (cold tauri build — a dev-built bridge would not change this), desktop.yml's tag legs green
+all four jobs, mirror job failed twice in 2 s with no steps (infrastructure) so the mirror ran
+locally instead. The desktop crate's tag installer legs were removed entirely (8004af8, owner call:
+other distributions unsupported; release.yml creates the release itself). v0.3.4 verified:
+mirror draft:false 6 assets, latest.json = 0.3.4, anonymous setup.exe + zip fetches 200, zip 8.0 MB
+self-contained. Next: owner installs v0.3.4 on 103.93.92.204 and clicks Install or repair; any
+recurrence lands in Rustrak. Gotcha: adding a #[tauri::command] requires build.rs's
+AppManifest .commands list + capabilities/manager.json + tests/capability.rs (list AND count) —
+tauri-build panics 'Permission allow-X not found' otherwise.
+
 - v0.1 Hosted launch: complete 2026-11-25 (4 phases, 13 plans)
 - v0.2 Accounts everywhere: complete 2026-11-26 (3 phases, 12 plans)
 - v0.3 Bridge platform: [█████░░░░░] 50% (phase 08 complete; 09-01 + 09-02 unified, 09-03 + 09-04
@@ -194,11 +214,11 @@ PLAN ──▶ APPLY ──▶ UNIFY
 | /rsi | yes | no candidate; DEBT-016/017 carry the two that need building |
 
 ### Git State
-Last commit: 133e679 fix(09-03): stub the bundle resource for check-linux's gui leg - tauri-build
-validates bundle.resources at build time
-Branch: main, remote baysao/vtradingview, pushed through 133e679; tag v0.3.3 sits at 9ca6b3e
-(release run 46112367444 green — the first self-contained manager installer)
-Uncommitted: .paul/ bookkeeping (STATE.md, archived handoffs)
+Last commit: 8004af8 chore(09-03): drop the desktop crate's tag installer legs
+Branch: main, remote baysao/vtradingview, pushed through 8004af8; tag v0.3.4 sits at b5c9c60
+(release run 46120337004: build+manager green, mirror job failed on infrastructure — mirrored
+locally; v0.3.4 carries the Rustrak reporting and a self-contained portable zip)
+Uncommitted: .paul/ bookkeeping (STATE.md)
 
 ### Blockers/Concerns
 - Design doc Blockers still in the spec: C1, C2, R1 to R7 (see ROADMAP.md gates and
