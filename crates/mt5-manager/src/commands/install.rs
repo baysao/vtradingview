@@ -19,9 +19,10 @@
 //! Decision 4 of the phase architecture: install and repair are the same path, so a half-broken
 //! host is repaired by running this again.
 //!
-//! What this module will not do: `cloudflared tunnel login` needs a browser and the owner's
-//! Cloudflare account (decision 5). When the certificate is absent the run stops and says exactly
-//! which command the owner must run — it never imitates a login it cannot perform.
+//! What this module will not do: imitate a Cloudflare login. When the certificate is absent the
+//! run stops and reports the tunnel step skipped — the panel then drives
+//! `cloudflared tunnel login` itself (app.rs's tunnel_login), which needs a browser and the
+//! owner's Cloudflare account (decision 5).
 
 use std::time::Duration;
 

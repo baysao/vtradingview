@@ -53,6 +53,10 @@ pub struct AppState {
     /// The running install's progress snapshot. Written by the install thread, read by the panel's
     /// poller: the webview has no event bus (AC-2), so push is not available and pull is the design.
     progress: std::sync::Arc<Mutex<Progress>>,
+    /// The `cloudflared tunnel login` flow's snapshot, if one was started: the login URL once
+    /// cloudflared prints it and the process outcome once it exits. The reader thread owns the
+    /// child; this slot is what the panel polls.
+    tunnel_login: std::sync::Arc<Mutex<Option<TunnelLogin>>>,
 }
 
 /// The `ProgressSink` the install thread gets: writes into the shared snapshot.
@@ -299,6 +303,150 @@ pub fn report_event(kind: String, message: String, stack: Option<String>) -> Cmd
     Ok(())
 }
 
+// ------------------------------------------------------------- tunnel login (09-03 UX)
+
+/// The `cloudflared tunnel login` flow's shared snapshot, written by the reader thread and read
+/// by the panel's poller.
+#[derive(Clone, Debug, Default)]
+struct TunnelLogin {
+    url: Option<String>,
+    done: Option<Result<(), String>>,
+}
+
+/// What the panel paints while the login runs.
+#[derive(serde::Serialize)]
+pub struct TunnelLoginView {
+    pub running: bool,
+    pub url: Option<String>,
+    pub ok: Option<bool>,
+    pub message: Option<String>,
+}
+
+/// The dash.cloudflare.com link inside one line of cloudflared's output, if the line carries one.
+/// Pure so a test can pin the format cloudflared prints.
+fn login_url(line: &str) -> Option<String> {
+    let start = line.find("https://dash.cloudflare.com/")?;
+    let rest = &line[start..];
+    let end = rest
+        .find(|c: char| c.is_whitespace() || c == '"' || c == '\'')
+        .unwrap_or(rest.len());
+    let url = &rest[..end];
+    (url.len() > "https://dash.cloudflare.com/".len()).then(|| url.to_string())
+}
+
+/// Starts `cloudflared tunnel login`, or reports the one already running. cloudflared prints the
+/// dash.cloudflare.com link, opens the host's default browser and blocks until the operator
+/// completes the login; the child belongs to this command's reader thread and this process holds
+/// only the snapshot in the app state. This is the one UI-flow spawn outside the CommandRunner
+/// seam: the seam models run-to-completion install steps, and a login is a minutes-long
+/// interactive wait the panel must observe live. Double spawns would race the cert.pem write, so
+/// an in-flight login is reported, not restarted; a finished one is restarted by this click.
+#[tauri::command]
+pub fn tunnel_login(st: tauri::State<'_, AppState>) -> CmdResult<TunnelLoginView> {
+    {
+        let mut held = st.tunnel_login.lock().expect("state lock");
+        match held.as_ref() {
+            Some(t) if t.done.is_none() => {
+                return Ok(TunnelLoginView {
+                    running: true,
+                    url: t.url.clone(),
+                    ok: None,
+                    message: None,
+                });
+            }
+            _ => *held = Some(TunnelLogin::default()),
+        }
+    }
+    let exe = format!(
+        r"{}\cloudflared\cloudflared.exe",
+        install::InstallPaths::default().deploy_root
+    );
+    let mut child = std::process::Command::new(&exe)
+        .args(["tunnel", "login"])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|e| {
+            CommandError::new(
+                format!("could not start cloudflared tunnel login from {exe}: {e}"),
+                Some("Run Install or repair first — that step installs cloudflared."),
+            )
+        })?;
+    let stdout = child.stdout.take().expect("piped stdout");
+    let slot = st.tunnel_login.clone();
+    std::thread::spawn(move || {
+        use std::io::BufRead;
+        let mut url = None;
+        let mut last_line = String::new();
+        for line in std::io::BufReader::new(stdout).lines() {
+            let Ok(line) = line else { break };
+            if let Some(u) = login_url(&line) {
+                url = Some(u);
+            }
+            last_line = line;
+        }
+        let done = match child.wait() {
+            Ok(status) if status.success() => Ok(()),
+            Ok(status) => Err(format!("cloudflared exited with {status}: {last_line}")),
+            Err(e) => Err(format!("cloudflared could not be waited on: {e}")),
+        };
+        if let Ok(mut slot) = slot.lock() {
+            *slot = Some(TunnelLogin { url, done: Some(done) });
+        }
+    });
+    Ok(TunnelLoginView {
+        running: true,
+        url: None,
+        ok: None,
+        message: None,
+    })
+}
+
+/// The login snapshot the panel polls.
+#[tauri::command]
+pub fn tunnel_login_state(st: tauri::State<'_, AppState>) -> CmdResult<TunnelLoginView> {
+    let held = st.tunnel_login.lock().expect("state lock");
+    Ok(held
+        .as_ref()
+        .map(|t| TunnelLoginView {
+            running: t.done.is_none(),
+            url: t.url.clone(),
+            ok: t.done.as_ref().map(|r| r.is_ok()),
+            message: t.done.as_ref().and_then(|r| r.clone().err()),
+        })
+        .unwrap_or(TunnelLoginView {
+            running: false,
+            url: None,
+            ok: None,
+            message: Some("no tunnel login has been started".to_string()),
+        }))
+}
+
+/// Opens the tunnel-login link in the default browser: explorer hands a URL argument to the
+/// system's file association, so no shell string is ever built from webview input. Only a
+/// Cloudflare dashboard link is accepted — anything else is refused here, not navigated to.
+#[tauri::command]
+pub fn open_url(url: String) -> CmdResult<()> {
+    if !url.starts_with("https://dash.cloudflare.com/") {
+        return Err(CommandError::new(
+            "only a Cloudflare dashboard link may be opened",
+            Some("Use the link the panel shows."),
+        ));
+    }
+    std::process::Command::new("explorer")
+        .arg(&url)
+        .spawn()
+        .map_err(|e| CommandError::new(format!("the browser did not open: {e}"), None))?;
+    Ok(())
+}
+
+/// The running binary's version: the panel paints this over the static build-time line so a
+/// just-updated app never shows the previous release's number.
+#[tauri::command]
+pub fn app_version() -> CmdResult<String> {
+    Ok(env!("CARGO_PKG_VERSION").to_string())
+}
+
 // ------------------------------------------------------------- app updates (09-04)
 
 /// One OS toast. The panel has no plugin JS API (no npm build), so this command is the only door
@@ -447,7 +595,11 @@ pub fn run() {
             notify,
             check_update,
             install_update,
-            report_event
+            report_event,
+            app_version,
+            tunnel_login,
+            tunnel_login_state,
+            open_url
         ])
         .setup(|app| {
             // Managed here (not passed to a window builder): a `State<'_, T>` resolves only against
@@ -478,4 +630,23 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("error while running the BridgeManager");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::login_url;
+
+    #[test]
+    fn the_login_link_is_extracted_from_cloudflareds_output_line() {
+        assert_eq!(
+            login_url("Please open the following URL and log in with your Cloudflare account:"),
+            None
+        );
+        let line = "https://dash.cloudflare.com/argotunnel?aud=&callback=https%3A%2F%2Fwssignal.cloudflare.com%2Fargotunnel%3Fkey%3Dsecret";
+        assert_eq!(login_url(line).as_deref(), Some(line));
+        assert_eq!(
+            login_url("see \"https://dash.cloudflare.com/argotunnel?x=1\" for the login").as_deref(),
+            Some("https://dash.cloudflare.com/argotunnel?x=1")
+        );
+    }
 }

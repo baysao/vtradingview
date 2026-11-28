@@ -64,6 +64,13 @@ fn the_local_window_gets_exactly_the_app_commands() {
             // rejection. It writes nothing and touches nothing — it only forwards what the panel
             // already saw to Rustrak.
             "allow-report-event".to_string(),
+            // The tunnel-login flow: start and observe the interactive
+            // `cloudflared tunnel login`, open its link in the default browser, plus the running
+            // version the panel paints over its static build-time line.
+            "allow-app-version".to_string(),
+            "allow-tunnel-login".to_string(),
+            "allow-tunnel-login-state".to_string(),
+            "allow-open-url".to_string(),
         ]
     );
 }
@@ -171,6 +178,6 @@ fn mutation_control_the_permission_list_is_read_from_the_file_not_a_constant() {
     // Proves the assertions above bite: a widened file must change what `permissions()` returns.
     // (The real mutation is recorded in the SUMMARY: add one permission, watch this suite fail.)
     let perms = permissions();
-    assert_eq!(perms.len(), 11);
+    assert_eq!(perms.len(), 15);
     assert!(perms.iter().all(|p| p.starts_with("allow-")));
 }

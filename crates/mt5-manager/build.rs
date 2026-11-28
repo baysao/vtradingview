@@ -15,6 +15,10 @@ fn main() {
                     "status",
                     "revoke",
                     "report_event",
+                    "app_version",
+                    "tunnel_login",
+                    "tunnel_login_state",
+                    "open_url",
                 ]),
         ),
     )

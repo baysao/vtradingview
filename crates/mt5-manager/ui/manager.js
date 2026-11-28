@@ -355,10 +355,7 @@ async function install(button) {
       }
       host.replaceChildren(list);
       if (!out.tunnel_ready) {
-        const warn = document.createElement("span");
-        warn.className = "next";
-        warn.textContent = "The tunnel is not registered yet: run `cloudflared tunnel login` in a browser on this host, then install again.";
-        host.appendChild(warn);
+        paintTunnelBlock(host);
       }
       // The install can outlast the operator's attention: the toast is how a finished run finds
       // them again. Fire-and-forget — the panel already carries the full outcome.
@@ -449,6 +446,120 @@ async function confirmRevoke() {
   });
 }
 
+// ---------------------------------------------------------------- tunnel login
+
+// The tunnel is the one step a click cannot complete alone: `cloudflared tunnel login` waits
+// minutes for the operator's browser session. The panel starts it, polls its state, shows the
+// dash.cloudflare.com link (open it here, or copy it to another device), and when the login lands
+// it runs Install again — one gesture from "not registered" to "tunnel ready".
+let tunnelTimer = null;
+
+function paintTunnelBlock(host) {
+  const block = document.createElement("div");
+  block.className = "tunnel-flow";
+  const note = document.createElement("span");
+  note.className = "next";
+  note.textContent = "The tunnel is not registered yet — register it once with your Cloudflare account:";
+  block.appendChild(note);
+  const actions = document.createElement("div");
+  actions.className = "actions";
+  const run = document.createElement("button");
+  run.id = "tunnel-register";
+  run.type = "button";
+  run.textContent = "Register the tunnel";
+  actions.appendChild(run);
+  block.appendChild(actions);
+  const status = document.createElement("div");
+  status.id = "tunnel-status";
+  status.className = "result";
+  status.setAttribute("role", "status");
+  block.appendChild(status);
+  host.appendChild(block);
+  run.addEventListener("click", () => startTunnelLogin(run, status));
+}
+
+async function startTunnelLogin(button, status) {
+  button.disabled = true;
+  button.textContent = "Waiting for the Cloudflare login…";
+  const stop = () => {
+    button.disabled = false;
+    button.textContent = "Register the tunnel";
+  };
+  try {
+    paintTunnelState(status, await invoke("tunnel_login", {}));
+  } catch (e) {
+    showError(status, e);
+    stop();
+    return;
+  }
+  clearInterval(tunnelTimer);
+  tunnelTimer = setInterval(async () => {
+    let s;
+    try {
+      s = await invoke("tunnel_login_state", {});
+    } catch {
+      // The app is closing or the router is gone: stop rather than spin against it.
+      clearInterval(tunnelTimer);
+      stop();
+      return;
+    }
+    paintTunnelState(status, s);
+    if (!s.running) {
+      clearInterval(tunnelTimer);
+      stop();
+      if (s.ok) {
+        // The certificate landed: install again — it is idempotent by design, and this run
+        // registers the tunnel and starts the tasks the previous run had to skip.
+        await install($("install-run"));
+      }
+    }
+  }, 1500);
+}
+
+function paintTunnelState(status, s) {
+  status.replaceChildren();
+  if (s.running && s.url) {
+    const line = document.createElement("span");
+    line.className = "next";
+    line.textContent = "Complete the Cloudflare login — in the browser that just opened on this host, or copy the link to another device:";
+    status.appendChild(line);
+    const open = document.createElement("button");
+    open.type = "button";
+    open.textContent = "Open the login page";
+    open.addEventListener("click", () => invoke("open_url", { url: s.url }).catch(() => {}));
+    status.appendChild(open);
+    const copy = document.createElement("button");
+    copy.type = "button";
+    copy.textContent = "Copy the link";
+    copy.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(s.url);
+        copy.textContent = "Copied";
+      } catch {
+        copy.textContent = "Copy failed";
+        const raw = document.createElement("span");
+        raw.className = "hint";
+        raw.textContent = s.url;
+        status.appendChild(raw);
+      }
+    });
+    status.appendChild(copy);
+    const raw = document.createElement("p");
+    raw.className = "hint";
+    raw.textContent = s.url;
+    status.appendChild(raw);
+  } else if (s.running) {
+    setState(status, "Waiting for the login link from cloudflared…", "unknown");
+  } else if (s.ok) {
+    setState(status, "Login complete — running Install or repair again…", "ok");
+  } else {
+    showError(status, {
+      cause: s.message || "the tunnel login failed",
+      next_action: "Click Register the tunnel to try again.",
+    });
+  }
+}
+
 // ---------------------------------------------------------------- wiring
 
 $("pair-open").addEventListener("click", openPair);
@@ -464,6 +575,13 @@ for (const id of ["mcp-url", "mcp-token"]) {
 }
 // One check at load so the address dot is green before the operator types anything.
 if (hasApp) runMcpCheck();
+// The running binary's version over the static build-time line: an app updated in place must not
+// show the previous release's number.
+if (hasApp) {
+  invoke("app_version", {})
+    .then((v) => { $("upd-current").textContent = v; })
+    .catch(() => {});
+}
 $("update-check").addEventListener("click", (e) => checkUpdate(e.currentTarget, false));
 $("update-install").addEventListener("click", (e) => installUpdate(e.currentTarget));
 $("revoke-run").addEventListener("click", openRevoke);

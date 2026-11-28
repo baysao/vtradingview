@@ -15,6 +15,10 @@
     "allow-notify",
     "allow-check-update",
     "allow-install-update",
-    "allow-report-event"
+    "allow-report-event",
+    "allow-app-version",
+    "allow-tunnel-login",
+    "allow-tunnel-login-state",
+    "allow-open-url"
   ]
 }

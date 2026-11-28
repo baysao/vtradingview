@@ -152,9 +152,10 @@ dialog h2 { margin-bottom: 2px; }
       <section aria-labelledby="install-h">
         <div class="step-head"><span class="step-no" aria-hidden="true">1</span>
         <h2 id="install-h">Install or repair</h2></div>
-        <p class="note">Installs the bridge and cloudflared through mise, writes bridge.env once (an
-        existing BRIDGE_TOKEN is kept), registers both scheduled tasks, then checks the bridge and
-        the terminal. Safe to run again: that is how a half-broken host is repaired.</p>
+        <p class="note">Installs the bundled bridge and cloudflared (fetched direct from Cloudflare's
+        pinned release), writes bridge.env once (an existing BRIDGE_TOKEN is kept), registers both
+        scheduled tasks, then checks the bridge and the terminal. Safe to run again: that is how a
+        half-broken host is repaired.</p>
         <label for="mcp-token"><span class="probe" id="probe-token" role="img"
               aria-label="token not checked yet" title="token not checked yet"></span>
         MT5 MCP token <span class="hint">Only needed on a first install. MT5:
@@ -272,7 +273,7 @@ dialog h2 { margin-bottom: 2px; }
     <div class="step-head"><h2 id="update-h">App updates</h2></div>
     <div class="row">
       <span class="q">Installed version</span>
-      <span class="v" id="upd-current">0.3.4</span>
+      <span class="v" id="upd-current">0.3.5</span>
     </div>
     <div class="row">
       <span class="q">Latest release (GitHub)</span>
@@ -287,7 +288,7 @@ dialog h2 { margin-bottom: 2px; }
 </main>
 
 <footer>
-  BridgeManager 0.3.4 &middot; revoke codes and tokens are never written to disk or to a log.
+  BridgeManager 0.3.5 &middot; revoke codes and tokens are never written to disk or to a log.
 </footer>
 
 <dialog id="pair-dialog" aria-labelledby="pair-dialog-h">
