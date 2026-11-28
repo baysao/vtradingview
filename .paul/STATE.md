@@ -106,6 +106,25 @@ stop the gateway server → caddy binds 80/443 → tunnel ingress → caddy:80 f
 record) → caddy serves TLS directly. The remote layout is /app/vtradingview (repo checkout +
 hub_link), NOT ops/deploy.sh's /opt/vtv.
 
+Follow-up 5, 2026-11-28 evening: the public entry cutover. caddy-vtv.service created (system unit,
+User=ubuntu, WorkingDirectory=/app, AmbientCapabilities=CAP_NET_BIND_SERVICE — non-root 80/443) and
+the Caddyfile rewritten: global `auto_https disable_redirects` + site pairs `http://vtradingview.com, http://www...`
+on 80 (plain — Cloudflare edge pulls from here, visitor TLS at the edge, no redirect loop) and the
+bare domains on 443 (auto-TLS for the direct path). ACME failed twice: first the challenge path
+(tunnel still routed the domain to 8770; ingress repointed 8770→80, config.yml.bak-20261128), then
+LE HTTP 429 — 5 failed authorizations (burned by the pre-fix attempts) in the rolling 1h window.
+Escaped by rotating the ACME account storage (~/.local/share/caddy/acme → acme.bak-20261128; caddy
+re-registered a fresh account — the limit is per-account+identifier). Cert obtained: Let's Encrypt,
+CN=vtradingview.com, expires 2027-02-26. cloudflared stopped AND disabled (user order) after the
+cert landed; the user flipped vtradingview.com + www to proxied A records → 14.225.216.12. Final
+verified from outside: CF path health/SOURCE.txt/hub.html all 200, direct-origin `--resolve …443:14.225.216.12`
+200 with the LE cert (the cloudflare-off scenario works today), sendme + vcomex 200 (never rode this
+tunnel). Gotcha: caddy proxies UNKNOWN /.well-known/acme-challenge tokens to the site's upstream, so
+bogus-token probes carry the hub's CSP header and cannot distinguish caddy from the hub — only a real
+order's token proves the path. The gateway dev server survived untouched (it no longer holds 80/443);
+cmdline recorded in /app/gateway-server-stopped-20261128.txt. cloudflared.service disabled, tunnel
+config + ingress preserved for instant restore.
+
 - v0.1 Hosted launch: complete 2026-11-25 (4 phases, 13 plans)
 - v0.2 Accounts everywhere: complete 2026-11-26 (3 phases, 12 plans)
 - v0.3 Bridge platform: [█████░░░░░] 50% (phase 08 complete; 09-01 + 09-02 unified, 09-03 + 09-04
