@@ -24,6 +24,26 @@ const invoke = (cmd, args) => {
   return window.__TAURI_INTERNALS__.invoke(cmd, args);
 };
 
+// Frontend faults never reach Rustrak's panic integration, so uncaught errors and rejections
+// report through report_event. A rejected invoke is NOT re-reported: the Rust side already
+// captured it at the CommandError boundary, and a CommandError always carries both fields.
+function reportFrontend(kind, message, stack) {
+  invoke("report_event", {
+    kind,
+    message: String(message ?? ""),
+    stack: stack ? String(stack) : null,
+  }).catch(() => {});
+}
+window.addEventListener("error", (ev) => {
+  if (!ev.message && !ev.error) return; // a resource failed to load, not a script fault
+  reportFrontend("error", ev.message, ev.error && ev.error.stack);
+});
+window.addEventListener("unhandledrejection", (ev) => {
+  const r = ev.reason;
+  if (r && r.cause !== undefined && r.next_action !== undefined) return;
+  reportFrontend("promise", r && r.cause ? r.cause : String(r), r && r.stack);
+});
+
 // Theme: the hub's two presets, chosen by `?theme=light` (the panel defaults to graphite, the hub's
 // own default). A query parameter rather than localStorage so the design gates can measure both
 // themes against the same served file — a gate that cannot reach the light theme cannot clear it.

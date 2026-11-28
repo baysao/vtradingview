@@ -37,8 +37,8 @@ fn permissions() -> Vec<String> {
 #[test]
 fn the_local_window_gets_exactly_the_app_commands() {
     // AC-2's list, in the order the plans named them: 09-02's seven, then 09-04's three app-meta
-    // commands. A superset is the defect this test exists for: one more permission is one more
-    // thing a compromised page could call.
+    // commands, then the webview fault reporter. A superset is the defect this test exists for:
+    // one more permission is one more thing a compromised page could call.
     assert_eq!(
         permissions(),
         vec![
@@ -60,6 +60,10 @@ fn the_local_window_gets_exactly_the_app_commands() {
             "allow-notify".to_string(),
             "allow-check-update".to_string(),
             "allow-install-update".to_string(),
+            // The webview fault reporter: a clipped-string capture of an uncaught JS error or
+            // rejection. It writes nothing and touches nothing — it only forwards what the panel
+            // already saw to Rustrak.
+            "allow-report-event".to_string(),
         ]
     );
 }
@@ -167,6 +171,6 @@ fn mutation_control_the_permission_list_is_read_from_the_file_not_a_constant() {
     // Proves the assertions above bite: a widened file must change what `permissions()` returns.
     // (The real mutation is recorded in the SUMMARY: add one permission, watch this suite fail.)
     let perms = permissions();
-    assert_eq!(perms.len(), 10);
+    assert_eq!(perms.len(), 11);
     assert!(perms.iter().all(|p| p.starts_with("allow-")));
 }

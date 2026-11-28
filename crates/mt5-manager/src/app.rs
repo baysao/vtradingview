@@ -276,6 +276,29 @@ pub async fn revoke(st: tauri::State<'_, AppState>, hub_url: Option<String>) -> 
     Ok(format!("{} unregistered", held.label))
 }
 
+/// A webview-side fault the panel caught (`error` / `unhandledrejection`). The panic integration
+/// never sees JS, so this command is the only door frontend exceptions have to Rustrak. Strings
+/// are clipped like notify's: a stack can be long, an event cannot.
+#[tauri::command]
+pub fn report_event(kind: String, message: String, stack: Option<String>) -> CmdResult<()> {
+    let clip = |s: &str, max: usize| -> String { s.trim().chars().take(max).collect() };
+    let kind = clip(&kind, 40);
+    let message = clip(&message, 500);
+    let stack = stack.as_deref().map(|s| clip(s, 4000));
+    log::error!(
+        "webview {kind}: {message}{}",
+        stack.as_deref().map(|s| format!("\n{s}")).unwrap_or_default()
+    );
+    sentry::with_scope(
+        |scope| {
+            scope.set_tag("source", "webview");
+            scope.set_tag("event_kind", kind);
+        },
+        || sentry::capture_message(&message, sentry::Level::Error),
+    );
+    Ok(())
+}
+
 // ------------------------------------------------------------- app updates (09-04)
 
 /// One OS toast. The panel has no plugin JS API (no npm build), so this command is the only door
@@ -423,7 +446,8 @@ pub fn run() {
             install_progress,
             notify,
             check_update,
-            install_update
+            install_update,
+            report_event
         ])
         .setup(|app| {
             // Managed here (not passed to a window builder): a `State<'_, T>` resolves only against

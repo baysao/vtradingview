@@ -8,7 +8,14 @@ fn main() {
     tauri_build::try_build(
         tauri_build::Attributes::new().app_manifest(
             tauri_build::AppManifest::new()
-                .commands(&["pair", "install", "control", "status", "revoke"]),
+                .commands(&[
+                    "pair",
+                    "install",
+                    "control",
+                    "status",
+                    "revoke",
+                    "report_event",
+                ]),
         ),
     )
     .expect("failed to run tauri-build");

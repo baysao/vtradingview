@@ -15,19 +15,52 @@ pub struct CommandError {
     pub next_action: Option<String>,
 }
 
+/// Telemetry seam: every user-visible refusal is one line in the local log and one event in
+/// Rustrak. The panic integration alone never sees a returned `Result::Err`, so without this the
+/// operator's screen was the only record (the 2026-11-28 "Install or repair" error report).
+fn capture_error(kind: &str, cause: &str, next_action: Option<&str>) {
+    log::error!(
+        "{kind}: {cause}{}",
+        next_action.map(|a| format!(" — {a}")).unwrap_or_default()
+    );
+    sentry::with_scope(
+        |scope| {
+            scope.set_tag("failure_kind", kind);
+            if let Some(a) = next_action {
+                scope.set_extra("next_action", serde_json::Value::String(a.to_string()));
+            }
+        },
+        || sentry::capture_message(cause, sentry::Level::Error),
+    );
+}
+
 impl From<Failure> for CommandError {
     fn from(f: Failure) -> Self {
+        let kind = match &f {
+            Failure::Input(_) => "input",
+            Failure::Hub { .. } => "hub",
+            Failure::Transport(_) => "transport",
+            Failure::Command { .. } => "command",
+            Failure::Bridge(_) => "bridge",
+            Failure::File(_) => "file",
+        };
+        let cause = f.cause();
+        let next_action = f.next_action();
+        capture_error(kind, &cause, next_action);
         Self {
-            cause: f.cause(),
-            next_action: f.next_action().map(str::to_string),
+            cause,
+            next_action: next_action.map(str::to_string),
         }
     }
 }
 
 impl CommandError {
     pub fn new(cause: impl Into<String>, next_action: Option<&str>) -> Self {
+        let cause = cause.into();
+        // No Failure variant here: wiring-side refusals (the http client, the worker, a lost pair).
+        capture_error("wiring", &cause, next_action);
         Self {
-            cause: cause.into(),
+            cause,
             next_action: next_action.map(str::to_string),
         }
     }
@@ -182,6 +215,16 @@ mod tests {
         .into();
         assert_eq!(e.cause, "code unknown or expired");
         assert!(e.next_action.unwrap_or_default().contains("fresh one"));
+    }
+
+    #[test]
+    fn a_command_error_reaches_the_sentry_client() {
+        let events = sentry::test::with_captured_events(|| {
+            let _e: CommandError = Failure::File("config.toml unreadable".to_string()).into();
+        });
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].message.as_deref(), Some("config.toml unreadable"));
+        assert_eq!(events[0].tags.get("failure_kind").map(String::as_str), Some("file"));
     }
 
     #[test]
