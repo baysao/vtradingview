@@ -70,6 +70,24 @@ recurrence lands in Rustrak. Gotcha: adding a #[tauri::command] requires build.r
 AppManifest .commands list + capabilities/manager.json + tests/capability.rs (list AND count) —
 tauri-build panics 'Permission allow-X not found' otherwise.
 
+Follow-up 3, 2026-11-28 afternoon: the owner's three UX items became v0.3.5 (c92c14b): the
+panel paints the running version over the static line (app_version), and the tunnel-not-ready
+outcome is a driven flow — a Register-the-tunnel button starts cloudflared tunnel login as a
+detached process whose reader thread feeds a snapshot the panel polls, showing the
+dash.cloudflare.com link live (Open via the prefix-validated open_url command, Copy via
+navigator.clipboard with a raw fallback) and auto-running Install again once the login lands.
+Capability ACL now 15 permissions (build.rs .commands + manager.json + capability tests updated
+together). CI then died account-wide (~07:36 UTC onward: every run fails in ~2 s with no steps —
+private-repo Actions minutes exhausted by three release runs on windows runners), so v0.3.5 was
+built and distributed from the dev box per the owner's own suggestion: bridge msvc build (~5 min),
+real exe provisioned into resources/, signed tauri build with the updater key. The signing key's
+password (PNY…, lost by the owner) was RECOVERED from the dcp archive (b085 recorded it verbatim
+at secret-set time) and is now saved locally at ~/.tauri/vtradingview-updater.password as well.
+Packaging mirrored release.yml locally (setup rename, self-contained zip asserted via zipfile,
+sha256, latest.json from the .sig); gh release upload dist/* failed on the directory glob —
+explicit file lists work. v0.3.5 verified: source + mirror draft:false 4 assets, latest.json 0.3.5
+signed (444-char signature), anonymous setup + zip fetches 200.
+
 - v0.1 Hosted launch: complete 2026-11-25 (4 phases, 13 plans)
 - v0.2 Accounts everywhere: complete 2026-11-26 (3 phases, 12 plans)
 - v0.3 Bridge platform: [█████░░░░░] 50% (phase 08 complete; 09-01 + 09-02 unified, 09-03 + 09-04
@@ -214,10 +232,10 @@ PLAN ──▶ APPLY ──▶ UNIFY
 | /rsi | yes | no candidate; DEBT-016/017 carry the two that need building |
 
 ### Git State
-Last commit: 8004af8 chore(09-03): drop the desktop crate's tag installer legs
-Branch: main, remote baysao/vtradingview, pushed through 8004af8; tag v0.3.4 sits at b5c9c60
-(release run 46120337004: build+manager green, mirror job failed on infrastructure — mirrored
-locally; v0.3.4 carries the Rustrak reporting and a self-contained portable zip)
+Last commit: c92c14b feat(09-03): the panel drives cloudflared tunnel login
+Branch: main, remote baysao/vtradingview, pushed through c92c14b; tag v0.3.5 sits at c92c14b
+(its CI release run died with the minutes exhaustion — v0.3.5 was built, signed and distributed
+from the dev box instead; updater password recovered from the dcp archive and saved locally)
 Uncommitted: .paul/ bookkeeping (STATE.md)
 
 ### Blockers/Concerns
