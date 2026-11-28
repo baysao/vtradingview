@@ -46,8 +46,13 @@ jobs:
       - run: cargo clippy --manifest-path crates/mt5-manager/Cargo.toml --all-targets -- -D warnings
       # The gui half cannot be built here (the manager's bundle is Windows-first per 09-ARCHITECTURE
       # decision 7), but the feature must at least resolve: --features gui pulls tauri and
-      # tauri-build, and a resolution failure is a defect this leg catches early.
-      - run: cargo check --manifest-path crates/mt5-manager/Cargo.toml --features gui
+      # tauri-build, and a resolution failure is a defect this leg catches early. tauri-build
+      # validates bundle.resources at build time, so stub the bridge exe that release.yml's
+      # manager job provisions on a real build; the resolution proof needs bytes, not the exe.
+      - run: |
+          mkdir -p crates/mt5-manager/resources
+          printf 'placeholder; release.yml builds the real mt5-bridge.exe' > crates/mt5-manager/resources/mt5-bridge.exe
+          cargo check --manifest-path crates/mt5-manager/Cargo.toml --features gui
 
   installers:
     # Unsigned beta while Q4 is open. Adding certificates later is a secrets-only change: the

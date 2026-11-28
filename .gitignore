@@ -40,3 +40,4 @@ crates/mt5-manager/gen/
 .paul/session-reset.json
 .paul/loop-logs/
 nul: nul
+crates/mt5-manager/resources/
