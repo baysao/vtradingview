@@ -551,3 +551,36 @@ status = "done"
 blocking = "phase-09-exit"
 check = { type = "command", run = "gh release view v0.3.0 --repo baysao/vtradingview --json assets -q '[.assets[].name] | any(. == \"mt5-bridge-v0.3.0-windows-x64.zip\")'", expect = "true" }
 note = "Measured 2026-11-27: git grep -l 'open-source-tradingview' over tracked files names exactly mise.host.toml, mise.mt5.toml, ops/README.md (the .paul/ references are history, not fetched URLs). The fetch URL that matters is mise.mt5.toml's releases/download/v{{version}}/... - pointing at the old repo means DEBT-047's host install 404s at its first step even after the tag is re-pushed. Discharge chain: (1) replace the repo slug in those three files, (2) push main to origin (verify the user's move carried the history: git push -u origin main), (3) push the local tag v0.3.0 (7acf5b7) so release.yml runs on the NEW repo and attaches mt5-bridge-v0.3.0-windows-x64.zip plus the manager artifacts, (4) the check above passes when that asset exists on the new repo's release. The first draft of this check anchored on the slug text and would have passed the moment step (1) landed while steps (2)-(4) were still owed - the vacuous-check class DEBT-041 rejects; it anchors on the release asset instead. 2026-11-27 discharged: slugs moved (7229b8d), main + the tag (re-targeted to af7e2f1, which also adds shell: bash to the bridge attach step - its bash syntax died under pwsh on the first run, killing the windows leg) pushed, release run 45888075458 green 6/6 - the bridge zip + sha, vtv-v0.3.0-linux-{x64,arm64}.tar.gz + sha and the manager artifacts are on the new release; checker confirmed OK (ran the check by hand: true)."
+
+[[debt]]
+id = "DEBT-051"
+title = "Every async command's real_http() creates (and drops) a reqwest blocking client on the tokio runtime thread, so each status/pair/install call on a host panics 'Cannot drop a runtime in a context where blocking is not allowed' (tokio-1.54.1 runtime/blocking/shutdown.rs:51) after the answer - non-fatal, but it pollutes Rustrak's panic stream and risks losing a response"
+kind = "tech"
+origin = "10-03 agent drive (mt5-manager.exe startup log, /tmp/mgr-run5.log)"
+owner = "agent"
+due = "2026-12-12T00:00:00Z"
+status = "open"
+check = { type = "command", run = "cd crates/mt5-manager && grep -c 'let http = real_http' src/app.rs", expect = "0" }
+note = "Measured 2026-11-28 live on the dev box: every launch logs the panic (twice when the status sweep runs) while the panel keeps working - the response still reaches the UI (the MCP probe verdict rendered), so commands ANSWER, but the dropping thread dies and every occurrence is one more panic event in Rustrak (project vtradingview:mt-manager, panic hook). Root shape: app.rs creates http::Real (reqwest blocking, which owns a tokio runtime) on the async command thread and lets it drop there; the fix moves client creation INSIDE each blocking() closure (and into a thread for the sync check_mcp), which changes every command's error-shape, hence the row rather than a mid-plan refactor. Discharge = the grep above counts 0 (client creation no longer on the runtime thread) plus one live run whose log carries no 'Cannot drop a runtime' line. Negative control ran green: the grep counts 5 today (discharged state would be 0)."
+
+[[debt]]
+id = "DEBT-052"
+title = "checkpoint:human-verify for 10-03 - the owner runs the real flow on the MT5 host (fresh install, pair from a Settings-minted link, reboot with the manager closed, the hub record updates and candles stream); the agent's scripted drive (paste refusal, warm + cold scheme replay, tunnel card, control mapping) is recorded in 10-03-SUMMARY and the four drive-*.png evidence files"
+kind = "decision"
+origin = "10-03 task 4 (checkpoint:human-verify, gate=blocking)"
+owner = "owner"
+trigger = "event:owner-approves-10-03"
+status = "open"
+check = { type = "text_present", path = ".paul/phases/10-auto-tunnel-pairing/10-03-SUMMARY.md", pattern = "checkpoint approved by owner" }
+check_note = "Discharged the moment the SUMMARY records the owner's approval; the drive evidence lives beside the plan (drive-01-main.png, drive-02-paste-refusal.png, drive-03-warm-offer.png, drive-04-cold-prefill.png)."
+
+[[debt]]
+id = "DEBT-053"
+title = "The bridge (crates/mt5-bridge) has no Rustrak reporting: a dead tunnel/announce side band, a spawn failure or a panic is invisible on sendme.giaodich.online - the 2026-11-29 'tunnel not started yet' report took a dev-box reproduction to diagnose because the manager captured nothing (its status read is a successful idle state) and the bridge reported nowhere"
+kind = "tech"
+origin = "10-03 checkpoint debugging (owner report from the MT5 host)"
+owner = "agent"
+due = "2026-12-13T00:00:00Z"
+status = "open"
+check = { type = "text_present", path = "crates/mt5-bridge/Cargo.toml", pattern = "sentry" }
+check_note = "Discharged when the bridge carries the sentry dep + a ClientOptions init beside main() (the manager's pattern), or an equivalent error-reporting door; the DSN is the public ingest key, safe to embed."

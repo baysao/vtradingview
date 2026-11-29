@@ -1,0 +1,90 @@
+   Compiling mt5-bridge v0.3.0 (C:\Users\Dell\project\trade\open-source-tradingview\crates\mt5-bridge)
+    Finished `dev` profile [unoptimized] target(s) in 1.60s
+== pass plain: fake :23131, rust :23132, python :23133 ==
+FAIL /health:
+  rust  : {"ok":true,"planted":true,"server":"FAKE-SRV","offset_s":0,"offset_src":"terminal server time"}
+  python: {"ok":true,"server":"FAKE-SRV","offset_s":0,"offset_src":"terminal server time"}
+PASS /symbols
+PASS /bars M1 default
+PASS /bars M1 limit=3
+PASS /bars M1 limit=99999
+PASS /bars M1 to
+PASS /bars M5 default
+PASS /bars M5 limit=3
+PASS /bars M5 limit=99999
+PASS /bars M5 to
+PASS /bars M15 default
+PASS /bars M15 limit=3
+PASS /bars M15 limit=99999
+PASS /bars M15 to
+PASS /bars M30 default
+PASS /bars M30 limit=3
+PASS /bars M30 limit=99999
+PASS /bars M30 to
+PASS /bars H1 default
+PASS /bars H1 limit=3
+PASS /bars H1 limit=99999
+PASS /bars H1 to
+PASS /bars H4 default
+PASS /bars H4 limit=3
+PASS /bars H4 limit=99999
+PASS /bars H4 to
+PASS /bars D1 default
+PASS /bars D1 limit=3
+PASS /bars D1 limit=99999
+PASS /bars D1 to
+PASS /wait after=empty
+PASS /bars ERRX
+PASS wait after=current
+DIFFER: 32/33 cases identical, 1 differences
+pass plain differ exit=1
+.paul/runs/check-mt5c.sh: line 25: 63084 Killed                     MT5_MCP_TOKEN=fake-tok-0803 python -I "$ROOT/.paul/runs/fake_mcp_terminal.py" --port "$FAKE_PORT" > "$FAKE_LOG" 2>&1
+.paul/runs/check-mt5c.sh: line 25: 63090 Killed                     BRIDGE_TOKEN="$TOKEN" MT5_MCP_TOKEN=fake-tok-0803 MT5_MCP_URL="http://127.0.0.1:$FAKE_PORT/mcp" BRIDGE_PORT="$RUST_PORT" BRIDGE_STATE_DIR="$RUN" "$BIN" > "$RUST_LOG" 2>&1
+.paul/runs/check-mt5c.sh: line 91: 63091 Killed                     BRIDGE_TOKEN="$TOKEN" MT5_MCP_TOKEN=fake-tok-0803 MT5_MCP_URL="http://127.0.0.1:$FAKE_PORT/mcp" BRIDGE_PORT="$PY_PORT" BRIDGE_STATE_DIR="$RUN" python -I "$RUN/mt5_bridge_oracle.py" > "$PY_LOG" 2>&1
+== pass sse: fake :23505, rust :23506, python :23507 ==
+FAIL /health:
+  rust  : {"ok":true,"planted":true,"server":"FAKE-SRV","offset_s":0,"offset_src":"terminal server time"}
+  python: {"ok":true,"server":"FAKE-SRV","offset_s":0,"offset_src":"terminal server time"}
+PASS /symbols
+PASS /bars M1 default
+PASS /bars M1 limit=3
+PASS /bars M1 limit=99999
+PASS /bars M1 to
+PASS /bars M5 default
+PASS /bars M5 limit=3
+PASS /bars M5 limit=99999
+PASS /bars M5 to
+PASS /bars M15 default
+PASS /bars M15 limit=3
+PASS /bars M15 limit=99999
+PASS /bars M15 to
+PASS /bars M30 default
+PASS /bars M30 limit=3
+PASS /bars M30 limit=99999
+PASS /bars M30 to
+PASS /bars H1 default
+PASS /bars H1 limit=3
+PASS /bars H1 limit=99999
+PASS /bars H1 to
+PASS /bars H4 default
+PASS /bars H4 limit=3
+PASS /bars H4 limit=99999
+PASS /bars H4 to
+PASS /bars D1 default
+PASS /bars D1 limit=3
+PASS /bars D1 limit=99999
+PASS /bars D1 to
+PASS /wait after=empty
+PASS /bars ERRX
+PASS wait after=current
+DIFFER: 32/33 cases identical, 1 differences
+pass sse differ exit=1
+.paul/runs/check-mt5c.sh: line 25: 63107 Killed                     MT5_MCP_TOKEN=fake-tok-0803 python -I "$ROOT/.paul/runs/fake_mcp_terminal.py" --port "$FAKE_PORT" > "$FAKE_LOG" 2>&1
+.paul/runs/check-mt5c.sh: line 25: 63113 Killed                     BRIDGE_TOKEN="$TOKEN" MT5_MCP_TOKEN=fake-tok-0803 MT5_MCP_URL="http://127.0.0.1:$FAKE_PORT/mcp" BRIDGE_PORT="$RUST_PORT" BRIDGE_STATE_DIR="$RUN" "$BIN" > "$RUST_LOG" 2>&1
+.paul/runs/check-mt5c.sh: line 100: 63114 Killed                     BRIDGE_TOKEN="$TOKEN" MT5_MCP_TOKEN=fake-tok-0803 MT5_MCP_URL="http://127.0.0.1:$FAKE_PORT/mcp" BRIDGE_PORT="$PY_PORT" BRIDGE_STATE_DIR="$RUN" python -I "$RUN/mt5_bridge_oracle.py" > "$PY_LOG" 2>&1
+== pass errors: fake :23893, rust :23894, python :23895 ==
+logged-out health  rust: {"ok":true,"planted":true,"server":null,"pollers":0,"offset_s":0,"offset_src":"terminal server time","measured_at":1795877488}
+logged-out health  python: {"ok": true, "server": null, "pollers": 0, "offset_s": 0, "offset_src": "terminal server time", "measured_at": 1795877488}
+FAIL: logged-out /health differs (canonical; live fields normalized)
+.paul/runs/check-mt5c.sh: line 25: 63130 Killed                     MT5_MCP_TOKEN=fake-tok-0803 python -I "$ROOT/.paul/runs/fake_mcp_terminal.py" --port "$FAKE_PORT" > "$FAKE_LOG" 2>&1
+.paul/runs/check-mt5c.sh: line 25: 63136 Killed                     BRIDGE_TOKEN="$TOKEN" MT5_MCP_TOKEN=fake-tok-0803 MT5_MCP_URL="http://127.0.0.1:$FAKE_PORT/mcp" BRIDGE_PORT="$RUST_PORT" BRIDGE_STATE_DIR="$RUN" "$BIN" > "$RUST_LOG" 2>&1

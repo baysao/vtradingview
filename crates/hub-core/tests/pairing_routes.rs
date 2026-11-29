@@ -16,9 +16,11 @@
 #[path = "common/hosted.rs"]
 mod hosted;
 
+use futures_util::{SinkExt, StreamExt};
 use hosted::{db_common, IdpKind};
 use hub_core::auth::ids::RevokeHash;
 use serde_json::json;
+use std::sync::Arc;
 use uuid::Uuid;
 
 const PUBLIC: &str = "http://127.0.0.1:8770";
@@ -88,6 +90,23 @@ async fn revoke(h: &hosted::Harness, base: &str, id: &str, secret: &str) -> reqw
         .send()
         .await
         .expect("POST revoke")
+}
+
+/// The announce, exactly as the bridge calls it (10-02's Announcer): NO cookie, NO Origin. The
+/// body carries the bridge's own token and the URL it is now reachable at.
+async fn announce(
+    h: &hosted::Harness,
+    base: &str,
+    id: &str,
+    token: &str,
+    url: &str,
+) -> reqwest::Response {
+    h.client
+        .post(format!("{base}/api/me/mt5/paired/{id}/announce"))
+        .json(&json!({"token": token, "url": url}))
+        .send()
+        .await
+        .expect("POST announce")
 }
 
 async fn get_list(h: &hosted::Harness, base: &str, cookie: Option<&str>) -> reqwest::Response {
@@ -437,11 +456,11 @@ engines!(
 );
 
 engines!(
-    fn the_origin_rule_still_guards_everything_but_the_two_secret_paths(db) {
-        // AC-5: the exemption is exactly two paths. The mint, the register route and every other
+    fn the_origin_rule_still_guards_everything_but_the_three_secret_paths(db) {
+        // AC-5: the exemption is exactly three paths. The mint, the register route and every other
         // non-GET in the gate area still refuse a foreign Origin, and the beacon is the only
-        // ungated route (the gate table's own test covers the enumeration; this pins the two new
-        // paths' behaviour against the rule they skip).
+        // ungated route (the gate table's own test covers the enumeration; this pins the three
+        // secret paths' behaviour against the rule they skip).
         let h = hosted::Harness::hosted(db, &[], PUBLIC, IdpKind::Memory).await;
         let (base, server) = h.serve().await;
 
@@ -470,6 +489,225 @@ engines!(
             401,
             "the pair answers on the code, never on Origin (it holds no cookie to ride)"
         );
+
+        // The announce, likewise: a foreign Origin reaches the handler, which answers 404 for an
+        // id no bridge carries. A 403 here would mean the announce arm never joined the match.
+        let r = h
+            .client
+            .post(format!("{base}/api/me/mt5/paired/{}/announce", Uuid::now_v7()))
+            .header("Origin", "https://evil.example")
+            .json(&json!({"token": "t", "url": "https://x.example"}))
+            .send()
+            .await
+            .expect("foreign announce");
+        assert_eq!(
+            r.status(),
+            404,
+            "the announce answers on the id, never on Origin"
+        );
         server.abort();
     }
 );
+
+engines!(
+    fn announce_refuses_exactly_and_replays(db) {
+        // AC-2 on the announce surface: 404 for an unknown id BEFORE any unseal work; 401 wrong
+        // token with its exact text; the replay is 200 with no network call and no write.
+        let h = hosted::Harness::hosted(db, &[], PUBLIC, IdpKind::Memory).await;
+        let (base, server) = h.serve().await;
+        let cookie = session_for(&h, &base, "sub-1").await;
+        let user = user_id(&h, &base, &cookie).await;
+        let id = seed_bridge(db, user, "revoke-secret").await;
+        let id_s = id.to_string();
+
+        let r = announce(&h, &base, &Uuid::now_v7().to_string(), "tok-seeded", "https://x.example").await;
+        assert_eq!(r.status(), 404, "unknown id first, whatever the body carries");
+
+        let r = announce(&h, &base, &id_s, "not-the-token", "https://x.example").await;
+        assert_eq!(r.status(), 401, "wrong token");
+        let body = hosted::body_json(r).await;
+        assert_eq!(body["error"], "token unknown for this bridge");
+
+        // The replay: stored URL == announced URL, answered from the row alone. The stored URL is
+        // loopback https — the vet refuses loopback with auth on, so a 200 here proves the vet
+        // never ran — and a listener behind the port counts dials, which must stay at zero.
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("counting listener");
+        let port = listener.local_addr().unwrap().port();
+        let dials = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let (dials2, listener2) = (dials.clone(), listener);
+        tokio::spawn(async move {
+            loop {
+                if listener2.accept().await.is_ok() {
+                    dials2.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                }
+            }
+        });
+        let url = format!("https://127.0.0.1:{port}");
+        let pool = db.pool().await;
+        // MIN_UTC is the no-write sentinel: any announce writeback would stamp the real now.
+        hub_core::bridges::store::update_url(
+            &pool,
+            id,
+            &url,
+            Some(r#"[{"name":"XAUUSD"}]"#),
+            chrono::DateTime::<chrono::Utc>::MIN_UTC,
+        )
+        .await
+        .expect("store the loopback url");
+        let r = announce(&h, &base, &id_s, "tok-seeded", &url).await;
+        assert_eq!(r.status(), 200, "replay answers from the row alone");
+        let body = hosted::body_json(r).await;
+        assert_eq!(body["url"], url);
+        assert_eq!(body["symbol_count"], 1, "the cached count answers");
+        assert_eq!(body["connected"], true);
+        assert_eq!(
+            dials.load(std::sync::atomic::Ordering::SeqCst),
+            0,
+            "no dial happened on the replay"
+        );
+        let ok_at: Option<chrono::DateTime<chrono::Utc>> =
+            sqlx::query_scalar("SELECT last_ok_at FROM mt5_bridges WHERE id = $1")
+                .bind(id)
+                .fetch_one(&pool)
+                .await
+                .expect("read the row back");
+        assert_eq!(
+            ok_at,
+            Some(chrono::DateTime::<chrono::Utc>::MIN_UTC),
+            "the replay wrote nothing"
+        );
+        server.abort();
+    }
+);
+
+engines!(
+    fn announce_vets_the_changed_url_like_register(db) {
+        // A changed URL runs register's vet -> /health -> /symbols middle (`mt5::reannounce`), so
+        // the guard's refusal texts are the announce route's own (L-055: the exact text, not just
+        // the 422 — a bare status is vacuous when any other failure lands on the same code).
+        let h = hosted::Harness::hosted(db, &[], PUBLIC, IdpKind::Memory).await;
+        let (base, server) = h.serve().await;
+        let cookie = session_for(&h, &base, "sub-1").await;
+        let user = user_id(&h, &base, &cookie).await;
+        let id = seed_bridge(db, user, "revoke-secret").await;
+        let id_s = id.to_string();
+
+        let r = announce(&h, &base, &id_s, "tok-seeded", "https://127.0.0.1:8443").await;
+        assert_eq!(r.status(), 422, "loopback with auth on");
+        let body = hosted::body_json(r).await;
+        assert_eq!(
+            body["error"], "the bridge address was refused: loopback address",
+            "the guard's own words on the announce path"
+        );
+
+        let r = announce(&h, &base, &id_s, "tok-seeded", "https://no-such-bridge.invalid:8443").await;
+        assert_eq!(r.status(), 422, "the host never resolves");
+        let body = hosted::body_json(r).await;
+        assert_eq!(body["error"], "the bridge host did not resolve");
+
+        // Neither refusal wrote: the seeded URL stands.
+        let pool = db.pool().await;
+        let url: String = sqlx::query_scalar("SELECT url FROM mt5_bridges WHERE id = $1")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .expect("read the row back");
+        assert_eq!(url, "https://bridge.example.com:8443", "a refusal is not a write");
+        server.abort();
+    }
+);
+
+engines!(
+    fn the_hosted_ws_bridge_subscribes_with_the_session_cookie(db) {
+        // 07-03's owner check on the ws path: `/ws` sits outside every gate area, so the viewer
+        // extension never reaches the upgrade handler and the session cookie is resolved there
+        // (measured at check-1001: the subscribe answered "unauthorized" without the
+        // resolution). The seeded bridge's URL is loopback https, so a passing owner check
+        // surfaces the GUARD's refusal text — "unauthorized" would mean the cookie was never
+        // resolved (L-055: the exact text is the discriminator).
+        let h = hosted::Harness::hosted(db, &[], PUBLIC, IdpKind::Memory).await;
+        let (base, server) = h.serve().await;
+        let cookie = session_for(&h, &base, "sub-1").await;
+        let user = user_id(&h, &base, &cookie).await;
+        let id = seed_bridge(db, user, "revoke-secret").await;
+        let pool = db.pool().await;
+        hub_core::bridges::store::update_url(&pool, id, "https://127.0.0.1:8443", None, chrono::Utc::now())
+            .await
+            .expect("point the row at loopback https");
+
+        let ws_url = format!("{}/ws", base.replace("http://", "ws://"));
+        let uri: tokio_tungstenite::tungstenite::http::Uri = ws_url.parse().expect("ws uri");
+        let builder =
+            tokio_tungstenite::tungstenite::ClientRequestBuilder::new(uri).with_header("Cookie", cookie);
+        let (mut ws, _) = tokio_tungstenite::connect_async(builder)
+            .await
+            .expect("ws handshake");
+        ws.send(tokio_tungstenite::tungstenite::Message::text(
+            format!(r#"{{"source":"mt5","bridge":"{id}","symbol":"X","tf":"M1"}}"#),
+        ))
+        .await
+        .expect("subscribe");
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(15);
+        let mut refused = false;
+        loop {
+            let msg = tokio::time::timeout_at(deadline, ws.next())
+                .await
+                .expect("frame within 15s");
+            let Some(Ok(tokio_tungstenite::tungstenite::Message::Text(t))) = msg else {
+                panic!("socket ended before the guard's refusal frame");
+            };
+            let v: serde_json::Value = serde_json::from_str(&t).unwrap();
+            assert!(
+                v.get("msg") != Some(&serde_json::json!("unauthorized")),
+                "the cookie was never resolved: {t}"
+            );
+            if v["type"] == "error" || v["type"] == "status" {
+                assert_eq!(
+                    v["msg"],
+                    "the bridge address was refused: loopback address",
+                    "the owner check passed and the guard refused the vetted url: {t}"
+                );
+                refused = true;
+                break;
+            }
+        }
+        assert!(refused, "the guard's own text proves the owner check ran");
+        server.abort();
+    }
+);
+
+engines!(
+    fn the_announce_token_is_redacted_in_the_live_ring(db) {
+        // L-027: the redaction claim is proven through the live pipeline, not by grepping a
+        // filter list. The handler adds the presented token to the ring BEFORE answering 401;
+        // a line that carries the token afterwards shows the placeholder, never the raw value.
+        // The token is short on purpose: no generic redactor pattern would mask it alone, so a
+        // handler that skipped `add_secret` fails this test.
+        let h = hosted::Harness::hosted(db, &[], PUBLIC, IdpKind::Memory).await;
+        let (base, server) = h.serve().await;
+        let cookie = session_for(&h, &base, "sub-1").await;
+        let user = user_id(&h, &base, &cookie).await;
+        let id_s = seed_bridge(db, user, "revoke-secret").await.to_string();
+
+        let tok = "tok-announce-live";
+        let r = announce(&h, &base, &id_s, tok, "https://x.example").await;
+        assert_eq!(r.status(), 401, "the wrong token is refused first");
+        let ring = hosted::feed_ring(&h);
+        ring.push(hub_core::logbus::Line::new(
+            "server",
+            "info",
+            format!("echo {tok}"),
+        ));
+        // brief=true omits the line list, so the full snapshot is what the scan reads.
+        let text = serde_json::to_string(&ring.snapshot(0, false)).expect("snapshot serializes");
+        assert!(!text.contains(tok), "the token never lands raw: {text}");
+        assert!(
+            text.contains("[redacted]"),
+            "the placeholder proves the mask ran: {text}"
+        );
+        server.abort();
+    }
+);
+

@@ -16,7 +16,7 @@ Rust (Axum) server, Google accounts that sync each user's work, and a Tauri 2 de
 
 **v0.3 Bridge platform**
 Status: In progress
-Phases: 1 of 2 complete
+Phases: 1 of 3 complete
 
 The bridge becomes a Rust binary distributed by mise, and a Tauri manager app on the MT5 VPS
 installs, pairs (OTP from Settings), controls and monitors it. Deployment stays terminal-local:
@@ -57,7 +57,7 @@ Full details: `.paul/MILESTONES.md`, archives: `.paul/milestones/`.
 |-----------|--------|------|
 | v0.1 Hosted launch | 01 to 04 | the public site with live charts and Google sign-in |
 | v0.2 Accounts everywhere | 05 to 07 | synced state, desktop app, per-user MT5 |
-| v0.3 Bridge platform | 08 to 09 | Rust bridge via mise, Tauri manager app on the MT5 VPS |
+| v0.3 Bridge platform | 08 to 10 | Rust bridge via mise, Tauri manager app on the MT5 VPS, auto tunnel and callback pairing |
 
 **Launch note:** the hosted site stays at v0.1.1; promoting it to the v0.2 build waits on the owner
 rows (data terms Q2, trademark Q3, privacy text Q9 — DEBT-020/026; DEBT-013 and DEBT-018 are
@@ -76,6 +76,7 @@ discharged).
 | 07 | Per-user MT5 bridges | v0.2 | 4 (07-01..07-04) | Complete | 2026-11-26 |
 | 08 | Rust bridge and mise distribution | v0.3 | TBD | Not started | - |
 | 09 | Bridge manager app | v0.3 | TBD | In progress (1/3) | 09-01 |
+| 10 | Auto tunnel and callback pairing | v0.3 | 4 (10-01..10-04) | Planning | - |
 
 ## Phase Details
 
@@ -282,6 +283,31 @@ milestone: DEBT-038 done (first-push CI green, both workflows).
   URL + token over HTTPS only); the app's own capabilities stay as locked down as the v0.2 shell's.
 - **Depends on:** Phase 08 (the binary it installs and controls).
 
+### Phase 10: Auto tunnel and callback pairing
+- **Build:** the manager auto-runs the no-login cloudflared quick tunnel, parses the assigned
+  `https://*.trycloudflare.com` domain from its output (the v0.3.5 reader-thread plumbing; the
+  named-tunnel login UX it fed is retired), and re-announces every new domain with the held
+  BRIDGE_TOKEN so the server's bridge record always matches the running tunnel. Settings mints
+  a callback URL with the token embedded that replaces the OTP: clicking it on the VPS
+  redirects to the manager's own deeplink scheme, and with no browser the user pastes it into
+  the panel (input hidden behind a button) where the app fetches and verifies it.
+- **Accept:** a fresh pair completes with no browser through the paste path; killing cloudflared
+  auto-restarts the tunnel and the hub keeps streaming on the new domain; revoke works from
+  either side; every new error path captures a Rustrak event.
+- **Gate:** the callback token obeys D-037 (expiring, single-use, session-scoped) and is
+  redacted from server logs; the manager's own deeplink scheme plus OS protocol registration;
+  capability ACL updated in build.rs, manager.json and capability.rs together.
+- **Context:** full discussion in `.paul/phases/10-auto-tunnel-pairing/CONTEXT.md` (bore
+  explored and rejected 2026-11-28: unencrypted data plane, no mapping API).
+- **Plans (2026-11-28):** 10-01 the hub pairing surface (courier page /mt5/pair, announce route
+  POST /api/me/mt5/paired/{id}/announce, Settings shows the callback URL) · 10-02 the bridge
+  owns its tunnel (cloudflared child supervisor + announce loop behind seams, parity untouched)
+  · 10-03 the manager (bridge-only install, deeplink + paste pairing, the login UX trio
+  retired) · 10-04 the phase debt (DEBT-042 + DEBT-040). Contract: the arena synthesis at
+  .paul/runs/architect-1000/ (candidate B base, A's grafts); the callback URL wraps the
+  existing 10-digit code in the /mt5/pair#c= fragment.
+- **Depends on:** Phase 09's manager app (shipped through v0.3.6); does not wait on DEBT-047.
+
 ### Standing note on inherited debt
 DEBT-040/041 were filed with `phase:08` anchors before this milestone existed; their anchors
 now collide with Phase 08 (Rust bridge) and must be re-pointed at milestone creation. They are
@@ -292,4 +318,4 @@ stay outside v0.3.
 
 ---
 *Roadmap created: 2026-11-23*
-*Last updated: 2026-11-26 09-01 unified (OTP pairing surface)*
+*Last updated: 2026-11-28 phase 10 planned (10-01..10-04)*

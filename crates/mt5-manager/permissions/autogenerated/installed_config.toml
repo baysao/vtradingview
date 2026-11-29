@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-installed-config"
+description = "Enables the installed_config command without any pre-configured scope."
+commands.allow = ["installed_config"]
+
+[[permission]]
+identifier = "deny-installed-config"
+description = "Denies the installed_config command without any pre-configured scope."
+commands.deny = ["installed_config"]

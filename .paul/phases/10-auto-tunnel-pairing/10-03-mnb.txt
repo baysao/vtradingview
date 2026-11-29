@@ -1,0 +1,19 @@
+justrust: reflink probe failed; isolated build slots cannot be seeded or refreshed (no artifact copies)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\crates\mt5-manager\target\debug\deps\mt5_manager-d34d70c4fbd1fdcb.exe (pid 27172)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\crates\mt5-manager\target\debug\deps\mt5_manager-758bdcfa74428696.exe (pid 33944)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\crates\mt5-manager\target\debug\deps\capability-1440dbcfa0f552b2.exe (pid 33396)
+
+justrust: ok: 98 tests passed in 2.4s
+  time    startup 0.50s | compile 1.53s | gaps 0.23s | tests 0.04s | after 0.05s
+  idle    startup: cargo 0.5s
+  avoided estimated task time avoided 0.71s (0.74s original - 0.03s measured hit overhead). Not CPU time, wall-clock savings, or a stock comparison.
+  units   6 compiled (5 local, 0 deps, 1 build scripts), 146 fresh, localcache 1 hit/4 miss (original ~0.7s of rustc). Rebuilt because: edited build.rs (mt5-manager)
+  phases  compiler timings for 0/6 compiled units; missing phase data is not zero compiler work. `justrust show 20261128-230635184-36812` explains coverage
+          mt5_manager (test)                 1.12s  cpu   1.6s      9 MB
+          build_script_build                 0.15s  cpu   0.2s      9 MB
+          capability (test)                  0.13s  cpu   0.4s      9 MB
+  tests   98 passed, 0 failed, 0 ignored, 0 filtered out, 3 binaries in 0.04s
+  cpu     11.1s total (sampled process lower bound), avg 4.7/peak 8.0 of 8 cores; others used 0.5 cores (1 other rustc)
+  memory  peak 411 MB build, 9 MB largest rustc, 2.5 GB free; stalls not measured (no PSI on this machine)
+  waste   none detected
+  more    `justrust log 20261128-230635184-36812` full output, `justrust show 20261128-230635184-36812` full profile

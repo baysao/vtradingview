@@ -62,7 +62,7 @@ pub(crate) fn db_down(e: &sqlx::Error) -> Response {
 
 /// How many symbols a cached `/symbols` answer holds. The bridge returns a bare array; a
 /// cache in any other shape counts as zero rather than guessing.
-fn symbol_count_of(symbols_json: Option<&str>) -> usize {
+pub(crate) fn symbol_count_of(symbols_json: Option<&str>) -> usize {
     symbols_json
         .and_then(|s| serde_json::from_str::<serde_json::Value>(s).ok())
         .and_then(|v| v.as_array().map(|a| a.len()))
@@ -168,6 +168,76 @@ pub(crate) async fn register_for_user(
         id,
         label: row.label,
         url: row.url,
+        symbol_count,
+    })
+}
+
+/// What a successful re-announce produced: the vetted URL now stored and the fresh symbol count
+/// (the announce route's 200 body fields).
+pub(crate) struct Announced {
+    pub(crate) url: String,
+    pub(crate) symbol_count: usize,
+}
+
+/// register's middle (vet -> /health -> /symbols) re-pointed at UPDATE instead of INSERT: the
+/// one vet sequence with its one refusal set (AC-3; a copy would drift), called by the announce
+/// route (`routes::pairing::announce`) after its 404/token/replay checks. The 422 carries the
+/// exact cause verbatim (CUJ 7); a store failure is 503 like register's.
+pub(crate) async fn reannounce(
+    st: &AppState,
+    id: Uuid,
+    url: &str,
+    token: &str,
+) -> Result<Announced, RegisterRefusal> {
+    let auth = st.auth.as_ref().expect("mounted only when hosted");
+    // Guard first, auth on (AC-2's refusal half): a refused URL never reaches the network.
+    let vetted = match vet_url(url, true).await {
+        Ok(v) => v,
+        Err(e) => {
+            return Err(RegisterRefusal {
+                status: StatusCode::UNPROCESSABLE_ENTITY,
+                cause: e.to_string(),
+            })
+        }
+    };
+    // The announced URL's query joins the redaction set before any client call could log it.
+    if let Some(q) = vetted.url.query().map(|s| s.to_string()) {
+        st.logs.add_secret(&q);
+    }
+    // Live test in CUJ 7's order: /health then /symbols.
+    if let Err(e) = st.bridges.client.health(&id, &vetted, token).await {
+        return Err(RegisterRefusal {
+            status: StatusCode::UNPROCESSABLE_ENTITY,
+            cause: e.to_string(),
+        });
+    }
+    let symbols = match st.bridges.client.symbols(&id, &vetted, token).await {
+        Ok(v) => v,
+        Err(e) => {
+            return Err(RegisterRefusal {
+                status: StatusCode::UNPROCESSABLE_ENTITY,
+                cause: e.to_string(),
+            })
+        }
+    };
+    let symbol_count = symbols.as_array().map(|a| a.len()).unwrap_or(0);
+    let symbols_json = serde_json::to_string(&symbols).ok();
+    if let Err(e) = store::update_url(
+        auth.bridge_pool(),
+        id,
+        vetted.url.as_str(),
+        symbols_json.as_deref(),
+        chrono::Utc::now(),
+    )
+    .await
+    {
+        return Err(RegisterRefusal {
+            status: StatusCode::SERVICE_UNAVAILABLE,
+            cause: format!("mt5 store: {e}"),
+        });
+    }
+    Ok(Announced {
+        url: vetted.url.to_string(),
         symbol_count,
     })
 }

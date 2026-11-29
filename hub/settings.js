@@ -356,13 +356,12 @@
     btn.innerHTML = "Test connection";
   };
 
-  // ---------- pairing (09-01) ----------
-  // A signed-in session mints a ten-digit code here; the manager app on the MT5 host types it in
-  // and registers the bridge. The code is single-use, dies in ten minutes, and is bound to this
-  // account's session, so showing it here is the only way it can leave the server.
+  // ---------- pairing (09-01; the callback link 10-01) ----------
+  // A signed-in session mints a ten-digit code here; Settings wraps it in the callback URL, and
+  // the machine that runs the MT5 terminal opens it (or pastes it into BridgeManager by hand).
+  // The code is single-use, dies in ten minutes, and is bound to this account's session, so
+  // showing it here is the only way it can leave the server.
   let pairTimer = null;
-
-  const groupCode = (code) => String(code || "").replace(/^(\d{5})(\d{5})$/, "$1 $2");
 
   async function openPair() {
     closeConfirm();
@@ -372,7 +371,7 @@
     $("pairCode").textContent = "";
     $("pairCode").hidden = true;
     $("pairCopy").hidden = true;
-    $("pairNote").textContent = "Minting a code";
+    $("pairNote").textContent = "Minting a pairing link";
     $("pairAgain").hidden = true;
     if (typeof dlg.showModal === "function") dlg.showModal();
     else dlg.setAttribute("open", "");
@@ -390,11 +389,13 @@
     let j = null;
     try { j = JSON.parse(raw); } catch (_) {}
     if (!j || !j.code) { pairFailed("the server sent no code. Close this and try again."); return; }
-    $("pairCode").textContent = groupCode(j.code);
+    // The origin-idea flow (owner revert 2026-11-29): Settings shows the code; BridgeManager
+    // types it and POSTs it. Plain digits, no callback URL, no deeplink.
+    $("pairCode").textContent = j.code;
     $("pairCode").hidden = false;
     $("pairCopy").hidden = false;
     startCountdown(j.expires_at);
-    say("Pairing code ready. It is valid for ten minutes and can be used once.");
+    say("Type this code in BridgeManager (Pair with your account). It is valid for ten minutes and can be used once.");
   }
 
   function pairFailed(cause) {
@@ -438,14 +439,15 @@
   $("pairClose").onclick = closePair;
   $("pairCopy").onclick = async () => {
     // Clipboard only on a user gesture (the button's own click), never at load.
-    const text = $("pairCode").textContent.replace(/\s+/g, "");
+    const text = $("pairCode").textContent.trim();
     if (!text) return;
     try {
       await navigator.clipboard.writeText(text);
-      $("pairNote").textContent = "Copied. It can be used once, for ten minutes.";
-      say("Pairing code copied.");
+      $("pairNote").textContent = "Copied. Open it on the VPS, or paste it into BridgeManager.";
+      say("Pairing link copied.");
     } catch (_) {
-      $("pairNote").textContent = "Could not copy. Select the code and copy it by hand.";
+      $("pairNote").textContent = "Could not copy. Select the link and copy it by hand.";
+      say("Could not copy the pairing link.");
     }
   };
   // Esc closes a native <dialog> and fires cancel; the countdown must die with it either way.

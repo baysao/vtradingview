@@ -20,16 +20,25 @@ after v0.3.
 
 ## Current Position
 
-Milestone: v0.3 Bridge platform - 1 of 2 phases
-Phase: 09 of 2 (Bridge manager app) — 2 of 3 plans unified
-Plan: 09-03 APPLYING (distribution + real-host install); blocked on the owner's host run
-Status: 09-03's agent-side work is done and green — release.yml gains a `manager` job (windows-x64,
-`--features gui`, secrets-only signing guard), host-install.ps1 moved to ONSTART/SYSTEM with
-restart-on-failure, docs/manager.md written, and three real defects fixed in install.rs (bridge
-`--config` pointing at a file the binary never reads, and a restart-on-failure claim `/F` does not
-provide). What remains is the owner-run half: the install on 103.93.92.204, the reboot, and the four
-phase-08 checkpoint observations (DEBT-047, blocking phase-09-exit).
-Last activity: 2026-11-28T00:30+07:00 (evening session) - the updater "could not fetch" error was
+Milestone: v0.3 Bridge platform - 2 of 3 phases
+Phase: 10 (auto tunnel + callback pairing) — 10-01 + 10-02 applied
+Plan: 10-02 unified (the bridge owns its tunnel); /paul:apply 10-03 next (already planned + approved)
+Status: the bridge now supervises its own cloudflared quick tunnel — tunnel.rs spawns the
+child, discovers the trycloudflare URL from stderr (pure parser, no regex crate), writes
+.bridge_tunnel JSON and respawns with capped 1/2/5/15/60s backoff; announce.rs POSTs 10-01's
+/api/me/mt5/paired/{id}/announce {token,url} on a startup seed and on every URL change
+(transient retries forever with capped backoff, 401/404 stop, 422 lands in the file's
+last_error); main.rs's Config gained the optional HUB_ORIGIN/BRIDGE_ID/CLOUDFLARED_EXE keys
+and the two side-band tasks. The four routes are byte-untouched (parity 33/33, mnb red/green
+recorded). The reboot chain needs only files (AC-4 by construction). 09-03 stays held on
+DEBT-047 (owner host run, hold until 2026-12-04).
+Last activity: 2026-11-28T21:58+07:00 - 10-02 unified (SUMMARY reconciled with 11 deviations,
+mnb re-run green at UNIFY, learnings +2, debt unchanged; the loop is closed, tree uncommitted).
+Earlier activity: 2026-11-28T21:05+07:00 - 10-01 applied (AC-1..5 pass; gate_all 8/8 over
+settings.html; check-1001 green + mutation red; guard-text and route mutations red/green; the
+ws fix + its discriminator test).
+
+Earlier activity: 2026-11-28T00:30+07:00 (evening session) - the updater "could not fetch" error was
 root-caused to repo PRIVACY (not egress; gotcha-4 corrected): created the public mirror
 baysao/vtradingview-releases, repointed the updater endpoint + mise URLs, added release.yml's
 mirror job (MIRROR_TOKEN), backfilled v0.3.1 + vtv history 0.1.0-0.2.0, and shipped v0.3.2
@@ -127,20 +136,22 @@ config + ingress preserved for instant restore.
 
 - v0.1 Hosted launch: complete 2026-11-25 (4 phases, 13 plans)
 - v0.2 Accounts everywhere: complete 2026-11-26 (3 phases, 12 plans)
-- v0.3 Bridge platform: [█████░░░░░] 50% (phase 08 complete; 09-01 + 09-02 unified, 09-03 + 09-04
-  applied — 09-03 held on the owner host run)
+- v0.3 Bridge platform: [██████░░░░] 60% (phase 08 complete; 09-01 + 09-02 unified, 09-03 + 09-04
+  applied — 09-03 held on the owner host run; 10-01 unified, 10-02 applied)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ►        ○     [09-03 held (owner host run); 09-04 applied this session]
+  ✓        ✓        ✓     [10-02 unified (the bridge owns its tunnel); /paul:apply 10-03 next
+                            (already planned + approved); 09-03 held on DEBT-047]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+| Added Phase 10: Auto tunnel and callback pairing | Phase 10 | Extends milestone scope; bore rejected (unencrypted data plane, no mapping API); callback URL replaces the OTP |
 | D-037 | The two pairing paths (`/api/me/mt5/pair`, `/api/me/mt5/paired/{id}/revoke`) authenticate by a body secret and are exempt from the gate's Origin rule, matched structurally in `gate.rs::is_secret_authenticated`; the session-gated mint keeps the rule | Phase 09 | D-010 stops a cookie-riding page, and these paths never read the cookie; the Rust manager app sends no Origin. AC-3 vs AC-5 collided and this is the resolution. Written at 09-01 UNIFY. |
 | D-034 | Plans carry `parallel_agents: false` here: the harness has no worktree isolation, so an APPLY wave runs task-by-task in plan order | Phase 07 | reflect outcome at 07-04; a parallel schedule without isolated copies races on the shared tree |
 | D-035 | `py_str(f64)` reproduces Python `str(float)` and every wire string goes through it; Rust's `{}`/`{:e}` differ (`1829` vs `1829.0`, `1e15` vs `1000000000000000.0`) so the `/wait` `key` would diff red byte-for-byte | Phase 08 | measured against 18 Python outputs; the plan's Task 3 note claiming `{}` was equivalent is wrong (08-01 deviation 1) |
@@ -269,11 +280,12 @@ PLAN ──▶ APPLY ──▶ UNIFY
 | /rsi | yes | no candidate; DEBT-016/017 carry the two that need building |
 
 ### Git State
-Last commit: c92c14b feat(09-03): the panel drives cloudflared tunnel login
-Branch: main, remote baysao/vtradingview, pushed through c92c14b; tag v0.3.5 sits at c92c14b
-(its CI release run died with the minutes exhaustion — v0.3.5 was built, signed and distributed
-from the dev box instead; updater password recovered from the dcp archive and saved locally)
-Uncommitted: .paul/ bookkeeping (STATE.md)
+Last commit: 58c86dc chore(paul): state refresh after v0.3.6 - all manager downloads ride the self-hosted registry
+Branch: main, remote baysao/vtradingview, pushed through 58c86dc; no tag on this commit
+Uncommitted: the 10-01 + 10-02 applies (crates/hub-core + crates/mt5-bridge's tunnel.rs,
+announce.rs, main.rs, Cargo.toml dev-dep + hub/settings.{js,html} + .paul bookkeeping incl.
+check-1001.sh, the 10-01/10-02 SUMMARYs and the 10-02 mnb outputs; CI-unproven on this tree —
+auto_commit false, the phase commit lands at phase close per the loop)
 
 ### Blockers/Concerns
 - Design doc Blockers still in the spec: C1, C2, R1 to R7 (see ROADMAP.md gates and
@@ -281,6 +293,127 @@ Uncommitted: .paul/ bookkeeping (STATE.md)
 - Public launch blocked on Q2 (data terms), Q3 (trademark), Q9 (privacy text).
 
 ## Session Continuity
+
+Last session: 2026-11-29 morning→noon (post-checkpoint owner iteration: registry per-app layout,
+the dotenvy fix, the pairing revert to the typed code, the startup restore, the rotated-token
+repair, the token-tail diagnostic; vtv 0.3.3→0.3.4, manager 0.3.8→0.3.15-built)
+Stopped at: /paul:pause with the owner's Bug-report-button request UNSTARTED (a panel button
+sending diagnostics to Rustrak project 1, readable via the rustrak MCP) and 0.3.15 built but
+NOT deployed. Checkpoint DEBT-052 still owed.
+Next action: /paul:resume → deploy 0.3.15 → implement the Bug-report button (0.3.16) → then
+/paul:apply 10-04 → phase close (the commit carries all of 10-01..10-03 trees) → phase-10 reflect.
+Resume file: .paul/HANDOFF-2026-11-29.md (the release dance + all session gotchas live there)
+Resume context:
+- The pairing revert is LIVE: hub shows the plain code (settings.js pairCode = j.code; the
+  courier + /mt5/pair/link are gone, both 404 publicly on vtv 0.3.4); the manager pairs by typed
+  code (deep-link/plugin/scheme/paste/slot all removed; capability ACL 13 allow-*, no plugin
+  surface). KEPT: the wire contract, BRIDGE_ID+HUB_ORIGIN write + VTVBridge restart, announce,
+  the startup restore (installed_config, token never crosses IPC).
+- The rotated-token repair (0.3.14): typing the current MCP token + Install or repair REPLACES
+  MT5_MCP_TOKEN, outcome → Updated, install restarts VTVBridge (/End+/Run). Empty field keeps
+  the stored token. 0.3.15 (built, undeployed) adds the token-tail + terminal-body to the 401
+  refusal.
+- The dotenvy backslash rule: an unquoted `KEY=C:\...` line in bridge.env kills that line AND
+  every key after it (the tunnel-idle root cause). Forward slashes always; test pinned.
+- Registry layout (owner spec): per app per folder with latest.json inside
+  (manager/bridge/vtv); root latest.json + bridge zips stay for ≤0.3.10 compat. Transfer = scp
+  via the ssh alias `14.225.216.12` (ubuntu@:3333); cwrsync broken in this shell.
+
+Last session: 2026-11-28 evening (/paul:apply 10-03 via the session-reset auto-continue; the
+session ended at the plan's blocking human-verify checkpoint)
+Stopped at: 10-03 fully applied — install bridge-only (legacy VTVTunnel deleted, scheme registered,
+CLOUDFLARED_EXE + HUB_ORIGIN into bridge.env via upsert_env_value), extract_callback + the
+pending-code slot (pair_callback_peek), the capability trio 15→14 entries (13 allow-* +
+deep-link:default), status.rs reads .bridge_tunnel, control's Tunnel maps to VTVBridge with a
+double sweep; fmt/clippy/tests green both configs (98/99); mnb red = tauri-build panic
+"Permission allow-pair-callback-peek not found" (needs build.rs line AND the toml removed —
+the toml alone satisfies the ACL, measured); agent-desktop drive passed: paste wrong-origin
+refusal verbatim, warm + cold scheme replays both offer with the code prefilled, tunnel card
+idle verified, Copy control disabled-while-empty (R-26). Deviations 1-12 in 10-03-SUMMARY.md.
+DUE NOW: checkpoint:human-verify (10-03 task 4) — the owner runs the real flow on the MT5 host
+(fresh install, pair from a Settings-minted link, reboot with the manager closed, the hub record
+updates, candles stream); carried by DEBT-052. Also in flight: the release `cargo tauri build`
+with the signing env (NSIS + updater artifacts), result lands in the SUMMARY when done. Next:
+owner checkpoint → /paul:apply 10-04 → phase close (commit includes the 10-01..10-03 trees) →
+phase-10 reflect.
+Next action: /paul:apply .paul/phases/10-auto-tunnel-pairing/10-04-PLAN.md (after the owner's
+checkpoint approval and the release build lands)
+Owner decision 2026-11-29 (recorded in session, to formalize at UNIFY): the callback-link pairing
+(10-01's courier + the pair-link route + the panel's link/paste/deeplink machinery) is REVERTED to
+the origin idea — Settings shows the plain 10-digit code, the manager types it and POSTs
+/api/me/mt5/pair. Removed: hub GET /mt5/pair + /mt5/pair/link (settings.js now shows the code),
+the manager's deep-link plugin/scheme/slot/peek/extract_callback/paste field/"Pair with
+VTradingView" link, scheme registration from install (STEPS 8). KEPT: the wire contract, the
+BRIDGE_ID+HUB_ORIGIN write + VTVBridge restart, the startup restore (installed_config, 0.3.12),
+the announce. Shipped: manager 0.3.13 + vtv 0.3.4 (routes 404 publicly, settings.js fresh on
+hub_link). The 10-01 plan's summary now describes a reverted surface — UNIFY reconciles.
+Resume file: none (10-03-SUMMARY.md + DEBT-052 carry the pending checkpoint)
+Resume context:
+- The pending-code slot lives in pair.rs (store_callback/peek_callback); the cold start MUST be
+  drained via app.deep_link().get_current() in setup — the plugin parses argv before on_open_url
+  listeners exist (measured live; the missing init() panicked "state() called before manage()").
+- The mnb red needs build.rs's line AND the permission toml removed (the hand-committed toml alone
+  satisfies the generated ACL; exit 0 either way otherwise).
+- The pair dialog's f-code is NOT required (the browser check would block the paste path's implicit
+  submit); the paste field wins over the typed code; a warm replay lands via the window-focus
+  re-peek + the 15 s interval tick (focus alone missed twice).
+- DEBT-051 (agent, due 2026-12-12): the reqwest-blocking-inside-async drop panic
+  ("Cannot drop a runtime...", tokio shutdown.rs:51) — observed live every dev-box launch; the fix
+  moves real_http() inside the blocking closures (check greps the shape to 0).
+- The host's "tunnel not started yet" (2026-11-29 morning): install.rs wrote CLOUDFLARED_EXE with
+  BACKSLASHES; dotenvy's parser treats the unquoted `C:\Users\...` as an escape sequence, loses that
+  line AND everything after it (HUB_ORIGIN, BRIDGE_ID) → both side bands idle. Reproduced on the
+  dev box (bridge log "tunnel idle: CLOUDFLARED_EXE is unset" with the key in the file), fixed by
+  writing forward slashes (install.rs cloudflared_exe() normalizes; regression test pins no-backslash)
+  → shipped 0.3.8. Never write an unquoted backslash path into a dotenvy file.
+- 0.3.7 + 0.3.8 deployed to the registry in the new type/version layout
+  (registry.giaodich.online/manager/v0.3.N/…, /bridge/v0.3.N/…, bridge zip also at the root for
+  install.rs's fallback path); scp via the ssh-config alias (user ubuntu, port 3333) — rsync (cwrsync)
+  dies with "dup() in/out/err failed" in this shell.
+- DEBT-053 (agent, due 2026-12-13): the bridge has NO Rustrak reporting — a dead side band is
+  invisible on sendme; Rustrak read 2026-11-29 showed all 4 issues were dev-box drive artifacts
+  (releases 0.3.6), zero events from the host.
+- The drive needed WEBVIEW2 renderer a11y (relaunch env or a second UIA probe) to expose the DOM;
+  agent-desktop drives the panel via UIA refs + set_value/click after that.
+
+Last session: 2026-11-28T21:58+07:00 (/paul:apply 10-02 via the session-reset auto-continue,
+then /paul:unify 10-02 in the same session)
+Stopped at: 10-02 unified (SUMMARY reconciled with 11 deviations; mnb re-run green at UNIFY —
+check-mt5c.sh exit 0; learnings +2 L-061/L-062; debt unchanged 16 waiting vs the 12 budget,
+10-04 carries the scheduled discharges); next: /paul:apply 10-03.
+Next action: /paul:apply .paul/phases/10-auto-tunnel-pairing/10-03-PLAN.md
+Resume file: none (HANDOFF-2026-11-28-1002.md consumed and archived at .paul/handoffs/archive/, 2026-11-28T22:10+07:00 resume — auto-continue into /paul:apply 10-03)
+Resume context:
+- The bridge side of phase 10 is behind seams: TunnelProc/Cloudflared (tokio::process,
+  kill-on-drop), Announcer/HubAnnounce (workspace reqwest, rustls, 30s timeout), pure
+  discover_url; the announce contract is 10-01's POST /api/me/mt5/paired/{id}/announce
+  {token,url} — 200 replay, 401/404 stop, 422 records, transient retries.
+- The bridge.env contract 10-03 codes against: CLOUDFLARED_EXE + HUB_ORIGIN (install writes),
+  BRIDGE_ID (pair writes); .bridge_tunnel JSON {url, updated_at, respawns, last_error} is the
+  status card's input; supervise targets 127.0.0.1:BRIDGE_PORT, never MCP's 22346.
+- Deviations 1-11 are recorded in 10-02-SUMMARY.md (lib.rs fiction resolved in main.rs,
+  AnnounceConfig.state_file, TunnelState.last_error, opaque BRIDGE_ID, superset transient
+  retry, dev-dep tokio test-util, the check line is bash not python, last_error clears on
+  success).
+- The exit-status arm of the supervisor's select! must break (a re-poll of a completed wait
+  future panics "async fn resumed after completion") — the fake tests caught it.
+
+Last session: 2026-11-28T21:20+07:00 (/paul:unify 10-01; the apply session closed the loop and
+reset per preferences.session_reset)
+Stopped at: 10-01 unified (SUMMARY reconciled, must-not-break re-run green, learnings written);
+loop points at /paul:apply 10-02.
+Next action: /paul:apply .paul/phases/10-auto-tunnel-pairing/10-02-PLAN.md
+Resume file: none (HANDOFF-2026-11-28-1001.md consumed and archived at .paul/handoffs/archive/, 2026-11-28T21:30+07:00 resume)
+Resume context:
+- The probe Fact is measured: pollers PIN url/vetted/token at subscribe; announce stops the
+  bridge's pollers (stop_bridge) so the next subscribe re-resolves the fresh row.
+- The ws viewer fix is a contract input to 10-03: the manager's deeplink lands on /mt5/pair#c=
+  and the app opens vtradingview-manager://pair?c= — 10-03's pair flow expects the code in the
+  fragment.
+- The fake bridge for check-1001.sh lives on the registry host (/app/registry/fb-a, fb-b —
+  inert JSON, re-seeded per run); the auth-on guard refuses every address the dev box owns.
+- justrust has no fmt subcommand (L-059); test filters are TEST NAMES, not target names
+  (L-026); the LEARNINGS store is at 60 active rows, over the 30 ceiling (one-time sweep owed).
 
 desktop.yml run observed green (check-windows, check-linux; root test job tauri/webkit-free) — run
 45767331583 on c548cdc, 2026-11-26: check-windows 5m14s success (cargo test + clippy on
@@ -411,3 +544,15 @@ Follow-up 6, 2026-11-28 evening: the /app front is mise-managed end to end — m
 Follow-up 7, 2026-11-28 evening: self-hosted static mise registry — /app/registry seeded with vtv-v0.3.2-linux-x64.tar.gz (5.8 MB, pulled from the mirror), Caddyfile blocks for registry.giaodich.online (http:// on 80 for CF pulls + 443 auto-TLS for direct, root /app/registry + file_server), validate+reload green, local Host-header probes 200. Public access pending the DNS record registry.giaodich.online → A 14.225.216.12 (proxied); until then ACME retries fail harmlessly and caddy serves it on 80/443 only to local/Host-header requests. mise usage: [tools."http:vtv"] url = "https://registry.giaodich.online/vtv-v{{ version }}-linux-{{ arch() }}.tar.gz" + rename_exe.
 
 Follow-up 8, 2026-11-28 night: every GitHub fetch the manager performs now comes from the self-hosted registry — install.rs CLOUDFLARED_URL + bridge_bytes fallback URL, host-install.ps1 BridgeUrl (pin 0.3.3) + cloudflared, mise.host.toml + the host live /app/.mise.toml (vtv). Registry seeded: cloudflared-windows-amd64.exe (55.4 MB, 2026.11.2), mt5-bridge-v0.3.3 + v0.3.6 windows zips, vtv-v0.3.2 tarball. v0.3.6 shipped (89a770e, local signed build): source+mirror draft:false 4 assets, latest.json 0.3.6, anonymous setup 200, registry fetches 200. The updater endpoint stays on the mirror (latest.json) — only the manager download URLs moved.
+
+Follow-up 9, 2026-11-28 night: /paul:discuss ran for the pairing leg the owner found painful
+(cloudflared tunnel login). Bore (self-hosted, secret) was explored and REJECTED: unencrypted
+data plane, no mapping API, plaintext token leg; cloudflared's quick tunnel gives edge TLS
+free. Owner decisions: new phase 10 (ROADMAP now 08 to 10); the manager auto-runs the no-login
+quick tunnel and re-announces every new trycloudflare.com domain with the held BRIDGE_TOKEN
+(retry = required behaviour); the callback URL replaces the OTP (Settings mints one
+token-bearing URL; click on the VPS redirects to the manager's own deeplink scheme, no browser
+means copy-paste into the panel with the input hidden behind a button; the app auto-extracts
+the code); the v0.3.5 named-tunnel login UX retires (reader-thread plumbing survives); every
+new error path tracks in Rustrak (project vtradingview:mt-manager). Full context:
+.paul/phases/10-auto-tunnel-pairing/CONTEXT.md.

@@ -3,8 +3,8 @@
 //!
 //! Order: a path outside the three areas passes with no database hit; `/admin/*` resolves the
 //! viewer and answers 404 unless admin (before the Origin rule, so an outsider learns nothing);
-//! any non-GET in an area needs `Origin == PUBLIC_ORIGIN` (missing refused, 403) except the two
-//! secret-authenticated pairing paths; a non-GET that declares a body needs JSON (415) under
+//! any non-GET in an area needs `Origin == PUBLIC_ORIGIN` (missing refused, 403) except the
+//! three secret-authenticated pairing paths; a non-GET that declares a body needs JSON (415) under
 //! 300,000 bytes (413); then the viewer is resolved once and inserted as `Extension<Viewer>`;
 //! after the handler, the slide's cookie is appended unless the response already sets the session
 //! cookie (sign-in, logout, delete win).
@@ -44,9 +44,12 @@ pub(crate) fn area(path: &str) -> Option<Area> {
     None
 }
 
-/// The session cookie value of the request, or `None`.
-fn session_cookie(req: &Request<Body>) -> Option<String> {
-    for v in req.headers().get_all(header::COOKIE) {
+/// The session cookie value of the request, or `None`. Public to `routes::ws`, whose upgrade
+/// handler must resolve the cookie itself: `/ws` sits outside every gate area (`area`), so the
+/// viewer extension never reaches it (measured at 10-01's check-1001 — without this resolution
+/// every hosted named-bridge subscribe answered "unauthorized").
+pub(crate) fn session_cookie(headers: &axum::http::HeaderMap) -> Option<String> {
+    for v in headers.get_all(header::COOKIE) {
         let Ok(s) = v.to_str() else { continue };
         for pair in s.split(';') {
             let pair = pair.trim();
@@ -71,14 +74,15 @@ fn declares_body(req: &Request<Body>) -> bool {
     declared > 0 || req.headers().contains_key(header::TRANSFER_ENCODING)
 }
 
-/// The two pairing routes the manager app calls, which authenticate by a presented SECRET
-/// rather than by the session cookie: `POST /api/me/mt5/pair` (a one-time pairing code) and
-/// `POST /api/me/mt5/paired/{id}/revoke` (a per-bridge revoke secret). 09-01.
+/// The three pairing routes the MT5 host calls, which authenticate by a presented SECRET rather
+/// than by the session cookie: `POST /api/me/mt5/pair` (a one-time pairing code) and
+/// `POST /api/me/mt5/paired/{id}/{revoke,announce}` — a per-bridge revoke secret, and the
+/// bridge's own token for the re-announce. 09-01; announce 10-01.
 ///
 /// The Origin rule stops a hostile page from riding the user's cookie (D-010). These paths never
 /// read that cookie: their credential is the body secret, so a cross-site caller has nothing to
 /// ride, while the rule as written would refuse the one legitimate caller — the Rust manager app
-/// on the MT5 host, which sends no `Origin` header at all.
+/// or bridge on the MT5 host, which sends no `Origin` header at all.
 ///
 /// Matched structurally, never by prefix: `/api/me/mt5/pairing-code` (the mint, which IS
 /// session-gated) and every other `/api/me/mt5*` path keep the rule. A prefix test would quietly
@@ -87,10 +91,14 @@ fn is_secret_authenticated(path: &str) -> bool {
     if path == "/api/me/mt5/pair" {
         return true;
     }
-    // `/api/me/mt5/paired/{id}/revoke`: five leading segments, an opaque non-empty id, a fixed
-    // tail. `split('/')` on a rooted path always yields a leading empty segment.
+    // `/api/me/mt5/paired/{id}/{revoke,announce}`: five leading segments, an opaque non-empty
+    // id, a fixed tail. `split('/')` on a rooted path always yields a leading empty segment.
     let p: Vec<&str> = path.split('/').collect();
     matches!(p.as_slice(), ["", "api", "me", "mt5", "paired", id, "revoke"] if !id.is_empty())
+        || matches!(
+            p.as_slice(),
+            ["", "api", "me", "mt5", "paired", id, "announce"] if !id.is_empty()
+        )
 }
 
 /// The gate. Mounted on the whole router only when hosted (local mode has no gated route).
@@ -107,7 +115,7 @@ pub async fn gate(State(st): State<AppState>, req: Request<Body>, next: Next) ->
     // Every other area: the viewer is resolved below, after the Origin and body rules.
     let (mut viewer, mut slide): (Viewer, Option<SetCookie>) = (Viewer::Anonymous, None);
     if area == Area::Admin {
-        match auth.resolve(session_cookie(&req).as_deref()).await {
+        match auth.resolve(session_cookie(req.headers()).as_deref()).await {
             Ok((v, s)) => {
                 let admin = matches!(&v, Viewer::Member(m) if m.admin);
                 if !admin {
@@ -161,7 +169,7 @@ pub async fn gate(State(st): State<AppState>, req: Request<Body>, next: Next) ->
 
     // The viewer, resolved once, for the non-admin areas (the admin area has it already).
     if area != Area::Admin {
-        match auth.resolve(session_cookie(&req).as_deref()).await {
+        match auth.resolve(session_cookie(req.headers()).as_deref()).await {
             Ok((v, s)) => {
                 viewer = v;
                 slide = s;
@@ -210,23 +218,33 @@ mod tests {
         assert_eq!(area("/adminx"), None);
     }
 
-    /// The Origin exemption is exactly two paths, and it must never widen (09-01 AC-5).
+    /// The Origin exemption is exactly three paths, and it must never widen (09-01 AC-5; the
+    /// announce arm 10-01).
     #[test]
-    fn only_the_two_secret_authenticated_paths_skip_the_origin_rule() {
+    fn only_the_three_secret_authenticated_paths_skip_the_origin_rule() {
         assert!(is_secret_authenticated("/api/me/mt5/pair"));
         assert!(is_secret_authenticated(
             "/api/me/mt5/paired/0192f3a4-0000-7000-8000-000000000000/revoke"
         ));
+        assert!(is_secret_authenticated(
+            "/api/me/mt5/paired/0192f3a4-0000-7000-8000-000000000000/announce"
+        ));
         // The MINT is session-gated and must keep the rule: a prefix test here would lose it.
         assert!(!is_secret_authenticated("/api/me/mt5/pairing-code"));
-        // No sibling widens either: the register/list/test/delete surface is untouched.
+        // No sibling widens either: the register/list/test/delete surface is untouched, and a
+        // wrong tail or an empty id never matches.
         assert!(!is_secret_authenticated("/api/me/mt5"));
         assert!(!is_secret_authenticated("/api/me/mt5/paired"));
         assert!(!is_secret_authenticated("/api/me/mt5/paired/x"));
         assert!(!is_secret_authenticated("/api/me/mt5/paired//revoke"));
+        assert!(!is_secret_authenticated("/api/me/mt5/paired//announce"));
         assert!(!is_secret_authenticated(
             "/api/me/mt5/paired/x/revoke/extra"
         ));
+        assert!(!is_secret_authenticated(
+            "/api/me/mt5/paired/x/announce/extra"
+        ));
+        assert!(!is_secret_authenticated("/api/me/mt5/paired/x/other"));
         assert!(!is_secret_authenticated("/api/me/state"));
         assert!(!is_secret_authenticated("/api/me/mt5/pair/extra"));
     }

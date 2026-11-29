@@ -117,10 +117,10 @@
   dialog h4 { font-size: var(--fs-lg); font-weight: 600; margin-bottom: var(--sp-2) }
   dialog p { margin-bottom: var(--sp-2) }
   dialog .row-acts { margin-top: var(--sp-3) }
-  /* The code is the page's one large readout: mono, sized to be typed off a screen across the room. */
-  .pair-code { font: 600 var(--fs-2xl)/1.2 var(--mono); letter-spacing: .06em; color: var(--text);
+  /* The pairing link is the page's one large readout: mono, wrapped, selectable, copyable. */
+  .pair-code { font: 600 var(--fs-lg)/1.35 var(--mono); color: var(--text);
     background: var(--bg); border: var(--hair) solid var(--dim); border-radius: var(--r-sm);
-    padding: var(--sp-2) var(--sp-3); text-align: center; overflow-wrap: anywhere }
+    padding: var(--sp-2) var(--sp-3); text-align: left; overflow-wrap: anywhere }
   footer { max-width: 40rem; margin: var(--sp-6) auto 0; border-top: var(--hair) solid var(--line); padding-top: var(--sp-3); color: var(--dim); font-size: 0.9rem }
 </style></head>
 <body>
@@ -202,13 +202,14 @@
 
 <dialog id="pairDialog" aria-labelledby="pairH">
   <h4 id="pairH">Pair the manager app</h4>
-  <p class="dim">On the machine that runs your MT5 terminal, open the bridge manager app and choose
-    <b>Pair</b>. Type this code there. It works once, for ten minutes, and is bound to this account.</p>
+  <p class="dim">On the machine that runs your MT5 terminal, open this link — it hands the code to
+    the bridge manager app. If no browser is there, paste the whole link into the app's
+    <b>Pair</b> field. It works once, for ten minutes, and is bound to this account.</p>
   <p class="pair-code" id="pairCode" hidden></p>
   <p class="dim" id="pairNote"></p>
   <p class="msg" id="pairErr" role="alert" hidden></p>
   <div class="row-acts">
-    <button type="button" class="btn primary" id="pairCopy" hidden>Copy code</button>
+    <button type="button" class="btn primary" id="pairCopy" aria-label="Copy the pairing link" hidden>Copy link</button>
     <button type="button" class="btn" id="pairAgain" hidden>New code</button>
     <button type="button" class="btn" id="pairClose">Close</button>
   </div>

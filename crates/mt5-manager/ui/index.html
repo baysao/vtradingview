@@ -88,6 +88,8 @@ input {
   border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px;
 }
 input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+details { margin-top: 12px; }
+summary { cursor: pointer; font-weight: 600; }
 code, .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
 .secret {
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
@@ -152,10 +154,11 @@ dialog h2 { margin-bottom: 2px; }
       <section aria-labelledby="install-h">
         <div class="step-head"><span class="step-no" aria-hidden="true">1</span>
         <h2 id="install-h">Install or repair</h2></div>
-        <p class="note">Installs the bundled bridge and cloudflared (fetched direct from Cloudflare's
-        pinned release), writes bridge.env once (an existing BRIDGE_TOKEN is kept), registers both
-        scheduled tasks, then checks the bridge and the terminal. Safe to run again: that is how a
-        half-broken host is repaired.</p>
+        <p class="note">Installs the bundled bridge and cloudflared (fetched from the self-hosted
+        registry), writes bridge.env once (an existing BRIDGE_TOKEN is kept), registers the bridge
+        task and the pairing scheme, deletes the retired tunnel task, then checks the bridge and the
+        terminal. The bridge runs its own tunnel and announces itself. Safe to run again: that is
+        how a half-broken host is repaired.</p>
         <label for="mcp-token"><span class="probe" id="probe-token" role="img"
               aria-label="token not checked yet" title="token not checked yet"></span>
         MT5 MCP token <span class="hint">Only needed on a first install. MT5:
@@ -213,8 +216,15 @@ dialog h2 { margin-bottom: 2px; }
           <span class="v" id="st-bridge-task">not checked yet</span>
         </div>
         <div class="row">
-          <span class="q">Scheduled task VTVTunnel</span>
-          <span class="v" id="st-tunnel-task">not checked yet</span>
+          <span class="q">Tunnel (the bridge's own)</span>
+          <span class="v" id="st-tunnel-detail">not checked yet</span>
+        </div>
+        <div class="row">
+          <span class="q">Tunnel URL</span>
+          <span class="v" style="display:flex; align-items:center; gap:8px;">
+            <span id="st-tunnel-url" class="mono">not started yet</span>
+            <button type="button" id="tunnel-copy" aria-label="Copy the tunnel URL" disabled>Copy</button>
+          </span>
         </div>
         <div class="row">
           <span class="q">Public edge /health (what the hub sees)</span>
@@ -241,7 +251,7 @@ dialog h2 { margin-bottom: 2px; }
           </span>
         </div>
         <div class="row">
-          <span class="q">Tunnel service</span>
+          <span class="q">Tunnel <span class="hint" style="display:inline">restarting it restarts the bridge, which runs the tunnel</span></span>
           <span class="actions" style="margin:0">
             <button type="button" data-svc="tunnel" data-act="start">Start</button>
             <button type="button" data-svc="tunnel" data-act="stop">Stop</button>
@@ -273,7 +283,7 @@ dialog h2 { margin-bottom: 2px; }
     <div class="step-head"><h2 id="update-h">App updates</h2></div>
     <div class="row">
       <span class="q">Installed version</span>
-      <span class="v" id="upd-current">0.3.6</span>
+      <span class="v" id="upd-current">0.3.14</span>
     </div>
     <div class="row">
       <span class="q">Latest release (GitHub)</span>
@@ -288,7 +298,7 @@ dialog h2 { margin-bottom: 2px; }
 </main>
 
 <footer>
-  BridgeManager 0.3.6 &middot; revoke codes and tokens are never written to disk or to a log.
+  BridgeManager 0.3.14 &middot; revoke codes and tokens are never written to disk or to a log.
 </footer>
 
 <dialog id="pair-dialog" aria-labelledby="pair-dialog-h">
@@ -306,7 +316,8 @@ dialog h2 { margin-bottom: 2px; }
            placeholder="https://mt5.example.com">
     <label for="f-token">Bridge token <span class="hint">BRIDGE_TOKEN from bridge.env.</span></label>
     <input id="f-token" name="token" type="password" autocomplete="off" spellcheck="false" required aria-label="Bridge token">
-    <label for="f-code">Pairing code <span class="hint">Ten digits, spaces allowed.</span></label>
+    <label for="f-code">Pairing code <span class="hint">Ten digits, spaces allowed. Settings
+    shows it after you mint.</span></label>
     <input id="f-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code"
            required maxlength="12" placeholder="12345 67890" aria-label="Pairing code">
     <div class="actions">

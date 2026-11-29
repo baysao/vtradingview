@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "manager",
-  "description": "The manager's own local window. The panel's commands and nothing else: pair, install, control, status, revoke, check-mcp (a read-only probe of the MT5 address and token, so the panel can answer before a download). No fs, shell, opener, clipboard, http or event-bus plugin reaches this webview; every schtasks, taskkill, mise and cloudflared call runs in Rust behind the CommandRunner seam (AC-2, D-030's lockdown). Unlike the v0.2 shell this capability is local, not remote: the hub page never loads inside this app, so there is no remote origin to scope.",
+  "description": "The manager's own local window. The panel's commands and nothing else: pair, install, control, status, revoke, check-mcp (a read-only probe of the MT5 address and token, so the panel can answer before a download), installed-config (the startup restore: what the last install left behind, its MCP verdicts probed server-side). No fs, shell, opener, clipboard, http or event-bus permission reaches this webview; every schtasks and cloudflared call runs in Rust behind the CommandRunner seam (AC-2, D-030's lockdown). Unlike the v0.2 shell this capability is local, not remote: the hub page never loads inside this app, so there is no remote origin to scope.",
   "windows": ["main"],
   "local": true,
   "permissions": [
@@ -17,8 +17,6 @@
     "allow-install-update",
     "allow-report-event",
     "allow-app-version",
-    "allow-tunnel-login",
-    "allow-tunnel-login-state",
-    "allow-open-url"
+    "allow-installed-config"
   ]
 }

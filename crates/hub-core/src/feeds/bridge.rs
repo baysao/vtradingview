@@ -132,6 +132,27 @@ impl BridgePollers {
             map.remove(key);
         }
     }
+
+    /// Stop every poller of one named bridge and drop their entries (10-01's announce): a
+    /// poller pins the URL it vetted (D-032c), so a re-announced URL is followed only by a
+    /// fresh subscribe, which re-resolves the row. Each stopped want's viewers get a status
+    /// frame, exactly like a poller's own error stop, and their `BridgeSub::next` then ends.
+    pub fn stop_bridge(&self, bridge: BridgeId) {
+        let mut map = self.map.lock().unwrap_or_else(|p| p.into_inner());
+        let stopped: Vec<PollerKey> = map.keys().filter(|k| k.bridge == bridge).cloned().collect();
+        for key in stopped {
+            if let Some(entry) = map.remove(&key) {
+                // The status goes out while the entry's sender is still alive, so a live
+                // viewer learns why the frames stopped.
+                let _ = entry.tx.send(frame(&ServerMsg::Status {
+                    msg: "bridge url updated: the feed restarts on the next subscribe".into(),
+                }));
+                if let Some(task) = entry.task.lock().unwrap_or_else(|p| p.into_inner()).take() {
+                    task.abort();
+                }
+            }
+        }
+    }
 }
 
 /// The poller loop: long-poll `/wait` for the want (the 25 s budget, one concurrency permit),

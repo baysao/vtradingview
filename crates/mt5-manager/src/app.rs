@@ -20,7 +20,7 @@ use crate::commands::install::{
 use crate::commands::status::{self, Endpoints};
 use crate::commands::{self, Failure, SvcAction, SvcName};
 use crate::http;
-use crate::runner::{Real, RealFs};
+use crate::runner::{Fs, Real, RealFs};
 use crate::secret::Secret;
 use crate::view::{CommandError, PairView, StatusView};
 
@@ -53,10 +53,9 @@ pub struct AppState {
     /// The running install's progress snapshot. Written by the install thread, read by the panel's
     /// poller: the webview has no event bus (AC-2), so push is not available and pull is the design.
     progress: std::sync::Arc<Mutex<Progress>>,
-    /// The `cloudflared tunnel login` flow's snapshot, if one was started: the login URL once
-    /// cloudflared prints it and the process outcome once it exits. The reader thread owns the
-    /// child; this slot is what the panel polls.
-    tunnel_login: std::sync::Arc<Mutex<Option<TunnelLogin>>>,
+    /// Where install put the stack, so pair can find `bridge.env` afterwards. `None` until this
+    /// session's first install; the standard layout is the fallback (the installer's own default).
+    deploy_root: Mutex<Option<String>>,
 }
 
 /// The `ProgressSink` the install thread gets: writes into the shared snapshot.
@@ -103,13 +102,50 @@ pub async fn pair(
     {
         let mut paired = st.paired.lock().expect("state lock");
         *paired = Some(PairedState {
-            hub_url: origin,
+            hub_url: origin.clone(),
             id: out.bridge.id.clone(),
             revoke_code: out.bridge.revoke_code.clone(),
             label: out.bridge.label.clone(),
         });
     }
     *st.bridge_token.lock().expect("state lock") = Some(token);
+    // The bridge must learn its identity to announce it (10-03): BRIDGE_ID plus the hub origin the
+    // pair actually used go into the env file the bridge reads, then the VTVBridge task restarts so
+    // the running bridge picks both up and announces itself.
+    let id = out.bridge.id.clone();
+    let hub_for_env = origin.clone();
+    let root = st
+        .deploy_root
+        .lock()
+        .expect("state lock")
+        .clone()
+        .unwrap_or_else(|| install::InstallPaths::default().deploy_root);
+    blocking(move || -> Result<(), Failure> {
+        let paths = install::InstallPaths {
+            deploy_root: root,
+            port: install::DEFAULT_PORT,
+        };
+        let env_path = paths.env_file();
+        let existing = RealFs.read(&env_path).ok_or_else(|| {
+            Failure::File(format!(
+                "{env_path} does not exist; run Install or repair first, then pair again"
+            ))
+        })?;
+        let updated = install::upsert_env_value(&existing, "BRIDGE_ID", &id);
+        let updated = install::upsert_env_value(&updated, "HUB_ORIGIN", &hub_for_env);
+        RealFs.write(&env_path, &updated)?;
+        Ok(())
+    })
+    .await?;
+    blocking(move || {
+        commands::control(
+            &Real,
+            SvcName::Bridge,
+            SvcAction::Restart,
+            SvcName::Bridge.image(),
+        )
+    })
+    .await?;
     Ok(PairView {
         id: out.bridge.id,
         label: out.bridge.label,
@@ -190,6 +226,7 @@ pub fn install_progress(st: tauri::State<'_, AppState>) -> Progress {
 pub fn install(
     st: tauri::State<'_, AppState>,
     deploy_root: Option<String>,
+    hub_url: Option<String>,
     mcp_token: Option<String>,
     mcp_url: Option<String>,
 ) -> CmdResult<InstallOutcome> {
@@ -198,11 +235,21 @@ pub fn install(
     if let Some(root) = deploy_root.filter(|r| !r.trim().is_empty()) {
         paths.deploy_root = root.trim().to_string();
     }
+    // The hub origin the bridge announces to: the panel's one hub field. A malformed origin is
+    // refused before any write (ensure_env validates it exactly the same way).
+    let hub = hub_url
+        .map(|h| h.trim().to_string())
+        .filter(|h| !h.is_empty());
+    if let Some(h) = &hub {
+        status::normalized_hub(h)?;
+    }
     let mcp = mcp_token.filter(|t| !t.trim().is_empty()).map(Secret::new);
     // Reset the snapshot so a second run cannot show the previous run's last step.
     if let Ok(mut slot) = st.progress.lock() {
         *slot = Progress::at(0, "starting", "preparing");
     }
+    // Pair needs to find bridge.env after this run: remember the root.
+    *st.deploy_root.lock().expect("state lock") = Some(paths.deploy_root.clone());
     let sink = StateProgress(st.progress.clone());
     let out = install::install_stack_reporting(
         &Real,
@@ -212,6 +259,7 @@ pub fn install(
         &paths,
         mcp.as_ref(),
         mcp_url.as_deref(),
+        hub.as_deref(),
         &sink,
     )
     .inspect_err(|e| {
@@ -257,7 +305,26 @@ pub async fn status(
         bridge_port: bridge_port.unwrap_or(install::DEFAULT_PORT),
         edge_url: st.edge_url.lock().expect("state lock").clone(),
     };
-    let report = blocking(move || Ok(status::status(&http, &Real, &endpoints, &token))).await?;
+    // The bridge's own tunnel state file (10-02): `.bridge_tunnel` beside the bridge exe, i.e. the
+    // deploy root's bridge\ directory. Absent = the bridge-idle state, never an error toast (AC-5).
+    let root = st
+        .deploy_root
+        .lock()
+        .expect("state lock")
+        .clone()
+        .unwrap_or_else(|| install::InstallPaths::default().deploy_root);
+    let tunnel_file = format!(r"{}\bridge\.bridge_tunnel", root);
+    let report = blocking(move || {
+        Ok(status::status(
+            &http,
+            &Real,
+            &RealFs,
+            Some(&tunnel_file),
+            &endpoints,
+            &token,
+        ))
+    })
+    .await?;
     Ok(StatusView::from_report(&report))
 }
 
@@ -291,7 +358,10 @@ pub fn report_event(kind: String, message: String, stack: Option<String>) -> Cmd
     let stack = stack.as_deref().map(|s| clip(s, 4000));
     log::error!(
         "webview {kind}: {message}{}",
-        stack.as_deref().map(|s| format!("\n{s}")).unwrap_or_default()
+        stack
+            .as_deref()
+            .map(|s| format!("\n{s}"))
+            .unwrap_or_default()
     );
     sentry::with_scope(
         |scope| {
@@ -303,148 +373,107 @@ pub fn report_event(kind: String, message: String, stack: Option<String>) -> Cmd
     Ok(())
 }
 
-// ------------------------------------------------------------- tunnel login (09-03 UX)
-
-/// The `cloudflared tunnel login` flow's shared snapshot, written by the reader thread and read
-/// by the panel's poller.
-#[derive(Clone, Debug, Default)]
-struct TunnelLogin {
-    url: Option<String>,
-    done: Option<Result<(), String>>,
-}
-
-/// What the panel paints while the login runs.
-#[derive(serde::Serialize)]
-pub struct TunnelLoginView {
-    pub running: bool,
-    pub url: Option<String>,
-    pub ok: Option<bool>,
-    pub message: Option<String>,
-}
-
-/// The dash.cloudflare.com link inside one line of cloudflared's output, if the line carries one.
-/// Pure so a test can pin the format cloudflared prints.
-fn login_url(line: &str) -> Option<String> {
-    let start = line.find("https://dash.cloudflare.com/")?;
-    let rest = &line[start..];
-    let end = rest
-        .find(|c: char| c.is_whitespace() || c == '"' || c == '\'')
-        .unwrap_or(rest.len());
-    let url = &rest[..end];
-    (url.len() > "https://dash.cloudflare.com/".len()).then(|| url.to_string())
-}
-
-/// Starts `cloudflared tunnel login`, or reports the one already running. cloudflared prints the
-/// dash.cloudflare.com link, opens the host's default browser and blocks until the operator
-/// completes the login; the child belongs to this command's reader thread and this process holds
-/// only the snapshot in the app state. This is the one UI-flow spawn outside the CommandRunner
-/// seam: the seam models run-to-completion install steps, and a login is a minutes-long
-/// interactive wait the panel must observe live. Double spawns would race the cert.pem write, so
-/// an in-flight login is reported, not restarted; a finished one is restarted by this click.
-#[tauri::command]
-pub fn tunnel_login(st: tauri::State<'_, AppState>) -> CmdResult<TunnelLoginView> {
-    {
-        let mut held = st.tunnel_login.lock().expect("state lock");
-        match held.as_ref() {
-            Some(t) if t.done.is_none() => {
-                return Ok(TunnelLoginView {
-                    running: true,
-                    url: t.url.clone(),
-                    ok: None,
-                    message: None,
-                });
-            }
-            _ => *held = Some(TunnelLogin::default()),
-        }
-    }
-    let exe = format!(
-        r"{}\cloudflared\cloudflared.exe",
-        install::InstallPaths::default().deploy_root
-    );
-    let mut child = std::process::Command::new(&exe)
-        .args(["tunnel", "login"])
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .map_err(|e| {
-            CommandError::new(
-                format!("could not start cloudflared tunnel login from {exe}: {e}"),
-                Some("Run Install or repair first — that step installs cloudflared."),
-            )
-        })?;
-    let stdout = child.stdout.take().expect("piped stdout");
-    let slot = st.tunnel_login.clone();
-    std::thread::spawn(move || {
-        use std::io::BufRead;
-        let mut url = None;
-        let mut last_line = String::new();
-        for line in std::io::BufReader::new(stdout).lines() {
-            let Ok(line) = line else { break };
-            if let Some(u) = login_url(&line) {
-                url = Some(u);
-            }
-            last_line = line;
-        }
-        let done = match child.wait() {
-            Ok(status) if status.success() => Ok(()),
-            Ok(status) => Err(format!("cloudflared exited with {status}: {last_line}")),
-            Err(e) => Err(format!("cloudflared could not be waited on: {e}")),
-        };
-        if let Ok(mut slot) = slot.lock() {
-            *slot = Some(TunnelLogin { url, done: Some(done) });
-        }
-    });
-    Ok(TunnelLoginView {
-        running: true,
-        url: None,
-        ok: None,
-        message: None,
-    })
-}
-
-/// The login snapshot the panel polls.
-#[tauri::command]
-pub fn tunnel_login_state(st: tauri::State<'_, AppState>) -> CmdResult<TunnelLoginView> {
-    let held = st.tunnel_login.lock().expect("state lock");
-    Ok(held
-        .as_ref()
-        .map(|t| TunnelLoginView {
-            running: t.done.is_none(),
-            url: t.url.clone(),
-            ok: t.done.as_ref().map(|r| r.is_ok()),
-            message: t.done.as_ref().and_then(|r| r.clone().err()),
-        })
-        .unwrap_or(TunnelLoginView {
-            running: false,
-            url: None,
-            ok: None,
-            message: Some("no tunnel login has been started".to_string()),
-        }))
-}
-
-/// Opens the tunnel-login link in the default browser: explorer hands a URL argument to the
-/// system's file association, so no shell string is ever built from webview input. Only a
-/// Cloudflare dashboard link is accepted — anything else is refused here, not navigated to.
-#[tauri::command]
-pub fn open_url(url: String) -> CmdResult<()> {
-    if !url.starts_with("https://dash.cloudflare.com/") {
-        return Err(CommandError::new(
-            "only a Cloudflare dashboard link may be opened",
-            Some("Use the link the panel shows."),
-        ));
-    }
-    std::process::Command::new("explorer")
-        .arg(&url)
-        .spawn()
-        .map_err(|e| CommandError::new(format!("the browser did not open: {e}"), None))?;
-    Ok(())
-}
+// ------------------------------------------------------------- pairing callback (10-03)
 
 /// The running binary's version: the panel paints this over the static build-time line so a
 /// just-updated app never shows the previous release's number.
 #[tauri::command]
 pub fn app_version() -> CmdResult<String> {
     Ok(env!("CARGO_PKG_VERSION").to_string())
+}
+
+/// What the last install left behind, restored at startup (the owner's upgrade complaint: after
+/// every update the panel came up blank and read as if the MCP token were owed again).
+///
+/// The MCP TOKEN NEVER CROSSES THIS BOUNDARY: the summary carries only its PRESENCE, the address
+/// and token verdicts come from a probe this command runs itself with the file's own token (the
+/// same two dots `check_mcp` paints, sourced from disk instead of the form). It also arms the
+/// session with the stored deploy root and BRIDGE_TOKEN, so status and pair work after a restart
+/// without a fresh install first. No env file = `installed: false` — a fresh host, and the panel
+/// legitimately asks for everything.
+#[tauri::command]
+pub fn installed_config(st: tauri::State<'_, AppState>) -> CmdResult<InstalledView> {
+    let paths = install::InstallPaths::default();
+    let Some(s) = install::installed_summary(&RealFs, &paths) else {
+        return Ok(InstalledView {
+            installed: false,
+            mcp_url: None,
+            mcp_token_present: false,
+            url_ok: None,
+            url_detail: String::new(),
+            token_ok: None,
+            token_detail: String::new(),
+            hub_origin: None,
+            bridge_id: None,
+        });
+    };
+    // Arm the session before anything can fail: status and pair use the root and the token.
+    *st.deploy_root.lock().expect("state lock") = Some(s.deploy_root.clone());
+    if let Some(tok) = &s.bridge_token {
+        *st.bridge_token.lock().expect("state lock") = Some(tok.clone());
+    }
+    let http = real_http()?;
+    // The stored address was normalized at write time; a malformed survivor (hand-edited file)
+    // is refused with its cause rather than silently probed at the default.
+    let mcp_addr = install::normalize_mcp_url(s.mcp_url.as_deref())?;
+    let (url_ok, url_detail) = match install::probe_mcp(&http, &mcp_addr) {
+        Ok(detail) => (
+            Some(true),
+            format!("Port and path are reachable ({detail})."),
+        ),
+        Err(why) => (Some(false), why),
+    };
+    let (token_ok, token_detail) = if !s.mcp_token_present {
+        (
+            None,
+            "No token stored yet — paste it from MT5: Tools > Options > MCP.".to_string(),
+        )
+    } else if url_ok != Some(true) {
+        (None, "Skipped: the address is not answering.".to_string())
+    } else {
+        let tok = s
+            .bridge_token
+            .clone()
+            .unwrap_or_else(|| Secret::new(String::new()));
+        match install::probe_token(&http, &mcp_addr, &tok) {
+            Ok(status) => (
+                Some(true),
+                format!("The terminal accepted the stored token (answered {status})."),
+            ),
+            Err(install::TokenProbe::NoToken) => (
+                None,
+                "No token stored yet — paste it from MT5: Tools > Options > MCP.".to_string(),
+            ),
+            Err(install::TokenProbe::Refused(why)) => (Some(false), why),
+            Err(install::TokenProbe::Unreachable(why)) => (Some(false), why),
+        }
+    };
+    Ok(InstalledView {
+        installed: true,
+        mcp_url: Some(mcp_addr),
+        mcp_token_present: s.mcp_token_present,
+        url_ok,
+        url_detail,
+        token_ok,
+        token_detail,
+        hub_origin: s.hub_origin,
+        bridge_id: s.bridge_id,
+    })
+}
+
+/// The view the panel reads on load. No secret field exists: the token's verdict is what the
+/// operator needs, never the token itself.
+#[derive(serde::Serialize)]
+pub struct InstalledView {
+    pub installed: bool,
+    pub mcp_url: Option<String>,
+    pub mcp_token_present: bool,
+    pub url_ok: Option<bool>,
+    pub url_detail: String,
+    pub token_ok: Option<bool>,
+    pub token_detail: String,
+    pub hub_origin: Option<String>,
+    pub bridge_id: Option<String>,
 }
 
 // ------------------------------------------------------------- app updates (09-04)
@@ -555,7 +584,9 @@ pub fn run() {
     tauri::Builder::default()
         // Single-instance FIRST (the template registers it before everything): the callback runs
         // whenever a second BridgeManager launches, and two instances on one host would race
-        // pairing and the schtasks calls.
+        // pairing and the schtasks calls. A second launch may carry the callback link (Windows
+        // hands a deeplink to the new argv); its code parks in the pending slot, then the window
+        // the link arrived for is focused.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(win) = app.get_webview_window("main") {
                 let _ = win.unminimize();
@@ -597,9 +628,7 @@ pub fn run() {
             install_update,
             report_event,
             app_version,
-            tunnel_login,
-            tunnel_login_state,
-            open_url
+            installed_config
         ])
         .setup(|app| {
             // Managed here (not passed to a window builder): a `State<'_, T>` resolves only against
@@ -634,19 +663,6 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::login_url;
-
-    #[test]
-    fn the_login_link_is_extracted_from_cloudflareds_output_line() {
-        assert_eq!(
-            login_url("Please open the following URL and log in with your Cloudflare account:"),
-            None
-        );
-        let line = "https://dash.cloudflare.com/argotunnel?aud=&callback=https%3A%2F%2Fwssignal.cloudflare.com%2Fargotunnel%3Fkey%3Dsecret";
-        assert_eq!(login_url(line).as_deref(), Some(line));
-        assert_eq!(
-            login_url("see \"https://dash.cloudflare.com/argotunnel?x=1\" for the login").as_deref(),
-            Some("https://dash.cloudflare.com/argotunnel?x=1")
-        );
-    }
+    // The pairing surface's tests live in commands::pair (the slot and extract_callback left with
+    // the callback-link flow, reverted 2026-11-29 to the typed-code pairing).
 }

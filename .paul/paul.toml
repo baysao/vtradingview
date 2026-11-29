@@ -12,18 +12,21 @@ source = "https://chrisai.cv/skool"
 name = "v0.3 Bridge platform"
 version = "0.3.0"
 status = "in_progress"
-phases = 2
+phases = 3
 
 [phase]
-number = 9
-name = "Bridge manager app"
-status = "in_progress"
-plans_completed = 2
+number = 10
+name = "Auto tunnel and callback pairing"
+status = "applying"
+plans_completed = 1
 
 [loop]
 position = "APPLY"
-# Not a calendar wait: the hold is the owner's host session (DEBT-047, blocking phase-09-exit).
-# Clear this pair when Task 2's observation records land in 09-03-SUMMARY.md.
+plan = "10-03"
+plan_path = "phases/10-auto-tunnel-pairing/10-03-PLAN.md"
+# The hold pair below is NOT this loop's hold: it is phase 09's owner host session
+# (DEBT-047, blocking phase-09-exit). Clear it when the observation records land in
+# 09-03-SUMMARY.md.
 hold_until = "2026-12-04T00:00:00+07:00"
 hold_reason = "Owner runs the manager install on 103.93.92.204, one `cloudflared tunnel login`, then the four phase-08 checkpoint observations (DEBT-047); the agent cannot reach that host."
 
@@ -31,6 +34,6 @@ hold_reason = "Owner runs the manager install on 103.93.92.204, one `cloudflared
 groom = true
 
 [stats]
-total_plans = 24
-total_phases = 9
-last_activity = "2026-11-27T22:50:00+07:00"
+total_plans = 29
+total_phases = 10
+last_activity = "2026-11-28T21:58:00+07:00"

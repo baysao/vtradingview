@@ -126,6 +126,7 @@ pub fn script_hash(body: &str) -> String {
 pub struct CspSet {
     default: HeaderValue,
     per_file: HashMap<PathBuf, HeaderValue>,
+    https_origin: bool,
 }
 
 impl CspSet {
@@ -136,7 +137,11 @@ impl CspSet {
         let default = header(&policy(&[], false, https_origin));
         let mut per_file = HashMap::new();
         let Ok(dir) = std::fs::read_dir(root) else {
-            return CspSet { default, per_file };
+            return CspSet {
+                default,
+                per_file,
+                https_origin,
+            };
         };
         let mut files: Vec<PathBuf> = dir
             .filter_map(|e| e.ok())
@@ -159,7 +164,27 @@ impl CspSet {
                 header(&policy(&hashes, gis, https_origin)),
             );
         }
-        CspSet { default, per_file }
+        CspSet {
+            default,
+            per_file,
+            https_origin,
+        }
+    }
+
+    /// Adds script hashes to the default policy — the one every route-served body carries (the
+    /// `HeaderPolicy` layer built from `CspSet::default`): 10-01's courier page (`/mt5/pair`)
+    /// lives in the route table, not the static dir, so [`CspSet::scan`] cannot discover its
+    /// inline script. Without the hash in `script-src`, the browser blocks the page's deeplink
+    /// redirect. Empty input changes nothing.
+    pub fn with_script_hashes(self, hashes: &[String]) -> CspSet {
+        if hashes.is_empty() {
+            return self;
+        }
+        CspSet {
+            default: header(&policy(hashes, false, self.https_origin)),
+            per_file: self.per_file,
+            https_origin: self.https_origin,
+        }
     }
 
     /// The policy for a file relative to the static root: its own, or the default.

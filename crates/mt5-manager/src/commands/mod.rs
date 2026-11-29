@@ -13,7 +13,7 @@ pub use control::{control, ControlOutcome, SvcAction, SvcName, TaskState};
 pub use install::{install_stack, InstallOutcome, InstallPaths};
 pub use pair::{pair, PairOutcome, PairedBridge};
 pub use revoke::revoke;
-pub use status::{status, EdgeHealth, StatusReport};
+pub use status::{status, EdgeHealth, StatusReport, TunnelState};
 
 use crate::http::HttpError;
 use crate::runner::CmdResult;

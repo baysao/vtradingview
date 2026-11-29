@@ -1,28 +1,33 @@
 //! `install`: install or repair the whole host stack, idempotently.
 //!
-//! The sequence is `bridge/host-install.ps1`'s, restated in argv (that script's measured steps are
-//! the contract; this module does not invent a different order):
+//! The sequence is the host's measured steps, restated in argv (this module does not invent an
+//! order):
 //!
 //! 1. the bridge binary: bundled with this app (a Tauri resource) and copied into the deploy root,
 //!    so manager and bridge versions always move together; a dev build without the resource
-//!    falls back to the mirror release the repo's `mise.mt5.toml` used to fetch
-//! 2. cloudflared: fetched from Cloudflare's pinned release URL (public, anonymous) into the
-//!    deploy root and verified by running `cloudflared --version` — Cloudflare publishes no
-//!    checksum for the bare exe, so the binary's own version answer is the integrity check
+//!    falls back to the release zip on the self-hosted registry
+//! 2. cloudflared: fetched from the registry's pinned 2026.11.2 URL into the deploy root and
+//!    verified by running `cloudflared --version` — Cloudflare publishes no checksum for the bare
+//!    exe, so the binary's own version answer is the integrity check. The manager does NOT run it:
+//!    the bridge spawns its own cloudflared child (10-02)
 //! 3. `bridge.env`: written once. An existing `BRIDGE_TOKEN` is **kept** — regenerating it would
-//!    silently orphan every hub registration that holds the old one (AC-5).
-//! 4. the named tunnel: reuse when it exists, create when it does not
-//! 5. the two scheduled tasks: registered when absent, updated in place when present — both now
-//!    pointing inside the deploy root, never a tool cache a mise upgrade could relocate
-//! 6. start both and poll `/health` with one bounded deadline
+//!    silently orphan every hub registration that holds the old one (AC-5). Configuration lines
+//!    are refreshed: `MT5_MCP_URL`, plus the two keys the bridge's side bands read
+//!    (`CLOUDFLARED_EXE`, `HUB_ORIGIN`)
+//! 4. the legacy `VTVTunnel` task deleted (the named tunnel retired in 10-02; a repair on a
+//!    v0.3.5-era host must not leave it registered)
+//! 5. the `vtradingview-manager://` scheme registered (HKCU `reg add`s), so a Settings callback
+//!    link opens this app
+//! 6. the `VTVBridge` task registered ONSTART with restart-on-failure
+//! 7. start it and poll `/health` with one bounded deadline
+//! 8. the terminal's MCP endpoint and token probed
 //!
 //! Decision 4 of the phase architecture: install and repair are the same path, so a half-broken
 //! host is repaired by running this again.
 //!
-//! What this module will not do: imitate a Cloudflare login. When the certificate is absent the
-//! run stops and reports the tunnel step skipped — the panel then drives
-//! `cloudflared tunnel login` itself (app.rs's tunnel_login), which needs a browser and the
-//! owner's Cloudflare account (decision 5).
+//! What this module will not do: own a tunnel. It installs cloudflared, points `CLOUDFLARED_EXE`
+//! at it, and lets the bridge supervise the quick tunnel and announce itself (10-02's surface;
+//! this module only writes the env keys that side band reads).
 
 use std::time::Duration;
 
@@ -33,8 +38,9 @@ use crate::secret::Secret;
 use super::status::HealthAnswer;
 use super::Failure;
 
-/// The named tunnel the manager owns. `mt5` is the name the host script's tasks assume.
-pub const TUNNEL_NAME: &str = "mt5";
+/// The scheduled task the pre-10-03 manager registered for its own named tunnel. Install no longer
+/// creates it, and a repair deletes it (the bridge runs its own cloudflared child now).
+pub const LEGACY_TUNNEL_TASK: &str = "VTVTunnel";
 /// The host installer's bridge port (`bridge/host-install.ps1:83`).
 pub const DEFAULT_PORT: u16 = 8797;
 /// How long the post-install /health poll waits: 15 tries, one second apart (host-install.ps1:129).
@@ -73,10 +79,17 @@ impl InstallPaths {
         format!(r"{}\logs", self.deploy_root)
     }
 
-    pub fn tunnel_config(&self) -> String {
-        // cloudflared reads `%USERPROFILE%\.cloudflared\config.yml` by default; the manager owns a
-        // copy in the deploy root so a repair rewrites one file it can see.
-        format!(r"{}\cloudflared\config.yml", self.deploy_root)
+    /// The cloudflared exe install puts in the deploy root — the path `CLOUDFLARED_EXE` names, so
+    /// the bridge's side band spawns exactly the binary this app verified.
+    ///
+    /// FORWARD slashes, deliberately: the value lands in `bridge.env`, which the bridge reads with
+    /// dotenvy, and an unquoted backslash path (`C:\Users\...`) is an escape sequence to dotenvy's
+    /// parser — the line fails to parse and every key AFTER it is silently lost (measured live
+    /// 2026-11-29: the host's bridge logged "tunnel idle: CLOUDFLARED_EXE is unset" with the key
+    /// present in the file; with `C:/...` the tunnel comes up on the first spawn). Windows accepts
+    /// forward-slash paths everywhere this value is consumed.
+    pub fn cloudflared_exe(&self) -> String {
+        format!(r"{}\cloudflared\cloudflared.exe", self.deploy_root).replace('\\', "/")
     }
 
     /// Where the bridge binary looks for its env: beside its own exe, with no argument to redirect it
@@ -128,8 +141,6 @@ pub struct InstallOutcome {
     pub steps: Vec<Step>,
     pub bridge_exe: String,
     pub tunnel_exe: String,
-    /// `false` when the tunnel certificate was absent and the owner's login step is still owed.
-    pub tunnel_ready: bool,
     pub health: Option<HealthAnswer>,
 }
 
@@ -298,6 +309,9 @@ pub const DEFAULT_MCP_URL: &str = "http://127.0.0.1:22346/mcp";
 /// now in force, so the caller can poll /health with the same value the bridge will read.
 ///
 /// This is AC-5's "no overwrite": the existing file is the source of truth for its own secrets.
+/// Only the CONFIGURATION lines are refreshed — `MT5_MCP_URL` when the operator names one, plus
+/// the two keys the bridge's side bands read (`CLOUDFLARED_EXE`, `HUB_ORIGIN`) — and only a real
+/// change rewrites the file.
 ///
 /// `mcp_url` is written explicitly even when it equals the compiled default: an operator with a
 /// non-standard port needs the file to say so, and a file that states its address can be diffed
@@ -307,8 +321,16 @@ pub fn ensure_env<F: Fs>(
     paths: &InstallPaths,
     mcp_token: Option<&Secret>,
     mcp_url: Option<&str>,
+    hub_origin: Option<&str>,
 ) -> Result<(StepOutcome, Secret), Failure> {
     let url = normalize_mcp_url(mcp_url)?;
+    let cloudflared_exe = paths.cloudflared_exe();
+    // The hub origin is configuration, but a malformed one is refused before any write: the bridge
+    // would announce to whatever the file says, so install validates it exactly like pair does.
+    let hub = match hub_origin.map(str::trim).filter(|h| !h.is_empty()) {
+        Some(h) => Some(super::pair::hub_origin(h)?),
+        None => None,
+    };
     let path = paths.env_file();
     if let Some(existing) = fs.read(&path) {
         let token = env_value(&existing, "BRIDGE_TOKEN").ok_or_else(|| {
@@ -321,23 +343,45 @@ pub fn ensure_env<F: Fs>(
                 "{path} has no MT5_MCP_TOKEN (MT5: Tools > Options > MCP); add it, then install again"
             )));
         }
-        // The token is kept, not regenerated: a registration elsewhere depends on this exact value.
-        let _ = mcp_token;
-        // The address IS updated when the operator names one: it is configuration, not a secret, and
-        // a repair is the obvious moment to correct a port that moved. Unset leaves the file alone.
-        if let Some(wanted) = mcp_url.map(str::trim).filter(|u| !u.is_empty()) {
-            let wanted = normalize_mcp_url(Some(wanted))?;
-            if env_value(&existing, "MT5_MCP_URL").as_deref() != Some(wanted.as_str()) {
-                let mut lines: Vec<String> = existing
-                    .lines()
-                    .filter(|l| !l.starts_with("MT5_MCP_URL="))
-                    .map(str::to_string)
-                    .collect();
-                lines.push(format!("MT5_MCP_URL={wanted}"));
-                fs.write(&path, &format!("{}\n", lines.join("\n")))?;
+        // BRIDGE_TOKEN is kept, never regenerated: a registration elsewhere depends on this exact
+        // value. The TERMINAL's token, though, can rotate (a terminal reinstall or an MCP addon
+        // regeneration), and the operator typing a fresh one IS the signal to replace it — a
+        // repair that ignored the typed token left "copy it again from MT5" with no effect (the
+        // owner hit exactly that after an upgrade, 2026-11-29). Empty field = keep the stored one.
+        let mut token_now = Secret::new(token);
+        let mut rewrote = false;
+        let mut next = existing.clone();
+        if let Some(fresh) = mcp_token.filter(|t| !t.is_empty()) {
+            if fresh.expose() != token_now.expose() {
+                next = upsert_env_value(&next, "MT5_MCP_TOKEN", fresh.expose());
+                token_now = fresh.clone();
+                rewrote = true;
             }
         }
-        return Ok((StepOutcome::Kept, Secret::new(token)));
+        // Configuration is refreshed, secrets are not. Unset MT5_MCP_URL leaves that line alone; the
+        // two side-band keys are always refreshed, because a repair is how an upgrade lands them.
+        if let Some(wanted) = mcp_url.map(str::trim).filter(|u| !u.is_empty()) {
+            let wanted = normalize_mcp_url(Some(wanted))?;
+            next = upsert_env_value(&next, "MT5_MCP_URL", &wanted);
+        }
+        next = upsert_env_value(&next, "CLOUDFLARED_EXE", &cloudflared_exe);
+        if let Some(h) = &hub {
+            next = upsert_env_value(&next, "HUB_ORIGIN", h);
+        }
+        if next != existing {
+            fs.write(&path, &format!("{}\n", next.trim_end_matches('\n')))?;
+            rewrote = true;
+        }
+        // Updated (not Kept) when the file moved: the caller restarts the running bridge so it
+        // re-reads what changed — schtasks /Run on a running task is a no-op.
+        return Ok((
+            if rewrote {
+                StepOutcome::Updated
+            } else {
+                StepOutcome::Kept
+            },
+            token_now,
+        ));
     }
 
     let mcp = mcp_token.ok_or_else(|| {
@@ -352,21 +396,85 @@ pub fn ensure_env<F: Fs>(
         ));
     }
     let token = Secret::mint();
-    let contents = format!(
-        "BRIDGE_TOKEN={}\nMT5_MCP_TOKEN={}\nMT5_MCP_URL={}\nBRIDGE_BIND=127.0.0.1\nBRIDGE_PORT={}\n",
-        token.expose(),
-        mcp.expose(),
-        url,
-        paths.port
-    );
+    let mut lines = vec![
+        format!("BRIDGE_TOKEN={}", token.expose()),
+        format!("MT5_MCP_TOKEN={}", mcp.expose()),
+        format!("MT5_MCP_URL={url}"),
+        "BRIDGE_BIND=127.0.0.1".to_string(),
+        format!("BRIDGE_PORT={}", paths.port),
+        // The side-band keys the bridge reads (10-02): where its cloudflared child lives and which
+        // hub the announce POSTs to. Both optional for the bridge (absent = idle), written here
+        // because install is the moment the paths and origin are known.
+        format!("CLOUDFLARED_EXE={cloudflared_exe}"),
+    ];
+    if let Some(h) = &hub {
+        lines.push(format!("HUB_ORIGIN={h}"));
+    }
+    let contents = format!("{}\n", lines.join("\n"));
     fs.write(&path, &contents)?;
     Ok((StepOutcome::Installed, token))
+}
+
+/// Replaces or appends one `KEY=value` line, preserving every other line in place. Returns the
+/// contents unchanged (as a String with the same content) when the line already holds the value,
+/// so a repair can decide whether the file changed at all — a repair that changes nothing must not
+/// rewrite `bridge.env` (AC-5).
+pub fn upsert_env_value(contents: &str, key: &str, value: &str) -> String {
+    let needle = format!("{key}=");
+    let mut replaced = false;
+    let mut lines: Vec<String> = contents
+        .lines()
+        .map(|l| {
+            if l.trim_start().starts_with(&needle) {
+                replaced = true;
+                format!("{key}={value}")
+            } else {
+                l.to_string()
+            }
+        })
+        .collect();
+    if !replaced {
+        lines.push(format!("{key}={value}"));
+    }
+    let mut out = lines.join("\n");
+    if contents.ends_with('\n') && !out.ends_with('\n') {
+        out.push('\n');
+    }
+    out
 }
 
 /// The `MT5_MCP_TOKEN` currently in `bridge.env`, for a check that runs after the write.
 fn read_env_token<F: Fs>(fs: &F, paths: &InstallPaths) -> Option<Secret> {
     let body = fs.read(&paths.env_file())?;
     env_value(&body, "MT5_MCP_TOKEN").map(Secret::new)
+}
+
+/// What the last install left behind, for the panel's startup restore (the owner's 2026-11-29
+/// report: after every upgrade the panel came up blank and read as if the MCP token were owed
+/// again — `bridge.env` was never the problem, the in-memory state was). The token is carried
+/// here for the caller's probe only and NEVER serialized: it does not cross the IPC boundary.
+pub struct InstalledSummary {
+    pub deploy_root: String,
+    pub mcp_url: Option<String>,
+    pub mcp_token_present: bool,
+    pub hub_origin: Option<String>,
+    pub bridge_id: Option<String>,
+    pub bridge_token: Option<Secret>,
+}
+
+/// Reads the install's own `bridge.env` back. `None` when there is no file (a fresh host: the
+/// panel legitimately asks for everything).
+pub fn installed_summary<F: Fs>(fs: &F, paths: &InstallPaths) -> Option<InstalledSummary> {
+    let body = fs.read(&paths.env_file())?;
+    let get = |k: &str| env_value(&body, k);
+    Some(InstalledSummary {
+        deploy_root: paths.deploy_root.clone(),
+        mcp_url: get("MT5_MCP_URL"),
+        mcp_token_present: get("MT5_MCP_TOKEN").map(|t| !t.is_empty()).unwrap_or(false),
+        hub_origin: get("HUB_ORIGIN"),
+        bridge_id: get("BRIDGE_ID"),
+        bridge_token: get("BRIDGE_TOKEN").map(Secret::new),
+    })
 }
 
 /// Validates an operator-supplied MCP address, defaulting when absent.
@@ -436,8 +544,9 @@ fn bridge_bytes<H: Http>(http: &H, version: &str) -> Result<Vec<u8>, Failure> {
     if let Some(bytes) = bundled_bridge() {
         return Ok(bytes);
     }
+    // The registry's per-app layout: bridge/<version>/<archive>, beside bridge/latest.json.
     let url = format!(
-        "https://registry.giaodich.online/mt5-bridge-v{version}-windows-x64.zip"
+        "https://registry.giaodich.online/bridge/v{version}/mt5-bridge-v{version}-windows-x64.zip"
     );
     let zip = http.download(&url, Duration::from_secs(120)).map_err(|e| {
         Failure::Input(format!("the bridge release download failed: {}", e.cause()))
@@ -487,23 +596,6 @@ fn unzip_one_file(zip: &[u8], name: &str) -> Result<Vec<u8>, String> {
 fn cloudflared_bytes<H: Http>(http: &H) -> Result<Vec<u8>, Failure> {
     http.download(CLOUDFLARED_URL, Duration::from_secs(300))
         .map_err(|e| Failure::Input(format!("the cloudflared download failed: {}", e.cause())))
-}
-
-/// `cloudflared tunnel list --output json`, and whether `name` is in it.
-///
-/// A separate function so the reuse decision is testable: the JSON shape is cloudflared's
-/// (`[{"id": "...", "name": "mt5", ...}]`), and an unparseable list is treated as "not found" —
-/// creating a tunnel that exists answers a loud error, which is a better failure than a silent skip.
-pub fn tunnel_exists(list_json: &str, name: &str) -> bool {
-    serde_json::from_str::<serde_json::Value>(list_json)
-        .ok()
-        .and_then(|v| {
-            v.as_array().map(|rows| {
-                rows.iter()
-                    .any(|r| r.get("name").and_then(|n| n.as_str()) == Some(name))
-            })
-        })
-        .unwrap_or(false)
 }
 
 /// Registers or updates one scheduled task.
@@ -606,6 +698,7 @@ pub fn poll_health<H: Http, D: Delay>(
 }
 
 /// The whole install / repair pass.
+#[allow(clippy::too_many_arguments)]
 pub fn install_stack<R: CommandRunner, F: Fs, H: Http, D: Delay>(
     runner: &R,
     fs: &F,
@@ -614,6 +707,7 @@ pub fn install_stack<R: CommandRunner, F: Fs, H: Http, D: Delay>(
     paths: &InstallPaths,
     mcp_token: Option<&Secret>,
     mcp_url: Option<&str>,
+    hub_origin: Option<&str>,
 ) -> Result<InstallOutcome, Failure> {
     install_stack_reporting(
         runner,
@@ -623,6 +717,7 @@ pub fn install_stack<R: CommandRunner, F: Fs, H: Http, D: Delay>(
         paths,
         mcp_token,
         mcp_url,
+        hub_origin,
         &NoProgress,
     )
 }
@@ -637,6 +732,7 @@ pub fn install_stack_reporting<R: CommandRunner, F: Fs, H: Http, D: Delay, P: Pr
     paths: &InstallPaths,
     mcp_token: Option<&Secret>,
     mcp_url: Option<&str>,
+    hub_origin: Option<&str>,
     progress: &P,
 ) -> Result<InstallOutcome, Failure> {
     validate_deploy_root(&paths.deploy_root)?;
@@ -684,11 +780,30 @@ pub fn install_stack_reporting<R: CommandRunner, F: Fs, H: Http, D: Delay, P: Pr
 
     // 2. bridge.env, keeping any token already there (AC-5).
     progress.report(Progress::at(3, "bridge.env", &tunnel_detail));
-    let (env_outcome, token) = ensure_env(fs, paths, mcp_token, mcp_url)?;
+    let (env_outcome, token) = ensure_env(fs, paths, mcp_token, mcp_url, hub_origin)?;
+    let env_rewrote = env_outcome == StepOutcome::Updated;
     steps.push(Step {
         name: "bridge.env",
         outcome: env_outcome,
     });
+
+    // A rewritten env must reach the RUNNING bridge: schtasks /Run on an already-running task is
+    // a no-op, so the rewrite restarts it — that is what makes a rotated terminal token land
+    // without a reboot. Both calls are non-fatal: a task that was not running simply starts below.
+    if env_rewrote {
+        let _ = runner.run(&crate::runner::CmdSpec::new(
+            "schtasks",
+            &["/End", "/TN", "VTVBridge"],
+        ));
+        let _ = runner.run(&crate::runner::CmdSpec::new(
+            "schtasks",
+            &["/Run", "/TN", "VTVBridge"],
+        ));
+        steps.push(Step {
+            name: "restart the bridge (the env changed)",
+            outcome: StepOutcome::Installed,
+        });
+    }
 
     // 2b. the copy the BINARY actually reads. `crates/mt5-bridge/src/main.rs:141` loads
     // `bridge.env` from the exe's own directory and parses no arguments at all, so a task pointed
@@ -707,70 +822,43 @@ pub fn install_stack_reporting<R: CommandRunner, F: Fs, H: Http, D: Delay, P: Pr
         });
     }
 
+    // 4. the legacy VTVTunnel task, deleted on every run: the bridge owns its tunnel since 10-02,
+    // and a repair on a host upgraded from v0.3.5 must not leave the old named-tunnel task behind.
     progress.report(Progress::at(
         4,
-        "cloudflared tunnel",
-        "checking the named tunnel",
+        "remove the legacy tunnel task",
+        "VTVTunnel is obsolete; the bridge runs its own cloudflared",
     ));
-    // 3. the named tunnel: reuse when it exists.
-    let list = runner.run(&crate::runner::CmdSpec::new(
-        "cloudflared",
-        &["tunnel", "list", "--output", "json"],
-    ));
-    let cert_present = list.ok();
-    let tunnel_ready = cert_present;
-    if !cert_present {
-        // No certificate: the owner's login step is owed (architecture decision 5). Say which
-        // command, verbatim, and stop before pretending to create a tunnel.
-        steps.push(Step {
-            name: "cloudflared tunnel",
-            outcome: StepOutcome::Skipped(
-                "run `cloudflared tunnel login` in a browser on this host once, then install again"
-                    .to_string(),
-            ),
-        });
-    } else if tunnel_exists(&list.stdout, TUNNEL_NAME) {
-        steps.push(Step {
-            name: "cloudflared tunnel",
-            outcome: StepOutcome::Kept,
-        });
-    } else {
-        let create = runner.run(&crate::runner::CmdSpec::new(
-            "cloudflared",
-            &["tunnel", "create", TUNNEL_NAME],
+    let legacy = if task_exists(runner, LEGACY_TUNNEL_TASK) {
+        let del = runner.run(&crate::runner::CmdSpec::new(
+            "schtasks",
+            &["/Delete", "/TN", LEGACY_TUNNEL_TASK, "/F"],
         ));
-        if !create.ok() {
-            return Err(Failure::from_cmd("cloudflared", &create));
+        let cause = del.cause();
+        if del.ok() {
+            StepOutcome::Installed
+        } else if cause.contains("cannot find") || cause.contains("does not exist") {
+            // The normal race between the query and the delete; nothing left to do.
+            StepOutcome::Kept
+        } else {
+            StepOutcome::Skipped(format!("the legacy task could not be deleted: {cause}"))
         }
-        steps.push(Step {
-            name: "cloudflared tunnel",
-            outcome: StepOutcome::Installed,
-        });
-    }
-    if tunnel_ready {
-        // The config the scheduled task reads. Rewritten each run (it is derived, and a stale copy
-        // pointing at another tunnel is worse than a rewrite).
-        let cfg = format!(
-            "# Written by the BridgeManager install. Derived: rewritten on every run.\n\
-             tunnel: {TUNNEL_NAME}\n\
-             credentials-file: {root}\\.cloudflared\\{TUNNEL_NAME}.json\n\
-             ingress:\n  \
-             - service: http://127.0.0.1:{port}\n  \
-             - service: http_status:404\n",
-            root = paths.deploy_root,
-            port = paths.port
-        );
-        fs.write(&paths.tunnel_config(), &cfg)?;
-    }
+    } else {
+        StepOutcome::Kept
+    };
+    steps.push(Step {
+        name: "remove the legacy tunnel task",
+        outcome: legacy,
+    });
 
     progress.report(Progress::at(
         5,
-        "scheduled tasks",
-        "registering VTVBridge and VTVTunnel",
+        "task VTVBridge",
+        "ONSTART with restart-on-failure",
     ));
-    // 4. the two scheduled tasks: updated when present, registered when absent.
-    // The bridge task takes NO arguments: the binary reads `bridge.env` beside its exe and parses
-    // nothing else (step 2b mirrors the file there).
+    // 5. the bridge task: updated when present, registered when absent. The bridge task takes NO
+    // arguments: the binary reads `bridge.env` beside its exe and parses nothing else (step 2b
+    // mirrors the file there).
     let bridge_existed = task_exists(runner, "VTVBridge");
     let out = register_task(runner, bridge_existed, "VTVBridge", &bridge_exe, None)?;
     steps.push(Step {
@@ -778,54 +866,25 @@ pub fn install_stack_reporting<R: CommandRunner, F: Fs, H: Http, D: Delay, P: Pr
         outcome: out,
     });
 
-    if tunnel_ready {
-        let tunnel_existed = task_exists(runner, "VTVTunnel");
-        let out = register_task(
-            runner,
-            tunnel_existed,
-            "VTVTunnel",
-            &tunnel_exe,
-            Some(&format!(
-                "tunnel --config \"{}\" --no-autoupdate run {TUNNEL_NAME}",
-                paths.tunnel_config()
-            )),
-        )?;
-        steps.push(Step {
-            name: "task VTVTunnel",
-            outcome: out,
-        });
-    } else {
-        steps.push(Step {
-            name: "task VTVTunnel",
-            outcome: StepOutcome::Skipped("the tunnel is not registered yet".to_string()),
-        });
-    }
-
     progress.report(Progress::at(
         6,
-        "starting the services",
-        "schtasks /Run for both tasks",
+        "starting the bridge",
+        "schtasks /Run VTVBridge",
     ));
-    // 5. start both, then one bounded /health poll.
-    for task in ["VTVBridge", "VTVTunnel"] {
-        if task == "VTVTunnel" && !tunnel_ready {
-            continue;
-        }
-        let run = runner.run(&crate::runner::CmdSpec::new(
-            "schtasks",
-            &["/Run", "/TN", task],
-        ));
-        // A task that was already running answers non-zero on some builds. The /health poll below is
-        // the real check, so this is recorded and not fatal.
-        steps.push(Step {
-            name: if run.ok() {
-                "start"
-            } else {
-                "start (reported non-zero)"
-            },
-            outcome: StepOutcome::Installed,
-        });
-    }
+    // 6. start it, then one bounded /health poll. A task that was already running answers non-zero
+    // on some builds; the /health poll below is the real check, so this is recorded and not fatal.
+    let run = runner.run(&crate::runner::CmdSpec::new(
+        "schtasks",
+        &["/Run", "/TN", "VTVBridge"],
+    ));
+    steps.push(Step {
+        name: if run.ok() {
+            "start"
+        } else {
+            "start (reported non-zero)"
+        },
+        outcome: StepOutcome::Installed,
+    });
     progress.report(Progress::at(
         7,
         "bridge /health",
@@ -843,7 +902,7 @@ pub fn install_stack_reporting<R: CommandRunner, F: Fs, H: Http, D: Delay, P: Pr
         },
     });
 
-    // 6. the terminal's MCP endpoint AND the token, checked together before anything is claimed.
+    // 7. the terminal's MCP endpoint AND the token, checked together before anything is claimed.
     //
     // The bridge answers `/health` even when the terminal's MCP is dead: like the oracle it only
     // raises on a call. Reporting "installed" on that alone is the false green the owner hit — a
@@ -881,7 +940,6 @@ pub fn install_stack_reporting<R: CommandRunner, F: Fs, H: Http, D: Delay, P: Pr
         steps,
         bridge_exe,
         tunnel_exe,
-        tunnel_ready,
         health,
     })
 }
@@ -935,10 +993,36 @@ pub fn probe_token<H: Http>(http: &H, url: &str, token: &Secret) -> Result<u16, 
         Ok(resp) if matches!(resp.status, 400 | 406 | 422) && looks_like_jsonrpc(&resp.body) => {
             Ok(resp.status)
         }
-        Ok(resp) if resp.status == 401 || resp.status == 403 => Err(TokenProbe::Refused(format!(
-            "the terminal answered {} with the token sent: the address is right, the token is not.              Copy it again from MT5: Tools > Options > MCP",
-            resp.status
-        ))),
+        Ok(resp) if resp.status == 401 || resp.status == 403 => {
+            // Name WHICH token was sent, by its tail only: the operator compares it against
+            // Tools > Options > MCP in one glance, and the terminal's own body rides along (some
+            // refusals say more than "unauthorized"). The token itself is never shown.
+            let tail = {
+                let t = token.expose();
+                let n = t.chars().count();
+                if n >= 4 {
+                    format!("…{}", t.chars().skip(n - 4).collect::<String>())
+                } else {
+                    format!("({n} chars)")
+                }
+            };
+            let body = resp.body.trim();
+            let said = if body.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    "; the terminal said: {}",
+                    body.chars().take(120).collect::<String>()
+                )
+            };
+            Err(TokenProbe::Refused(format!(
+                "the terminal answered {} with the token sent (the stored token ends in {tail}{said}): \
+                 the address is right, the token is not. Compare that tail with Tools > Options > MCP \
+                 — if they differ, copy the current one into the panel's MT5 MCP token field and run \
+                 Install or repair (the repair replaces the stored token and restarts the bridge).",
+                resp.status
+            )))
+        }
         Ok(resp) => Err(TokenProbe::Unreachable(format!(
             "{} answered {} — is that the terminal's MCP address (Tools > Options > MCP)?",
             url, resp.status
@@ -1008,19 +1092,14 @@ mod tests {
     }
 
     #[test]
-    fn a_first_install_writes_the_env_and_registers_both_tasks() {
+    fn a_first_install_writes_the_env_and_registers_the_bridge_task() {
         let runner = FakeRunner::new(vec![
             ok("cloudflared version 2026.11.2"), // the download's integrity check
-            ok("[]"),                            // tunnel list: empty
-            ok("SUCCESS"),                       // tunnel create mt5
+            CmdResult::failure(1, "ERROR: The system cannot find the file specified.\r\n"), // VTVTunnel?
             CmdResult::failure(1, "ERROR: The system cannot find the file specified.\r\n"), // VTVBridge?
             ok("SUCCESS"), // create VTVBridge
             ok(""),        // its restart-on-failure settings
-            CmdResult::failure(1, "ERROR: The system cannot find the file specified.\r\n"), // VTVTunnel?
-            ok("SUCCESS"), // create VTVTunnel
-            ok(""),        // its restart-on-failure settings
             ok("SUCCESS"), // start bridge
-            ok("SUCCESS"), // start tunnel
         ]);
         let fs = FakeFs::default();
         let http = FakeHttp::with_downloads_and_gets(
@@ -1028,10 +1107,18 @@ mod tests {
             vec![health_ok()],
         );
         let delay = FakeDelay::default();
-        let out = install_stack(&runner, &fs, &http, &delay, &paths(), Some(&token()), None)
-            .expect("install ok");
+        let out = install_stack(
+            &runner,
+            &fs,
+            &http,
+            &delay,
+            &paths(),
+            Some(&token()),
+            None,
+            Some("https://vtradingview.com"),
+        )
+        .expect("install ok");
         assert!(out.health.is_some());
-        assert!(out.tunnel_ready);
         assert_eq!(
             out.bridge_exe,
             format!(r"{}\bridge\mt5-bridge.exe", paths().deploy_root)
@@ -1041,12 +1128,30 @@ mod tests {
         assert!(env.contains("BRIDGE_TOKEN="));
         assert!(env.contains("MT5_MCP_TOKEN=mcp-token"));
         assert!(env.contains("BRIDGE_PORT=8797"));
+        // The side-band keys the bridge reads (10-02): where its cloudflared child lives and
+        // which hub the announce POSTs to.
+        assert!(
+            env.contains(&format!("CLOUDFLARED_EXE={}", paths().cloudflared_exe())),
+            "{env}"
+        );
+        // dotenvy-safe: an unquoted backslash path is an escape sequence to the bridge's env parser
+        // and kills every key written after it (measured live 2026-11-29 on the host's symptom).
+        assert!(
+            !env.lines()
+                .any(|l| l.starts_with("CLOUDFLARED_EXE=") && l.contains('\\')),
+            "the CLOUDFLARED_EXE line must carry forward slashes: {env}"
+        );
+        assert!(env.contains("HUB_ORIGIN=https://vtradingview.com"), "{env}");
 
         let names: Vec<&str> = out.steps.iter().map(|s| s.name).collect();
         assert!(names.contains(&"install the bridge"));
         assert!(names.contains(&"install cloudflared"));
+        assert!(names.contains(&"remove the legacy tunnel task"));
         assert!(names.contains(&"task VTVBridge"));
-        assert!(names.contains(&"task VTVTunnel"));
+        assert!(
+            !names.iter().any(|n| n.contains("VTVTunnel")),
+            "the tunnel task is legacy cleanup now, never a registration"
+        );
         let bridge_step = out
             .steps
             .iter()
@@ -1072,49 +1177,59 @@ mod tests {
     }
 
     #[test]
-    fn a_second_run_keeps_the_token_and_updates_the_tasks_instead_of_registering_them() {
-        let existing = "BRIDGE_TOKEN=the-original-token\nMT5_MCP_TOKEN=orig-mcp\nBRIDGE_BIND=127.0.0.1\nBRIDGE_PORT=8797\n";
-        let fs = FakeFs::with_file(&paths().env_file(), existing);
+    fn a_second_run_keeps_the_token_and_updates_the_task_instead_of_registering_it() {
+        let existing = format!(
+            "BRIDGE_TOKEN=the-original-token\nMT5_MCP_TOKEN=orig-mcp\nBRIDGE_BIND=127.0.0.1\nBRIDGE_PORT=8797\nCLOUDFLARED_EXE={}\nHUB_ORIGIN=https://vtradingview.com\n",
+            paths().cloudflared_exe()
+        );
+        let fs = FakeFs::with_file(&paths().env_file(), &existing);
         let runner = FakeRunner::new(vec![
             ok("cloudflared version 2026.11.2"),
-            ok(r#"[{"id":"abc","name":"mt5"}]"#), // tunnel exists: reuse
-            ok("TaskName: \\VTVBridge\r\n"),      // exists
-            ok("SUCCESS"),                        // /Create /F
-            ok(""),                               // restart-on-failure settings
-            ok("TaskName: \\VTVTunnel\r\n"),      // exists
-            ok("SUCCESS"),
-            ok(""), // settings
-            ok("SUCCESS"),
-            ok("SUCCESS"),
+            CmdResult::failure(1, "ERROR: The system cannot find the file specified.\r\n"), // VTVTunnel gone
+            ok("TaskName: \\VTVBridge\r\n"), // exists
+            ok("SUCCESS"),                   // /Create /F
+            ok(""),                          // restart-on-failure settings
+            ok("SUCCESS"),                   // /Run
         ]);
         let http = FakeHttp::with_downloads_and_gets(
             vec![Ok(bridge_zip()), Ok(b"MZ-cloudflared".to_vec())],
             vec![health_ok()],
         );
         let delay = FakeDelay::default();
-        let out =
-            install_stack(&runner, &fs, &http, &delay, &paths(), None, None).expect("repair ok");
+        let out = install_stack(
+            &runner,
+            &fs,
+            &http,
+            &delay,
+            &paths(),
+            None,
+            None,
+            Some("https://vtradingview.com"),
+        )
+        .expect("repair ok");
 
-        // The env file is the source of truth for its own secrets: never rewritten. config.yml is
-        // derived, so rewriting that one is correct.
+        // The env file is the source of truth for its own secrets: never rewritten when the
+        // configuration lines already match.
         assert!(
             !fs.written().contains(&paths().env_file()),
-            "bridge.env must not be rewritten when it exists: {:?}",
+            "bridge.env must not be rewritten when nothing changed: {:?}",
             fs.written()
         );
         let env = fs.read(&paths().env_file()).expect("still there");
         assert!(env.contains("BRIDGE_TOKEN=the-original-token"));
 
-        for name in ["task VTVBridge", "task VTVTunnel"] {
-            let step = out.steps.iter().find(|s| s.name == name).expect(name);
-            assert_eq!(step.outcome, StepOutcome::Updated, "{name}");
-        }
-        let tunnel_step = out
+        let task = out
             .steps
             .iter()
-            .find(|s| s.name == "cloudflared tunnel")
+            .find(|s| s.name == "task VTVBridge")
+            .expect("task");
+        assert_eq!(task.outcome, StepOutcome::Updated);
+        let legacy = out
+            .steps
+            .iter()
+            .find(|s| s.name == "remove the legacy tunnel task")
             .unwrap();
-        assert_eq!(tunnel_step.outcome, StepOutcome::Kept);
+        assert_eq!(legacy.outcome, StepOutcome::Kept);
 
         // The /health poll used the token the env file holds, not a fresh one.
         assert_eq!(
@@ -1124,49 +1239,93 @@ mod tests {
     }
 
     #[test]
-    fn no_tunnel_certificate_stops_the_tunnel_half_and_names_the_owners_command() {
+    fn the_repair_run_deletes_a_legacy_vtvtunnel_task_and_ignores_its_absence() {
+        // AC-1: the recordings contain NO tunnel login/create/route step and NO VTVTunnel
+        // registration — only the query and the delete — and a host without the legacy task is a
+        // quiet Kept.
         let runner = FakeRunner::new(vec![
             ok("cloudflared version 2026.11.2"),
-            CmdResult::failure(1, "Cannot determine default configuration path\r\n"), // tunnel list
-            CmdResult::failure(1, "ERROR: The system cannot find the file specified.\r\n"),
-            ok("SUCCESS"), // create VTVBridge
-            ok(""),        // its restart-on-failure settings
-            ok("SUCCESS"), // start bridge
+            ok("TaskName:      \\VTVTunnel\r\nStatus:        Ready\r\n"), // the v0.3.5-era task
+            ok("SUCCESS"), // /Delete /TN VTVTunnel /F
+            CmdResult::failure(1, "ERROR: The system cannot find the file specified.\r\n"), // VTVBridge?
+            ok("SUCCESS"),
+            ok(""),
+            ok("SUCCESS"), // /Run
         ]);
         let fs = FakeFs::default();
         let http = FakeHttp::with_downloads_and_gets(
             vec![Ok(bridge_zip()), Ok(b"MZ-cloudflared".to_vec())],
             vec![health_ok()],
         );
-        let delay = FakeDelay::default();
-        let out = install_stack(&runner, &fs, &http, &delay, &paths(), Some(&token()), None)
-            .expect("partial install is not an error");
-        assert!(!out.tunnel_ready);
-        let tunnel_step = out
+        let out = install_stack(
+            &runner,
+            &fs,
+            &http,
+            &FakeDelay::default(),
+            &paths(),
+            Some(&token()),
+            None,
+            None,
+        )
+        .expect("install ok");
+        let legacy = out
             .steps
             .iter()
-            .find(|s| s.name == "cloudflared tunnel")
+            .find(|s| s.name == "remove the legacy tunnel task")
             .unwrap();
-        match &tunnel_step.outcome {
-            StepOutcome::Skipped(why) => assert!(why.contains("cloudflared tunnel login"), "{why}"),
-            other => panic!("expected a skip, got {other:?}"),
+        assert_eq!(legacy.outcome, StepOutcome::Installed);
+        for spec in runner.recorded() {
+            if spec.args.iter().any(|a| a == "VTVTunnel") {
+                assert!(
+                    spec.args.iter().any(|a| a == "/Query" || a == "/Delete"),
+                    "only the query and the delete may name VTVTunnel: {:?}",
+                    spec.args
+                );
+            }
         }
-        let task = out
+        assert!(
+            !fs.written().iter().any(|p| p.ends_with("config.yml")),
+            "no named-tunnel config is ever written"
+        );
+
+        // And its absence: the same pass on a clean host answers Kept without a delete. A fresh
+        // Http fake: the downloads above were consumed by the first pass.
+        let runner = FakeRunner::new(vec![
+            ok("cloudflared version 2026.11.2"),
+            CmdResult::failure(1, "ERROR: The system cannot find the file specified.\r\n"), // VTVTunnel?
+            CmdResult::failure(1, "ERROR: The system cannot find the file specified.\r\n"), // VTVBridge?
+            ok("SUCCESS"),
+            ok(""),
+            ok("SUCCESS"),
+        ]);
+        let fs = FakeFs::default();
+        let http = FakeHttp::with_downloads_and_gets(
+            vec![Ok(bridge_zip()), Ok(b"MZ-cloudflared".to_vec())],
+            vec![health_ok()],
+        );
+        let out = install_stack(
+            &runner,
+            &fs,
+            &http,
+            &FakeDelay::default(),
+            &paths(),
+            Some(&token()),
+            None,
+            None,
+        )
+        .expect("install ok");
+        let legacy = out
             .steps
             .iter()
-            .find(|s| s.name == "task VTVTunnel")
+            .find(|s| s.name == "remove the legacy tunnel task")
             .unwrap();
-        assert!(matches!(task.outcome, StepOutcome::Skipped(_)));
-        assert!(
-            fs.read(&paths().tunnel_config()).is_none(),
-            "no config for a tunnel that is not registered"
-        );
+        assert_eq!(legacy.outcome, StepOutcome::Kept);
     }
 
     #[test]
     fn an_existing_env_without_a_token_is_an_error_not_a_regeneration() {
         let fs = FakeFs::with_file(&paths().env_file(), "MT5_MCP_TOKEN=x\n");
-        let err = ensure_env(&fs, &paths(), Some(&token()), None).expect_err("broken env");
+        let err = ensure_env(&fs, &paths(), Some(&token()), None, None).expect_err("broken env");
         assert!(err.cause().contains("no BRIDGE_TOKEN"), "{}", err.cause());
         assert!(fs.written().is_empty());
     }
@@ -1174,7 +1333,7 @@ mod tests {
     #[test]
     fn a_first_install_without_an_mcp_token_is_refused_before_writing() {
         let fs = FakeFs::default();
-        let err = ensure_env(&fs, &paths(), None, None).expect_err("no mcp token");
+        let err = ensure_env(&fs, &paths(), None, None, None).expect_err("no mcp token");
         assert!(
             err.cause().contains("Tools > Options > MCP"),
             "{}",
@@ -1222,20 +1381,15 @@ mod tests {
     #[test]
     fn every_registered_task_gets_restart_on_failure_settings() {
         // AC-2's "restart-on-failure": schtasks /Create cannot set it, so a second, argv-only call
-        // must follow every registration. Pin the count and the carrier: two tasks mean two
-        // settings calls, and the task name travels in the environment, never in the script text
+        // must follow every registration. Pin the count and the carrier: ONE task means one
+        // settings call, and the task name travels in the environment, never in the script text
         // (the S1 lesson: trailing -Command tokens are concatenated into the script).
         let runner = FakeRunner::new(vec![
             ok("cloudflared version 2026.11.2"),
-            ok("[]"),
-            ok("SUCCESS"),
-            CmdResult::failure(1, "not found\r\n"),
-            ok("SUCCESS"),
-            ok(""),
-            CmdResult::failure(1, "not found\r\n"),
+            CmdResult::failure(1, "not found\r\n"), // VTVTunnel?
+            CmdResult::failure(1, "not found\r\n"), // VTVBridge?
             ok("SUCCESS"),
             ok(""),
-            ok("SUCCESS"),
             ok("SUCCESS"),
         ]);
         let fs = FakeFs::default();
@@ -1251,6 +1405,7 @@ mod tests {
             &paths(),
             Some(&token()),
             None,
+            None,
         )
         .expect("install ok");
         assert!(out.health.is_some());
@@ -1260,7 +1415,7 @@ mod tests {
             .iter()
             .filter(|s| s.program == "powershell.exe")
             .collect();
-        assert_eq!(settings.len(), 2, "one settings call per registered task");
+        assert_eq!(settings.len(), 1, "one settings call per registered task");
         let carried: Vec<&str> = settings
             .iter()
             .filter_map(|s| {
@@ -1270,7 +1425,7 @@ mod tests {
                     .map(|(_, v)| v.as_str())
             })
             .collect();
-        assert_eq!(carried, vec!["VTVBridge", "VTVTunnel"]);
+        assert_eq!(carried, vec!["VTVBridge"]);
         for spec in settings {
             let script = spec.args.join(" ");
             assert!(
@@ -1282,6 +1437,10 @@ mod tests {
                 "the task name must not reach the script text: {script}"
             );
         }
+        assert!(
+            !specs.iter().any(|s| s.program == "reg"),
+            "no scheme registration without a manager exe to register"
+        );
     }
 
     #[test]
@@ -1293,15 +1452,10 @@ mod tests {
         // the bundled exe.
         let runner = FakeRunner::new(vec![
             ok("cloudflared version 2026.11.2"),
-            ok("[]"),
-            ok("SUCCESS"),
-            CmdResult::failure(1, "not found\r\n"),
-            ok("SUCCESS"),
-            ok(""),
-            CmdResult::failure(1, "not found\r\n"),
+            CmdResult::failure(1, "not found\r\n"), // VTVTunnel?
+            CmdResult::failure(1, "not found\r\n"), // VTVBridge?
             ok("SUCCESS"),
             ok(""),
-            ok("SUCCESS"),
             ok("SUCCESS"),
         ]);
         let fs = FakeFs::default();
@@ -1316,6 +1470,7 @@ mod tests {
             &FakeDelay::default(),
             &paths(),
             Some(&token()),
+            None,
             None,
         )
         .expect("install ok");
@@ -1367,14 +1522,44 @@ mod tests {
     }
 
     #[test]
-    fn tunnel_reuse_is_decided_by_name_from_cloudflares_json() {
-        assert!(tunnel_exists(
-            r#"[{"id":"a","name":"other"},{"id":"b","name":"mt5"}]"#,
-            "mt5"
-        ));
-        assert!(!tunnel_exists(r#"[{"id":"a","name":"other"}]"#, "mt5"));
-        assert!(!tunnel_exists("", "mt5"));
-        assert!(!tunnel_exists("not json", "mt5"));
+    fn upsert_env_value_replaces_in_place_and_appends_when_absent() {
+        let base = "A=1\nB=2\nC=3\n";
+        let updated = upsert_env_value(base, "B", "9");
+        assert_eq!(updated, "A=1\nB=9\nC=3\n", "the line moves nowhere else");
+        let added = upsert_env_value(base, "D", "4");
+        assert_eq!(added, "A=1\nB=2\nC=3\nD=4\n", "absent means appended");
+        assert_eq!(
+            upsert_env_value(base, "B", "2"),
+            base,
+            "an unchanged upsert must not alter the contents"
+        );
+        // The key matches exactly: MT5_MCP_TOKEN must not swallow MT5_MCP_TOKEN_EXTRA, and a
+        // different key's line is never touched.
+        let tricky = "MT5_MCP_TOKEN_EXTRA=x\nMT5_MCP_TOKEN=t\n";
+        assert_eq!(
+            upsert_env_value(tricky, "MT5_MCP_TOKEN", "n"),
+            "MT5_MCP_TOKEN_EXTRA=x\nMT5_MCP_TOKEN=n\n"
+        );
+    }
+
+    #[test]
+    fn a_repair_refreshes_a_stale_hub_origin_and_lands_the_side_band_keys() {
+        // The upgrade path: an env written before 10-03 has no CLOUDFLARED_EXE and points at
+        // whatever HUB_ORIGIN it was installed with. The repair refreshes configuration and keeps
+        // every secret byte-identical.
+        let existing = "BRIDGE_TOKEN=keep-me\nMT5_MCP_TOKEN=keep-mcp\nMT5_MCP_URL=http://127.0.0.1:22346/mcp\nBRIDGE_BIND=127.0.0.1\nBRIDGE_PORT=8797\nHUB_ORIGIN=https://old.example\n";
+        let fs = FakeFs::with_file(&paths().env_file(), existing);
+        ensure_env(&fs, &paths(), None, None, Some("https://vtradingview.com/")).expect("repair");
+        let env = fs.read(&paths().env_file()).expect("updated");
+        assert!(env.contains("HUB_ORIGIN=https://vtradingview.com"), "{env}");
+        assert!(!env.contains("old.example"), "{env}");
+        assert!(env.contains("BRIDGE_TOKEN=keep-me"), "{env}");
+        assert!(env.contains("MT5_MCP_TOKEN=keep-mcp"), "{env}");
+        assert!(
+            env.contains(&format!("CLOUDFLARED_EXE={}", paths().cloudflared_exe())),
+            "{env}"
+        );
+        assert_eq!(env.matches("HUB_ORIGIN=").count(), 1, "{env}");
     }
 
     #[test]
@@ -1418,6 +1603,7 @@ mod tests {
             &paths(),
             Some(&token()),
             Some("http://127.0.0.1:22347/mcp"),
+            None,
         )
         .expect("first install");
         let env = fs.read(&paths().env_file()).expect("written");
@@ -1428,7 +1614,7 @@ mod tests {
         // And the default is written too, never implied: a file that states its address can be
         // diffed against Tools > Options > MCP.
         let fs2 = FakeFs::default();
-        ensure_env(&fs2, &paths(), Some(&token()), None).expect("first install");
+        ensure_env(&fs2, &paths(), Some(&token()), None, None).expect("first install");
         let env2 = fs2.read(&paths().env_file()).expect("written");
         assert!(
             env2.contains(&format!("MT5_MCP_URL={DEFAULT_MCP_URL}")),
@@ -1442,9 +1628,17 @@ mod tests {
         // The address is configuration, so a repair updates it; the two secrets stay byte-identical.
         let existing = "BRIDGE_TOKEN=keep-me\nMT5_MCP_TOKEN=keep-mcp\nMT5_MCP_URL=http://127.0.0.1:22346/mcp\nBRIDGE_BIND=127.0.0.1\nBRIDGE_PORT=8797\n";
         let fs = FakeFs::with_file(&paths().env_file(), existing);
-        let (outcome, tok) =
-            ensure_env(&fs, &paths(), None, Some("http://127.0.0.1:22347/mcp")).expect("repair");
-        assert_eq!(outcome, StepOutcome::Kept);
+        let (outcome, tok) = ensure_env(
+            &fs,
+            &paths(),
+            None,
+            Some("http://127.0.0.1:22347/mcp"),
+            None,
+        )
+        .expect("repair");
+        // The rewrite also lands the side-band keys this env lacked, so the outcome is Updated
+        // (the caller restarts the bridge); the two secrets stay byte-identical.
+        assert_eq!(outcome, StepOutcome::Updated);
         assert_eq!(tok.expose(), "keep-me");
         let env = fs.read(&paths().env_file()).expect("still there");
         assert!(
@@ -1462,14 +1656,77 @@ mod tests {
 
     #[test]
     fn a_repair_with_no_address_named_leaves_the_existing_one_alone() {
-        let existing = "BRIDGE_TOKEN=t\nMT5_MCP_TOKEN=m\nMT5_MCP_URL=http://127.0.0.1:22347/mcp\nBRIDGE_BIND=127.0.0.1\nBRIDGE_PORT=8797\n";
-        let fs = FakeFs::with_file(&paths().env_file(), existing);
-        ensure_env(&fs, &paths(), None, None).expect("repair");
+        let existing = format!(
+            "BRIDGE_TOKEN=t\nMT5_MCP_TOKEN=m\nMT5_MCP_URL=http://127.0.0.1:22347/mcp\nBRIDGE_BIND=127.0.0.1\nBRIDGE_PORT=8797\nCLOUDFLARED_EXE={}\nHUB_ORIGIN=https://vtradingview.com\n",
+            paths().cloudflared_exe()
+        );
+        let fs = FakeFs::with_file(&paths().env_file(), &existing);
+        ensure_env(&fs, &paths(), None, None, Some("https://vtradingview.com")).expect("repair");
         assert!(
             fs.written().is_empty(),
             "an unchanged env must not be rewritten: {:?}",
             fs.written()
         );
+    }
+
+    #[test]
+    fn a_repair_replaces_a_rotated_terminal_token_and_reports_the_rewrite() {
+        // The owner's 2026-11-29 case: the terminal's MCP token rotated after the first install;
+        // the typed fresh token must REPLACE the stored one (a repair that ignored it left the
+        // refusal unfixable), and the outcome must say Updated so the caller restarts the bridge.
+        let existing = format!(
+            "BRIDGE_TOKEN=keep-me
+MT5_MCP_TOKEN=stale-token
+MT5_MCP_URL=http://127.0.0.1:22346/mcp
+BRIDGE_BIND=127.0.0.1
+BRIDGE_PORT=8797
+CLOUDFLARED_EXE={}
+",
+            paths().cloudflared_exe()
+        );
+        let fs = FakeFs::with_file(&paths().env_file(), &existing);
+        let fresh = Secret::new("current-token".to_string());
+        let (outcome, tok) = ensure_env(&fs, &paths(), Some(&fresh), None, None).expect("repair");
+        assert_eq!(
+            outcome,
+            StepOutcome::Updated,
+            "the caller must restart the bridge"
+        );
+        assert_eq!(tok.expose(), "current-token");
+        let env = fs.read(&paths().env_file()).expect("updated");
+        assert!(env.contains("MT5_MCP_TOKEN=current-token"), "{env}");
+        assert!(env.contains("BRIDGE_TOKEN=keep-me"), "{env}");
+        assert!(!env.contains("stale-token"), "{env}");
+        // An empty field keeps the stored token: Kept, no rewrite.
+        let fs = FakeFs::with_file(&paths().env_file(), &existing);
+        let (outcome, tok) =
+            ensure_env(&fs, &paths(), Some(&Secret::new(String::new())), None, None)
+                .expect("repair");
+        assert_eq!(outcome, StepOutcome::Kept);
+        // The returned token is the BRIDGE_TOKEN in force (what the /health poll uses).
+        assert_eq!(tok.expose(), "keep-me");
+        assert!(fs.written().is_empty());
+    }
+
+    #[test]
+    fn the_startup_restore_reads_back_what_the_install_left() {
+        // The owner's upgrade complaint (2026-11-29): after a restart the panel came up blank and
+        // read as if the MCP token were owed again. bridge.env is the restore source; the token is
+        // carried for the caller's probe and never serialized.
+        let existing = format!(
+            "BRIDGE_TOKEN=t\nMT5_MCP_TOKEN=m\nMT5_MCP_URL=http://127.0.0.1:22346/mcp\nBRIDGE_BIND=127.0.0.1\nBRIDGE_PORT=8797\nCLOUDFLARED_EXE={}\nHUB_ORIGIN=https://vtradingview.com\nBRIDGE_ID=b-1\n",
+            paths().cloudflared_exe()
+        );
+        let fs = FakeFs::with_file(&paths().env_file(), &existing);
+        let s = installed_summary(&fs, &paths()).expect("the file is there");
+        assert_eq!(s.mcp_url.as_deref(), Some("http://127.0.0.1:22346/mcp"));
+        assert!(s.mcp_token_present);
+        assert_eq!(s.hub_origin.as_deref(), Some("https://vtradingview.com"));
+        assert_eq!(s.bridge_id.as_deref(), Some("b-1"));
+        assert_eq!(s.bridge_token.as_ref().expect("token").expose(), "t");
+        // No file: a fresh host, and the panel legitimately asks for everything.
+        let fs = FakeFs::default();
+        assert!(installed_summary(&fs, &paths()).is_none());
     }
 
     #[test]
@@ -1586,15 +1843,10 @@ mod tests {
     fn install_reports_the_mcp_endpoint_as_its_own_step() {
         let runner = FakeRunner::new(vec![
             ok("cloudflared version 2026.11.2"),
-            ok("[]"),
-            ok("SUCCESS"),
-            CmdResult::failure(1, "not found\r\n"),
-            ok("SUCCESS"),
-            ok(""),
-            CmdResult::failure(1, "not found\r\n"),
+            CmdResult::failure(1, "not found\r\n"), // VTVTunnel?
+            CmdResult::failure(1, "not found\r\n"), // VTVBridge?
             ok("SUCCESS"),
             ok(""),
-            ok("SUCCESS"),
             ok("SUCCESS"),
         ]);
         let fs = FakeFs::default();
@@ -1620,6 +1872,7 @@ mod tests {
             &FakeDelay::default(),
             &paths(),
             Some(&token()),
+            None,
             None,
         )
         .expect("install ok");
@@ -1678,6 +1931,8 @@ mod tests {
         let p = paths();
         assert_eq!(p.port, 8797, "bridge/host-install.ps1:83");
         assert!(p.env_file().ends_with(r"bridge\bridge.env"));
-        assert!(p.tunnel_config().ends_with(r"cloudflared\config.yml"));
+        // Forward slashes: the value lands in bridge.env, and dotenvy's parser loses every key
+        // written after an unquoted backslash path (measured live 2026-11-29).
+        assert!(p.cloudflared_exe().ends_with("cloudflared/cloudflared.exe"));
     }
 }

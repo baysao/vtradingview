@@ -64,13 +64,14 @@ fn the_local_window_gets_exactly_the_app_commands() {
             // rejection. It writes nothing and touches nothing — it only forwards what the panel
             // already saw to Rustrak.
             "allow-report-event".to_string(),
-            // The tunnel-login flow: start and observe the interactive
-            // `cloudflared tunnel login`, open its link in the default browser, plus the running
-            // version the panel paints over its static build-time line.
+            // The running version the panel paints over its static build-time line.
             "allow-app-version".to_string(),
-            "allow-tunnel-login".to_string(),
-            "allow-tunnel-login-state".to_string(),
-            "allow-open-url".to_string(),
+            // The pairing callback (10-03): read-and-consume of the pending code the deep-link
+            // handler (or the single-instance replay) parked. The slot bridges the cold-start gap
+            // between process start and webview load (AC-3).
+            // The startup restore (the owner's upgrade complaint): what the last install left
+            // behind, with the MCP verdicts probed server-side — the token never crosses IPC.
+            "allow-installed-config".to_string(),
         ]
     );
 }
@@ -178,6 +179,13 @@ fn mutation_control_the_permission_list_is_read_from_the_file_not_a_constant() {
     // Proves the assertions above bite: a widened file must change what `permissions()` returns.
     // (The real mutation is recorded in the SUMMARY: add one permission, watch this suite fail.)
     let perms = permissions();
-    assert_eq!(perms.len(), 15);
-    assert!(perms.iter().all(|p| p.starts_with("allow-")));
+    // 10-03's arithmetic: 15 grants minus the retired trio (tunnel-login, tunnel-login-state,
+    // open-url) plus allow-pair-callback-peek = 13 allow-* grants, and the deep-link plugin's
+    // default permission is the one non-command entry the capability carries.
+    let allows = perms.iter().filter(|p| p.starts_with("allow-")).count();
+    assert_eq!(allows, 13);
+    assert_eq!(perms.len(), 13, "13 allow-* grants, no plugin surface");
+    assert!(perms
+        .iter()
+        .all(|p| p.starts_with("allow-") || p == "deep-link:default"));
 }

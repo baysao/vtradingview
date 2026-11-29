@@ -5,23 +5,19 @@
 // Behind `gui` because a plain `cargo test` must not need tauri-build at all (AC-1).
 fn main() {
     #[cfg(feature = "gui")]
-    tauri_build::try_build(
-        tauri_build::Attributes::new().app_manifest(
-            tauri_build::AppManifest::new()
-                .commands(&[
-                    "pair",
-                    "install",
-                    "control",
-                    "status",
-                    "revoke",
-                    "report_event",
-                    "app_version",
-                    "tunnel_login",
-                    "tunnel_login_state",
-                    "open_url",
-                ]),
-        ),
-    )
+    tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
+        tauri_build::AppManifest::new().commands(&[
+            "pair",
+            "install",
+            "control",
+            "status",
+            "revoke",
+            "report_event",
+            "app_version",
+            "pair_callback_peek",
+            "installed_config",
+        ]),
+    ))
     .expect("failed to run tauri-build");
 
     // Without `gui` there is nothing to generate; the domain tests do not read the generated ACL.

@@ -1,0 +1,87 @@
+   Compiling mt5-bridge v0.3.0 (C:\Users\Dell\project\trade\open-source-tradingview\crates\mt5-bridge)
+    Finished `dev` profile [unoptimized] target(s) in 1.51s
+== pass plain: fake :23910, rust :23911, python :23912 ==
+PASS /health
+PASS /symbols
+PASS /bars M1 default
+PASS /bars M1 limit=3
+PASS /bars M1 limit=99999
+PASS /bars M1 to
+PASS /bars M5 default
+PASS /bars M5 limit=3
+PASS /bars M5 limit=99999
+PASS /bars M5 to
+PASS /bars M15 default
+PASS /bars M15 limit=3
+PASS /bars M15 limit=99999
+PASS /bars M15 to
+PASS /bars M30 default
+PASS /bars M30 limit=3
+PASS /bars M30 limit=99999
+PASS /bars M30 to
+PASS /bars H1 default
+PASS /bars H1 limit=3
+PASS /bars H1 limit=99999
+PASS /bars H1 to
+PASS /bars H4 default
+PASS /bars H4 limit=3
+PASS /bars H4 limit=99999
+PASS /bars H4 to
+PASS /bars D1 default
+PASS /bars D1 limit=3
+PASS /bars D1 limit=99999
+PASS /bars D1 to
+PASS /wait after=empty
+PASS /bars ERRX
+PASS wait after=current
+DIFFER: 33/33 cases identical, 0 differences
+pass plain differ exit=0
+.paul/runs/check-mt5c.sh: line 25: 63174 Killed                     MT5_MCP_TOKEN=fake-tok-0803 python -I "$ROOT/.paul/runs/fake_mcp_terminal.py" --port "$FAKE_PORT" > "$FAKE_LOG" 2>&1
+.paul/runs/check-mt5c.sh: line 25: 63180 Killed                     BRIDGE_TOKEN="$TOKEN" MT5_MCP_TOKEN=fake-tok-0803 MT5_MCP_URL="http://127.0.0.1:$FAKE_PORT/mcp" BRIDGE_PORT="$RUST_PORT" BRIDGE_STATE_DIR="$RUN" "$BIN" > "$RUST_LOG" 2>&1
+.paul/runs/check-mt5c.sh: line 91: 63181 Killed                     BRIDGE_TOKEN="$TOKEN" MT5_MCP_TOKEN=fake-tok-0803 MT5_MCP_URL="http://127.0.0.1:$FAKE_PORT/mcp" BRIDGE_PORT="$PY_PORT" BRIDGE_STATE_DIR="$RUN" python -I "$RUN/mt5_bridge_oracle.py" > "$PY_LOG" 2>&1
+== pass sse: fake :24282, rust :24283, python :24284 ==
+PASS /health
+PASS /symbols
+PASS /bars M1 default
+PASS /bars M1 limit=3
+PASS /bars M1 limit=99999
+PASS /bars M1 to
+PASS /bars M5 default
+PASS /bars M5 limit=3
+PASS /bars M5 limit=99999
+PASS /bars M5 to
+PASS /bars M15 default
+PASS /bars M15 limit=3
+PASS /bars M15 limit=99999
+PASS /bars M15 to
+PASS /bars M30 default
+PASS /bars M30 limit=3
+PASS /bars M30 limit=99999
+PASS /bars M30 to
+PASS /bars H1 default
+PASS /bars H1 limit=3
+PASS /bars H1 limit=99999
+PASS /bars H1 to
+PASS /bars H4 default
+PASS /bars H4 limit=3
+PASS /bars H4 limit=99999
+PASS /bars H4 to
+PASS /bars D1 default
+PASS /bars D1 limit=3
+PASS /bars D1 limit=99999
+PASS /bars D1 to
+PASS /wait after=empty
+PASS /bars ERRX
+PASS wait after=current
+DIFFER: 33/33 cases identical, 0 differences
+pass sse differ exit=0
+.paul/runs/check-mt5c.sh: line 25: 63197 Killed                     MT5_MCP_TOKEN=fake-tok-0803 python -I "$ROOT/.paul/runs/fake_mcp_terminal.py" --port "$FAKE_PORT" > "$FAKE_LOG" 2>&1
+.paul/runs/check-mt5c.sh: line 25: 63203 Killed                     BRIDGE_TOKEN="$TOKEN" MT5_MCP_TOKEN=fake-tok-0803 MT5_MCP_URL="http://127.0.0.1:$FAKE_PORT/mcp" BRIDGE_PORT="$RUST_PORT" BRIDGE_STATE_DIR="$RUN" "$BIN" > "$RUST_LOG" 2>&1
+.paul/runs/check-mt5c.sh: line 100: 63204 Killed                     BRIDGE_TOKEN="$TOKEN" MT5_MCP_TOKEN=fake-tok-0803 MT5_MCP_URL="http://127.0.0.1:$FAKE_PORT/mcp" BRIDGE_PORT="$PY_PORT" BRIDGE_STATE_DIR="$RUN" python -I "$RUN/mt5_bridge_oracle.py" > "$PY_LOG" 2>&1
+== pass errors: fake :24662, rust :24663, python :24664 ==
+logged-out health  rust: {"ok":true,"server":null,"pollers":0,"offset_s":0,"offset_src":"terminal server time","measured_at":1795877597}
+logged-out health  python: {"ok": true, "server": null, "pollers": 0, "offset_s": 0, "offset_src": "terminal server time", "measured_at": 1795877597}
+ERRX-CASE-OK logged-out /health identical
+MT5C-OK both passes identical, 0 differences
+.paul/runs/check-mt5c.sh: line 25: 63220 Killed                     MT5_MCP_TOKEN=fake-tok-0803 python -I "$ROOT/.paul/runs/fake_mcp_terminal.py" --port "$FAKE_PORT" > "$FAKE_LOG" 2>&1
+.paul/runs/check-mt5c.sh: line 25: 63226 Killed                     BRIDGE_TOKEN="$TOKEN" MT5_MCP_TOKEN=fake-tok-0803 MT5_MCP_URL="http://127.0.0.1:$FAKE_PORT/mcp" BRIDGE_PORT="$RUST_PORT" BRIDGE_STATE_DIR="$RUN" "$BIN" > "$RUST_LOG" 2>&1

@@ -13,7 +13,7 @@
 use std::time::{Duration, Instant};
 
 use crate::http::{Http, HEALTH_TIMEOUT};
-use crate::runner::CommandRunner;
+use crate::runner::{CommandRunner, Fs};
 use crate::secret::Secret;
 
 use super::control::{query, SvcName, TaskState};
@@ -66,13 +66,55 @@ pub enum EdgeHealth {
     NotConfigured,
 }
 
+/// The bridge's own tunnel, read from the state file it writes (10-02's contract:
+/// `.bridge_tunnel` beside the bridge exe, JSON `{url, updated_at, respawns}` with `last_error`
+/// added on a 422). The manager no longer owns a tunnel, so it mirrors what the bridge reports
+/// instead of querying one.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub struct TunnelState {
+    /// The current trycloudflare URL; `None` while the bridge has not run its tunnel yet.
+    pub url: Option<String>,
+    pub updated_at: Option<String>,
+    pub respawns: Option<u64>,
+    /// The hub's last refusal, verbatim (AC-5: a 422 reads as its exact cause); the bridge clears
+    /// it on the next success.
+    pub last_error: Option<String>,
+}
+
+impl TunnelState {
+    /// The state file's contents as the panel sees them. An unparseable body is an EMPTY state,
+    /// never a tunnel that is up: a torn write must not read as a working tunnel. An empty `url`
+    /// (the bridge writes `""` while disconnected) is `None` for the same reason.
+    pub fn parse(body: &str) -> Self {
+        serde_json::from_str::<serde_json::Value>(body)
+            .ok()
+            .map(|v| Self {
+                url: v
+                    .get("url")
+                    .and_then(|x| x.as_str())
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string),
+                updated_at: v
+                    .get("updated_at")
+                    .and_then(|x| x.as_str())
+                    .map(str::to_string),
+                respawns: v.get("respawns").and_then(|x| x.as_u64()),
+                last_error: v
+                    .get("last_error")
+                    .and_then(|x| x.as_str())
+                    .map(str::to_string),
+            })
+            .unwrap_or_default()
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StatusReport {
     pub local: Result<HealthAnswer, String>,
     pub bridge_task: TaskReport,
-    pub tunnel_task: TaskReport,
+    pub tunnel: TunnelState,
     pub edge: EdgeHealth,
-    /// Total time the sweep took, so the panel can say when it was measured.
+    /// Total time the sweep took, so the panel can date its own numbers.
     pub elapsed_ms: u64,
 }
 
@@ -156,16 +198,24 @@ fn https_only(raw: &str) -> Result<(), Failure> {
 }
 
 /// The whole sweep. A failing part is reported, never fatal: the panel must show what it knows.
-pub fn status<H: Http, R: CommandRunner>(
+///
+/// `tunnel_file` is the bridge's `.bridge_tunnel` path; `None` (or a missing file) is the
+/// bridge-idle state — "tunnel not started yet", not an error toast (AC-5).
+pub fn status<H: Http, R: CommandRunner, F: Fs>(
     http: &H,
     runner: &R,
+    fs: &F,
+    tunnel_file: Option<&str>,
     endpoints: &Endpoints,
     token: &Secret,
 ) -> StatusReport {
     let started = Instant::now();
     let local = local_health(http, endpoints.bridge_port, token);
     let bridge_task = task_report(runner, SvcName::Bridge);
-    let tunnel_task = task_report(runner, SvcName::Tunnel);
+    let tunnel = match tunnel_file.and_then(|p| fs.read(p)) {
+        Some(body) => TunnelState::parse(&body),
+        None => TunnelState::default(),
+    };
     let edge = match &endpoints.edge_url {
         Some(u) => edge_health(http, u, token),
         None => EdgeHealth::NotConfigured,
@@ -173,7 +223,7 @@ pub fn status<H: Http, R: CommandRunner>(
     StatusReport {
         local,
         bridge_task,
-        tunnel_task,
+        tunnel,
         edge,
         elapsed_ms: started.elapsed().as_millis() as u64,
     }
@@ -204,7 +254,7 @@ pub fn normalized_hub(hub_url: &str) -> Result<String, Failure> {
 mod tests {
     use super::*;
     use crate::http::{Fake, HttpError, HttpResponse};
-    use crate::runner::{CmdResult, Fake as FakeRunner};
+    use crate::runner::{CmdResult, Fake as FakeRunner, FakeFs};
 
     fn token() -> Secret {
         Secret::new("tok".to_string())
@@ -294,8 +344,8 @@ mod tests {
     }
 
     #[test]
-    fn a_full_sweep_reports_all_four_answers_even_when_the_bridge_is_down() {
-        // local /health times out; edge answers 200; both tasks Running.
+    fn a_full_sweep_reports_every_answer_even_when_the_bridge_is_down() {
+        // local /health times out; edge answers 200; the bridge task Running; the state file read.
         let http = Fake::with_gets(vec![
             Err(HttpError::Timeout),
             Ok(HttpResponse {
@@ -303,32 +353,49 @@ mod tests {
                 body: health_body(),
             }),
         ]);
-        let runner = FakeRunner::new(vec![running(), running()]);
+        let runner = FakeRunner::new(vec![running()]);
+        let fs = FakeFs::with_file(
+            r"C:\v\bridge\.bridge_tunnel",
+            r#"{"url":"https://x.trycloudflare.com","updated_at":"2026-11-28T14:00:00Z","respawns":2}"#,
+        );
         let ep = Endpoints {
             bridge_port: 8797,
             edge_url: Some("https://edge.example".to_string()),
         };
-        let r = status(&http, &runner, &ep, &token());
+        let r = status(
+            &http,
+            &runner,
+            &fs,
+            Some(r"C:\v\bridge\.bridge_tunnel"),
+            &ep,
+            &token(),
+        );
         assert!(r.local.is_err(), "the local half failed as scripted");
         assert_eq!(r.bridge_task.state, TaskState::Running);
-        assert_eq!(r.tunnel_task.state, TaskState::Running);
+        assert_eq!(r.tunnel.url.as_deref(), Some("https://x.trycloudflare.com"));
+        assert_eq!(r.tunnel.respawns, Some(2));
+        assert!(r.tunnel.last_error.is_none());
         assert!(matches!(r.edge, EdgeHealth::Answered(_)));
     }
 
     #[test]
     fn a_task_query_error_is_reported_as_an_error_not_as_missing() {
-        let http = Fake::with_gets(vec![Err(HttpError::Timeout), Err(HttpError::Timeout)]);
-        let runner = FakeRunner::new(vec![
-            CmdResult::failure(5, "ERROR: Access is denied.\r\n"),
-            ready(),
-        ]);
-        let r = status(&http, &runner, &Endpoints::default(), &token());
+        let http = Fake::with_gets(vec![Err(HttpError::Timeout)]);
+        let runner = FakeRunner::new(vec![CmdResult::failure(5, "ERROR: Access is denied.\r\n")]);
+        let r = status(
+            &http,
+            &runner,
+            &FakeFs::default(),
+            None,
+            &Endpoints::default(),
+            &token(),
+        );
         assert_eq!(
             r.bridge_task.error.as_deref(),
             Some("ERROR: Access is denied.")
         );
-        assert!(r.tunnel_task.error.is_none());
-        assert_eq!(r.tunnel_task.state, TaskState::Ready);
+        // No state file either: the tunnel is idle, not down.
+        assert_eq!(r.tunnel, TunnelState::default());
     }
 
     #[test]
@@ -337,10 +404,35 @@ mod tests {
             status: 200,
             body: health_body(),
         })]);
-        let runner = FakeRunner::new(vec![ready(), ready()]);
-        let r = status(&http, &runner, &Endpoints::default(), &token());
+        let runner = FakeRunner::new(vec![ready()]);
+        let r = status(
+            &http,
+            &runner,
+            &FakeFs::default(),
+            None,
+            &Endpoints::default(),
+            &token(),
+        );
         assert_eq!(r.edge, EdgeHealth::NotConfigured);
         assert!(r.local.is_ok());
+    }
+
+    #[test]
+    fn the_tunnel_state_mirrors_the_bridges_state_file_verbatim() {
+        // AC-5: url, respawns and last_error surface verbatim — a 422 refusal reads as its exact
+        // cause. An empty url (the bridge's "not connected") is None, not an empty string.
+        let body = r#"{"url":"https://y.trycloudflare.com","updated_at":"2026-11-28T15:00:00Z","respawns":1,"last_error":"url refused: private address"}"#;
+        let t = TunnelState::parse(body);
+        assert_eq!(t.url.as_deref(), Some("https://y.trycloudflare.com"));
+        assert_eq!(t.respawns, Some(1));
+        assert_eq!(
+            t.last_error.as_deref(),
+            Some("url refused: private address")
+        );
+        let disconnected = TunnelState::parse(r#"{"url":"","respawns":0}"#);
+        assert_eq!(disconnected.url, None);
+        // A torn write is an empty state, never a working tunnel.
+        assert_eq!(TunnelState::parse("not json"), TunnelState::default());
     }
 
     #[test]

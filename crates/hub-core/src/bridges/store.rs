@@ -8,6 +8,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::auth::ids::RevokeHash;
+use crate::bridges::crypto;
 
 /// B1.
 const B1: &str = "INSERT INTO mt5_bridges (id, user_id, label, url, token_enc, symbols_json, last_ok_at, last_error, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)";
@@ -33,10 +34,20 @@ const B8: &str = "SELECT id FROM mt5_bridges WHERE id = $1";
 /// holds that bridge's secret, so the secret IS the authority here — the row cannot be reached
 /// without it.
 const B9: &str = "DELETE FROM mt5_bridges WHERE id = $1";
+/// B10: the announce route's 404-first read (10-01) — the stored URL (the replay check) and the
+/// cached symbols_json (the 200 body's symbol_count). No token here: the unseal is B11's, and it
+/// runs only after this row is known to exist (no unseal work on a guessed id).
+const B10: &str = "SELECT url, symbols_json FROM mt5_bridges WHERE id = $1";
+/// B11: the sealed bridge token, for the announce credential check. The helper opens the seal and
+/// compares in constant time; the plaintext never leaves the process.
+const B11: &str = "SELECT token_enc FROM mt5_bridges WHERE id = $1";
+/// B12: the announce writeback (placeholders ascend in text order, DEBT-012). A successful
+/// announce also stamps `last_ok_at` and clears `last_error` — the bridge just answered.
+const B12: &str = "UPDATE mt5_bridges SET url = $1, symbols_json = $2, last_ok_at = $3, last_error = $4 WHERE id = $5";
 
 /// Every statement this file issues, for the shape test.
 #[cfg(test)]
-pub(crate) const STATEMENTS: &[&str] = &[B1, B2, B3, B4, B5, B6, B7, B8, B9];
+pub(crate) const STATEMENTS: &[&str] = &[B1, B2, B3, B4, B5, B6, B7, B8, B9, B10, B11, B12];
 
 /// What the Settings list shows for one bridge: never the token.
 #[derive(Debug, Clone)]
@@ -246,6 +257,72 @@ pub async fn delete_by_id(pool: &PgPool, bridge_id: Uuid) -> Result<bool, sqlx::
         .map(|r| r.rows_affected() > 0)
 }
 
+/// B10. The announce route's 404-first read: `None` means no bridge carries the id, and the
+/// caller answers 404 before any unseal work (AC-2's ordering).
+pub async fn announce_view(
+    pool: &PgPool,
+    bridge_id: Uuid,
+) -> Result<Option<(String, Option<String>)>, sqlx::Error> {
+    sqlx::query_as::<_, (String, Option<String>)>(B10)
+        .bind(bridge_id)
+        .fetch_optional(pool)
+        .await
+}
+
+/// B11 + constant-time compare. `Ok(true)` when the presented token is exactly this bridge's
+/// sealed one. An unopenable seal cannot authenticate anything, so it is `Ok(false)` and the
+/// caller answers 401 — the announce surface has no 500 answer in its contract.
+pub async fn announce_token_matches(
+    pool: &PgPool,
+    bridge_id: Uuid,
+    key: &[u8; 32],
+    presented: &str,
+) -> Result<bool, sqlx::Error> {
+    let Some((token_enc,)) = sqlx::query_as::<_, (Vec<u8>,)>(B11)
+        .bind(bridge_id)
+        .fetch_optional(pool)
+        .await?
+    else {
+        return Ok(false);
+    };
+    let Ok(plain) = crypto::open(key, &token_enc) else {
+        return Ok(false);
+    };
+    Ok(constant_time_eq(plain.as_bytes(), presented.as_bytes()))
+}
+
+/// Branch-free byte equality: one accumulator folds the lengths and every byte pair, so the
+/// answer leaks no prefix-match position (the announce credential is the bridge's long-lived
+/// token, and a wrong-token probe must not learn how much of it matched).
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    let mut diff = a.len() ^ b.len();
+    for (x, y) in a.iter().zip(b.iter()) {
+        diff |= *x as usize ^ *y as usize;
+    }
+    diff == 0
+}
+
+/// B12: the announce route's writeback. The vetted URL and the fresh symbols cache land with a
+/// stamped `last_ok_at` and a cleared `last_error` (the bridge just answered), B5's success
+/// shape, so the Settings list reads `connected` honestly.
+pub async fn update_url(
+    pool: &PgPool,
+    bridge_id: Uuid,
+    url: &str,
+    symbols_json: Option<&str>,
+    ok_at: chrono::DateTime<chrono::Utc>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(B12)
+        .bind(url)
+        .bind(symbols_json)
+        .bind(ok_at)
+        .bind(Option::<String>::None)
+        .bind(bridge_id)
+        .execute(pool)
+        .await
+        .map(|_| ())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -253,7 +330,7 @@ mod tests {
 
     #[test]
     fn every_store_statement_is_single_table() {
-        assert_eq!(STATEMENTS.len(), 9);
+        assert_eq!(STATEMENTS.len(), 12);
         for s in STATEMENTS {
             let v = sql_shape_violations(s);
             assert!(v.is_empty(), "{s}\n  -> {v:?}");

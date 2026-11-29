@@ -26,15 +26,18 @@ pub enum SvcName {
 }
 
 impl SvcName {
-    /// The scheduled-task name alongside `bridge/host-install.ps1`'s `VTVBridge`/`VTVTunnel`.
+    /// The scheduled-task name. Since 10-02 the tunnel is the bridge's own child: BOTH names map
+    /// to the bridge task, and a tunnel control action restarts the bridge so it respawns
+    /// cloudflared. (The old VTVTunnel task is retired; install deletes it.)
     pub fn task_name(self) -> &'static str {
         match self {
-            SvcName::Bridge => "VTVBridge",
-            SvcName::Tunnel => "VTVTunnel",
+            SvcName::Bridge | SvcName::Tunnel => "VTVBridge",
         }
     }
 
-    /// The image name the kill fallback looks for.
+    /// The image name the kill fallback looks for. A tunnel stop sweeps BOTH processes: the bridge
+    /// owns cloudflared (its kill-on-drop only fires inside the bridge process), so killing the
+    /// bridge from outside can orphan the child — the second sweep is what makes "stopped" true.
     pub fn image(self) -> &'static str {
         match self {
             SvcName::Bridge => "mt5-bridge.exe",
@@ -241,17 +244,41 @@ fn start<R: CommandRunner>(
     }
 }
 
+/// The process sweeps one stop needs, in order. The bridge stops with one sweep; a tunnel stop
+/// sweeps the bridge's own image FIRST (that is the process owning cloudflared) and then the
+/// child itself, because killing the bridge from outside never runs its kill-on-drop.
+fn sweeps(svc: SvcName, needle: &str) -> Vec<(SvcName, String)> {
+    match svc {
+        SvcName::Bridge => vec![(SvcName::Bridge, needle.to_string())],
+        SvcName::Tunnel => vec![
+            (SvcName::Bridge, SvcName::Bridge.image().to_string()),
+            (SvcName::Tunnel, needle.to_string()),
+        ],
+    }
+}
+
+fn sweep<R: CommandRunner>(runner: &R, targets: &[(SvcName, String)]) -> Result<bool, Failure> {
+    let mut any = false;
+    for (svc, needle) in targets {
+        if kill_process(runner, *svc, needle)? {
+            any = true;
+        }
+    }
+    Ok(any)
+}
+
 fn stop<R: CommandRunner>(
     runner: &R,
     svc: SvcName,
     state: TaskState,
     needle: &str,
 ) -> Result<ControlOutcome, Failure> {
+    let targets = sweeps(svc, needle);
     match state {
         TaskState::Missing => {
             // No task, but the process may still be there (started by hand, or the task was
             // deleted under it). The kill fallback is the only thing that can help.
-            if kill_process(runner, svc, needle)? {
+            if sweep(runner, &targets)? {
                 Ok(ControlOutcome::Stopped)
             } else {
                 Ok(ControlOutcome::AlreadyStopped)
@@ -260,7 +287,7 @@ fn stop<R: CommandRunner>(
         TaskState::Ready => {
             // Registered, not running: nothing to end. Still sweep the process, because a
             // half-broken host can have an orphan from a previous run.
-            let _ = kill_process(runner, svc, needle)?;
+            let _ = sweep(runner, &targets)?;
             Ok(ControlOutcome::AlreadyStopped)
         }
         TaskState::Running => {
@@ -269,8 +296,8 @@ fn stop<R: CommandRunner>(
                 return Err(Failure::from_cmd("schtasks", &res));
             }
             // /End asks the task to stop; the child may survive it (the tunnel does, because
-            // cloudflared ignores the console signal). One sweep makes "stopped" true.
-            let _ = kill_process(runner, svc, needle)?;
+            // cloudflared ignores the console signal). The sweep makes "stopped" true.
+            let _ = sweep(runner, &targets)?;
             Ok(ControlOutcome::Stopped)
         }
     }
@@ -322,7 +349,8 @@ mod tests {
         let specs = fake.recorded();
         assert_eq!(specs.len(), 2);
         assert_eq!(specs[0].args[0], "/Query");
-        assert_eq!(specs[1].args, vec!["/Run", "/TN", "VTVTunnel"]);
+        // The tunnel control action restarts the BRIDGE task: the tunnel is the bridge's child.
+        assert_eq!(specs[1].args, vec!["/Run", "/TN", "VTVBridge"]);
     }
 
     #[test]
@@ -360,9 +388,37 @@ mod tests {
 
     #[test]
     fn stop_on_a_ready_task_is_already_stopped_even_after_a_sweep() {
-        let fake = Fake::new(vec![ready(), nothing_killed()]);
+        // A tunnel stop sweeps both processes (the bridge that owns cloudflared, then the child).
+        let fake = Fake::new(vec![ready(), nothing_killed(), nothing_killed()]);
         let out = control(&fake, SvcName::Tunnel, SvcAction::Stop, "needle").expect("ok");
         assert_eq!(out, ControlOutcome::AlreadyStopped);
+    }
+
+    #[test]
+    fn a_tunnel_stop_sweeps_the_bridge_then_cloudflared() {
+        // The bridge owns the cloudflared child (kill-on-drop fires inside the bridge process),
+        // so a tunnel stop sweeps the bridge's image first and the child second — the order the
+        // AC's "the tunnel is the bridge's child" mapping demands.
+        let fake = Fake::new(vec![
+            running(),                     // query VTVBridge
+            CmdResult::success("SUCCESS"), // /End VTVBridge
+            killed("1"),                   // sweep mt5-bridge.exe
+            killed("2"),                   // sweep cloudflared.exe
+        ]);
+        let out = control(&fake, SvcName::Tunnel, SvcAction::Stop, "needle").expect("ok");
+        assert_eq!(out, ControlOutcome::Stopped);
+        let specs = fake.recorded();
+        assert_eq!(specs.len(), 4, "query, /End, two sweeps");
+        let images: Vec<&str> = specs[2..]
+            .iter()
+            .filter_map(|s| {
+                s.env
+                    .iter()
+                    .find(|(k, _)| k == "VTV_IMAGE")
+                    .map(|(_, v)| v.as_str())
+            })
+            .collect();
+        assert_eq!(images, vec!["mt5-bridge.exe", "cloudflared.exe"]);
     }
 
     #[test]
@@ -405,9 +461,10 @@ mod tests {
     #[test]
     fn restart_when_nothing_was_running_still_ends_up_started() {
         let fake = Fake::new(vec![
-            ready(),
-            nothing_killed(),
-            CmdResult::success("SUCCESS"),
+            ready(),                       // query VTVBridge
+            nothing_killed(),              // sweep the bridge
+            nothing_killed(),              // sweep cloudflared
+            CmdResult::success("SUCCESS"), // /Run
         ]);
         let out = control(&fake, SvcName::Tunnel, SvcAction::Restart, "needle").expect("ok");
         assert_eq!(out, ControlOutcome::Restarted);
@@ -441,8 +498,10 @@ mod tests {
 
     #[test]
     fn the_task_names_match_the_host_installer() {
-        // bridge/host-install.ps1:98-99 registers exactly these two names.
+        // 10-03: the bridge task is the only one; the tunnel control action maps onto it because
+        // the tunnel is the bridge's own child (10-02). The old VTVTunnel task is retired and
+        // install deletes it.
         assert_eq!(SvcName::Bridge.task_name(), "VTVBridge");
-        assert_eq!(SvcName::Tunnel.task_name(), "VTVTunnel");
+        assert_eq!(SvcName::Tunnel.task_name(), "VTVBridge");
     }
 }

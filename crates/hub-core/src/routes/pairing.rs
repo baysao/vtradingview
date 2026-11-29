@@ -6,24 +6,29 @@
 //! | `POST /api/me/mt5/pairing-code` | — (session cookie) | 201 `{code, expires_at}` | 401; 503 db |
 //! | `POST /api/me/mt5/pair` | `{code, label, url, token}` | 201 `{id, label, url, symbol_count, connected, revoke_code}` | 401 `code unknown or expired`; 422 `{error: <exact cause>}`; 503 db |
 //! | `POST /api/me/mt5/paired/{id}/revoke` | `{revoke_code}` | 204 | 404 unknown id; 401 wrong secret; 503 db |
+//! | `POST /api/me/mt5/paired/{id}/announce` | `{token, url}` | 200 `{url, symbol_count, connected}` (200 replay when the URL is unchanged) | 404 unknown id; 401 wrong token; 422 `{error: <exact cause>}`; 503 db |
 //!
 //! The split is the phase's own decision: the MINT is session-gated (Settings holds the cookie),
-//! while PAIR and REVOKE are secret-authenticated because their caller is the manager app on the
-//! MT5 host, which holds no browser session (see `routes::gate::is_secret_authenticated`).
+//! while PAIR, REVOKE and ANNOUNCE are secret-authenticated because their caller is the manager
+//! app or the bridge on the MT5 host, which holds no browser session (see
+//! `routes::gate::is_secret_authenticated`).
 //! Pairing runs register's exact vet -> /health -> /symbols -> seal -> insert sequence through
 //! [`super::mt5::register_for_user`], so D-032's guard, its order and its sealed storage hold on
 //! both paths by construction rather than by a second copy free to drift.
 //!
 //! What a secret buys its holder is deliberately narrow: a pairing code registers ONE bridge for
 //! the account that minted it and is spent doing so; a revoke code deletes exactly the bridge it
-//! was issued for. Neither can list, read or test any bridge, and neither mints a session — no
-//! cookie is produced anywhere in this module.
+//! was issued for; the announce token re-points exactly the bridge it belongs to. None of them
+//! can list, read or test any bridge, and none mints a session — no cookie is produced anywhere
+//! in this module. (10-01: the announce credential is the bridge's own BRIDGE_TOKEN, never the
+//! revoke code — a delete-only secret must not become a redirect-and-harvest capability.)
 
 use super::auth::auth_error;
-use super::mt5::{cause_response, db_down, register_for_user};
+use super::mt5::{cause_response, db_down, reannounce, register_for_user, symbol_count_of};
 use crate::auth::ids::{RevokeHash, RevokeSecret};
 use crate::auth::{AuthError, Viewer};
 use crate::bridges::store;
+use crate::feeds::bridge::BridgeId;
 use crate::AppState;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -49,7 +54,7 @@ pub async fn mint(State(st): State<AppState>, viewer: axum::Extension<Viewer>) -
         Viewer::Anonymous => return auth_error(AuthError::SignInRequired),
     };
     let auth = st.auth.as_ref().expect("mounted only when hosted");
-    match auth.mint_pairing_code(member).await {
+    match auth.mint_pairing_code(&member).await {
         Ok((code, expires_at)) => super::json(
             StatusCode::CREATED,
             &json!({ "code": code, "expires_at": expires_at }),
@@ -158,4 +163,84 @@ pub async fn revoke(
         Ok(false) => super::api_error(StatusCode::NOT_FOUND, "not found"),
         Err(e) => db_down(&e),
     }
+}
+
+/// The one refusal text for a wrong announce token, the 401 body's exact words.
+const ANNOUNCE_REFUSED: &str = "token unknown for this bridge";
+
+#[derive(Deserialize)]
+pub struct AnnounceBody {
+    pub token: String,
+    pub url: String,
+}
+
+/// `POST /api/me/mt5/paired/{id}/announce`: the bridge updates its own URL after a tunnel
+/// restart (10-01). The credential is the bridge's own BRIDGE_TOKEN.
+///
+/// The order is the contract: 404 for an unknown id BEFORE any unseal work (a guessed id costs
+/// one indexed read); the presented token joins the redaction set before any log could carry it,
+/// then the constant-time compare answers 401; a stored URL that already equals the announcement
+/// is a 200 replay with no network call and no write; only a changed URL runs register's vet ->
+/// /health -> /symbols middle ([`super::mt5::reannounce`]) and lands in the row. A URL change
+/// also stops the bridge's pinned pollers: they resolved the old address at subscribe time
+/// (D-032c), so the next subscribe re-resolves the fresh row (the probe's measured answer).
+pub async fn announce(
+    State(st): State<AppState>,
+    Path(id): Path<Uuid>,
+    axum::Json(body): axum::Json<AnnounceBody>,
+) -> Response {
+    let auth = st.auth.as_ref().expect("mounted only when hosted");
+    let pool = auth.bridge_pool();
+    let Some((stored_url, symbols_json)) = (match store::announce_view(pool, id).await {
+        Ok(v) => v,
+        Err(e) => return db_down(&e),
+    }) else {
+        return super::api_error(StatusCode::NOT_FOUND, "not found");
+    };
+    // The token is a long-lived secret: into the redaction set before anything could log it.
+    st.logs.add_secret(&body.token);
+    let key = super::mt5::bridge_key(&st);
+    match store::announce_token_matches(pool, id, &key, &body.token).await {
+        Ok(true) => {}
+        Ok(false) => {
+            return super::api_error(StatusCode::UNAUTHORIZED, ANNOUNCE_REFUSED);
+        }
+        Err(e) => return db_down(&e),
+    }
+    // Replay: the tunnel did not move. No network, no write — the cached count answers.
+    if stored_url == body.url {
+        return super::json(
+            StatusCode::OK,
+            &json!({
+                "url": stored_url,
+                "symbol_count": symbol_count_of(symbols_json.as_deref()),
+                "connected": true,
+            }),
+        );
+    }
+    match reannounce(&st, id, &body.url, &body.token).await {
+        Ok(a) => {
+            // The row moved: the pollers pinned to the old address stop, and each stopped
+            // want's viewers get a status frame before their stream ends.
+            st.bridge_pollers.stop_bridge(BridgeId::Named(id));
+            super::json(
+                StatusCode::OK,
+                &json!({
+                    "url": a.url,
+                    "symbol_count": a.symbol_count,
+                    "connected": true,
+                }),
+            )
+        }
+        Err(refusal) if refusal.status == StatusCode::SERVICE_UNAVAILABLE => {
+            auth_error(AuthError::Unavailable(refusal.cause))
+        }
+        Err(refusal) => cause_response(refusal.status, &refusal.cause),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
 }

@@ -106,17 +106,51 @@ let lastStatusAt = 0;
 
 let lastEdgeOk = null;
 
+let lastTunnelError = null;
+
+// The tunnel URL the copy button hands to the clipboard; null until the bridge reports one.
+let tunnelUrlForCopy = null;
+
+// The tunnel card mirrors the bridge's own state file (AC-5): url, respawns and last_error
+// verbatim. A failed announce is a visible state and one toast per NEW cause — never a silent
+// log line and never a toast per poll.
+function paintTunnel(s) {
+  tunnelUrlForCopy = s.tunnel_url || null;
+  const url = $("st-tunnel-url");
+  const detail = $("st-tunnel-detail");
+  if (s.tunnel_url) {
+    url.textContent = s.tunnel_url;
+    url.classList.remove("unknown", "bad");
+    if (s.tunnel_last_error) {
+      setState(detail, `last announce refused: ${s.tunnel_last_error}`, "bad");
+    } else {
+      setState(detail, `announced; ${s.tunnel_respawns ?? 0} restart(s)`, "ok");
+    }
+  } else {
+    setState(url, "not started yet", "unknown");
+    setState(detail, s.tunnel_detail || "tunnel not started yet", "unknown");
+  }
+  // R-26 (no dead controls): the copy gesture is only alive once a URL exists to copy.
+  $("tunnel-copy").disabled = !tunnelUrlForCopy;
+  if (hasApp && s.tunnel_last_error && lastTunnelError !== s.tunnel_last_error) {
+    invoke("notify", {
+      title: "Bridge announce refused",
+      body: s.tunnel_last_error,
+    }).catch(() => {});
+  }
+  lastTunnelError = s.tunnel_last_error ?? null;
+}
+
 function applyStatus(s) {
   setState(
     $("st-local"),
     s.local_detail,
     s.local_ok ? "ok" : "bad",
   );
-  // The task lines carry their own name and state ("VTVBridge: running"); unknown is not "stopped".
+  // The task line carries its own name and state ("VTVBridge: running"); unknown is not "stopped".
   setState($("st-bridge-task"), s.bridge_task, s.bridge_task.includes("running") ? "ok"
     : s.bridge_task.includes("unknown") ? "unknown" : "bad");
-  setState($("st-tunnel-task"), s.tunnel_task, s.tunnel_task.includes("running") ? "ok"
-    : s.tunnel_task.includes("unknown") ? "unknown" : "bad");
+  paintTunnel(s);
   setState($("st-edge"), s.edge_detail, s.edge_ok ? "ok" : "unknown");
   // The 15 s poller must not spam toasts: notify only on the edge transition itself, never on a
   // steady state. The first reading establishes the baseline and stays quiet.
@@ -280,8 +314,6 @@ async function control(button) {
 
 // ---------------------------------------------------------------- install
 
-// ---------------------------------------------------------------- install
-
 // The install polls its own progress: the webview has no event bus (AC-2 forbids core:event:*), so
 // the backend cannot push and this loop pulls. One timer, cleared on every exit path.
 let progressTimer = null;
@@ -326,7 +358,7 @@ async function install(button) {
   await withBusy(button, async () => {
     const host = $("install-result");
     $("install-progress").hidden = false;
-    paintProgress({ index: 0, total: 8, label: "starting", detail: "preparing", done: false });
+    paintProgress({ index: 0, total: 9, label: "starting", detail: "preparing", done: false });
     startProgressPolling();
     try {
       const out = await invoke("install", {
@@ -354,16 +386,11 @@ async function install(button) {
         list.appendChild(li);
       }
       host.replaceChildren(list);
-      if (!out.tunnel_ready) {
-        paintTunnelBlock(host);
-      }
       // The install can outlast the operator's attention: the toast is how a finished run finds
       // them again. Fire-and-forget — the panel already carries the full outcome.
       invoke("notify", {
         title: "Bridge install finished",
-        body: out.tunnel_ready
-          ? "Bridge and tunnel are installed and healthy."
-          : "Installed, but the tunnel is not registered yet — see the panel.",
+        body: "Bridge and cloudflared are installed; the bridge runs its own tunnel.",
       }).catch(() => {});
       await refreshStatus(null);
     } catch (e) {
@@ -446,126 +473,26 @@ async function confirmRevoke() {
   });
 }
 
-// ---------------------------------------------------------------- tunnel login
-
-// The tunnel is the one step a click cannot complete alone: `cloudflared tunnel login` waits
-// minutes for the operator's browser session. The panel starts it, polls its state, shows the
-// dash.cloudflare.com link (open it here, or copy it to another device), and when the login lands
-// it runs Install again — one gesture from "not registered" to "tunnel ready".
-let tunnelTimer = null;
-
-function paintTunnelBlock(host) {
-  const block = document.createElement("div");
-  block.className = "tunnel-flow";
-  const note = document.createElement("span");
-  note.className = "next";
-  note.textContent = "The tunnel is not registered yet — register it once with your Cloudflare account:";
-  block.appendChild(note);
-  const actions = document.createElement("div");
-  actions.className = "actions";
-  const run = document.createElement("button");
-  run.id = "tunnel-register";
-  run.type = "button";
-  run.textContent = "Register the tunnel";
-  actions.appendChild(run);
-  block.appendChild(actions);
-  const status = document.createElement("div");
-  status.id = "tunnel-status";
-  status.className = "result";
-  status.setAttribute("role", "status");
-  block.appendChild(status);
-  host.appendChild(block);
-  run.addEventListener("click", () => startTunnelLogin(run, status));
-}
-
-async function startTunnelLogin(button, status) {
-  button.disabled = true;
-  button.textContent = "Waiting for the Cloudflare login…";
-  const stop = () => {
-    button.disabled = false;
-    button.textContent = "Register the tunnel";
-  };
-  try {
-    paintTunnelState(status, await invoke("tunnel_login", {}));
-  } catch (e) {
-    showError(status, e);
-    stop();
-    return;
-  }
-  clearInterval(tunnelTimer);
-  tunnelTimer = setInterval(async () => {
-    let s;
-    try {
-      s = await invoke("tunnel_login_state", {});
-    } catch {
-      // The app is closing or the router is gone: stop rather than spin against it.
-      clearInterval(tunnelTimer);
-      stop();
-      return;
-    }
-    paintTunnelState(status, s);
-    if (!s.running) {
-      clearInterval(tunnelTimer);
-      stop();
-      if (s.ok) {
-        // The certificate landed: install again — it is idempotent by design, and this run
-        // registers the tunnel and starts the tasks the previous run had to skip.
-        await install($("install-run"));
-      }
-    }
-  }, 1500);
-}
-
-function paintTunnelState(status, s) {
-  status.replaceChildren();
-  if (s.running && s.url) {
-    const line = document.createElement("span");
-    line.className = "next";
-    line.textContent = "Complete the Cloudflare login — in the browser that just opened on this host, or copy the link to another device:";
-    status.appendChild(line);
-    const open = document.createElement("button");
-    open.type = "button";
-    open.textContent = "Open the login page";
-    open.addEventListener("click", () => invoke("open_url", { url: s.url }).catch(() => {}));
-    status.appendChild(open);
-    const copy = document.createElement("button");
-    copy.type = "button";
-    copy.textContent = "Copy the link";
-    copy.addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(s.url);
-        copy.textContent = "Copied";
-      } catch {
-        copy.textContent = "Copy failed";
-        const raw = document.createElement("span");
-        raw.className = "hint";
-        raw.textContent = s.url;
-        status.appendChild(raw);
-      }
-    });
-    status.appendChild(copy);
-    const raw = document.createElement("p");
-    raw.className = "hint";
-    raw.textContent = s.url;
-    status.appendChild(raw);
-  } else if (s.running) {
-    setState(status, "Waiting for the login link from cloudflared…", "unknown");
-  } else if (s.ok) {
-    setState(status, "Login complete — running Install or repair again…", "ok");
-  } else {
-    showError(status, {
-      cause: s.message || "the tunnel login failed",
-      next_action: "Click Register the tunnel to try again.",
-    });
-  }
-}
-
 // ---------------------------------------------------------------- wiring
 
 $("pair-open").addEventListener("click", openPair);
 $("pair-form").addEventListener("submit", submitPair);
 $("pair-cancel").addEventListener("click", () => $("pair-dialog").close());
 $("status-refresh").addEventListener("click", (e) => refreshStatus(e.currentTarget));
+// The tunnel URL's copy affordance: the same gesture the revoke code uses, because a
+// trycloudflare.com URL is unreadable by hand (the copy-button guide rule).
+$("tunnel-copy").addEventListener("click", async () => {
+  const btn = $("tunnel-copy");
+  if (!tunnelUrlForCopy) return;
+  try {
+    await navigator.clipboard.writeText(tunnelUrlForCopy);
+    btn.textContent = "Copied";
+    setTimeout(() => { btn.textContent = "Copy"; }, 1500);
+  } catch {
+    btn.textContent = "Copy failed";
+    setTimeout(() => { btn.textContent = "Copy"; }, 1500);
+  }
+});
 for (const b of document.querySelectorAll("button[data-svc]")) {
   b.addEventListener("click", () => control(b));
 }
@@ -573,8 +500,45 @@ $("install-run").addEventListener("click", (e) => install(e.currentTarget));
 for (const id of ["mcp-url", "mcp-token"]) {
   $(id).addEventListener("input", scheduleMcpCheck);
 }
-// One check at load so the address dot is green before the operator types anything.
-if (hasApp) runMcpCheck();
+// The startup restore replaces the load-time check: what the last install left behind is probed
+// SERVER-SIDE with the file's own token (the token never re-enters the DOM), and only a host
+// with nothing to restore falls back to the empty-field check.
+if (hasApp) {
+  invoke("installed_config", {})
+    .then((cfg) => {
+      if (!cfg.installed) {
+        runMcpCheck();
+        return;
+      }
+      if (cfg.mcp_url) $("mcp-url").value = cfg.mcp_url;
+      paintMcpProbe(
+        "probe-url",
+        cfg.url_ok ? "ok" : "bad",
+        cfg.url_ok ? "reachable" : "not reachable",
+      );
+      paintMcpProbe(
+        "probe-token",
+        cfg.token_ok === null ? null : cfg.token_ok ? "ok" : "bad",
+        cfg.token_ok === null ? "not checked" : cfg.token_ok ? "valid" : "refused",
+      );
+      setState(
+        $("mcp-result"),
+        cfg.token_detail,
+        cfg.token_ok === false ? "bad" : cfg.token_ok ? "ok" : "unknown",
+      );
+      if (cfg.mcp_token_present) {
+        $("mcp-token").placeholder = "already installed — leave empty to keep";
+      }
+      if (cfg.bridge_id) {
+        setState(
+          $("pair-state"),
+          `paired as ${cfg.bridge_id}${cfg.hub_origin ? " — " + cfg.hub_origin : ""}`,
+          "ok",
+        );
+      }
+    })
+    .catch(() => runMcpCheck());
+}
 // The running binary's version over the static build-time line: an app updated in place must not
 // show the previous release's number.
 if (hasApp) {
@@ -589,7 +553,8 @@ $("revoke-confirm").addEventListener("click", confirmRevoke);
 $("revoke-cancel").addEventListener("click", () => $("revoke-dialog").close());
 
 // The panel's own timer: never faster than REFRESH_MS, and it yields while a dialog is open so a
-// re-render cannot fight the operator's typing.
+// re-render cannot fight the operator's typing. The same tick re-peeks the pending pairing code,
+// so a warm replay lands even when the focus event never fires.
 setInterval(() => {
   if (document.querySelector("dialog[open]")) return;
   if (Date.now() - lastStatusAt < REFRESH_MS) return;

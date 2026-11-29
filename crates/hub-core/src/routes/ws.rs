@@ -88,7 +88,7 @@ pub async fn upgrade(
     State(st): State<AppState>,
     client: ClientIp,
     ws: WebSocketUpgrade,
-    viewer: Option<axum::Extension<Viewer>>,
+    headers: axum::http::HeaderMap,
 ) -> Response {
     let permit = match st.feeds.admit_socket(client.ip, client.peer_loopback) {
         Ok(p) => p,
@@ -99,12 +99,19 @@ pub async fn upgrade(
             )
         }
     };
-    // The session's user id, for the bridge wants' owner check (07-03). Anonymous sockets keep
-    // every pre-07-03 capability.
-    let user = viewer.as_ref().and_then(|e| match &e.0 {
-        Viewer::Member(m) => Some(m.user.id),
-        Viewer::Anonymous => None,
-    });
+    // The session's user id, for the bridge wants' owner check (07-03). The gate resolves the
+    // viewer only inside its areas and `/ws` is outside every one (gate.rs `area`), so the
+    // viewer extension never reaches this handler: the cookie is resolved HERE. Anonymous
+    // sockets keep every pre-07-03 capability. (Measured at 10-01's check-1001: a hosted
+    // named-bridge subscribe answered "unauthorized" without this resolution — the ws_e2e and
+    // contract suites run local or non-bridge subscriptions, so no test had ever driven it.)
+    let user = match (&st.auth, super::gate::session_cookie(&headers)) {
+        (Some(auth), Some(cookie)) => match auth.resolve(Some(&cookie)).await {
+            Ok((Viewer::Member(m), _)) => Some(m.user.id),
+            _ => None,
+        },
+        _ => None,
+    };
     ws.max_message_size(4096)
         .on_upgrade(move |socket| serve_socket(socket, st, user, permit))
 }

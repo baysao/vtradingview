@@ -32,6 +32,9 @@ fn spec(
 
 /// Routes in both modes: `/auth/me` (local: `{"auth": false}`) and the TTFC beacon, which is
 /// anonymous and sits outside every gate area by design (`gate.rs`), so it guards itself.
+/// (10-01's courier page and 2026-11-29's `/mt5/pair/link` were removed with the callback-link
+/// pairing: the owner reverted to the typed-code flow — Settings shows the code, the manager
+/// pairs with it.)
 pub(crate) fn shared() -> Vec<(RouteSpec, MethodRouter<AppState>)> {
     vec![
         spec(Method::GET, "/auth/me", get(me::me)),
@@ -74,10 +77,10 @@ pub(crate) fn hosted() -> Vec<(RouteSpec, MethodRouter<AppState>)> {
             "/api/me/mt5/{id}",
             axum::routing::delete(mt5::delete),
         ),
-        // The pairing surface (09-01): the mint is session-gated like the block above it; pair
-        // and revoke authenticate by a body secret and are the two paths the gate exempts from
-        // its Origin rule (gate.rs `is_secret_authenticated`). Inside the gate area like every
-        // /api/me route (L-022).
+        // The pairing surface (09-01; announce 10-01): the mint is session-gated like the block
+        // above it; pair, revoke and announce authenticate by a body secret and are the three
+        // paths the gate exempts from its Origin rule (gate.rs `is_secret_authenticated`).
+        // Inside the gate area like every /api/me route (L-022).
         spec(
             Method::POST,
             "/api/me/mt5/pairing-code",
@@ -88,6 +91,11 @@ pub(crate) fn hosted() -> Vec<(RouteSpec, MethodRouter<AppState>)> {
             Method::POST,
             "/api/me/mt5/paired/{id}/revoke",
             post(pairing::revoke),
+        ),
+        spec(
+            Method::POST,
+            "/api/me/mt5/paired/{id}/announce",
+            post(pairing::announce),
         ),
         // The saved-state surface (05-02): contract in routes/state.rs's module doc.
         spec(Method::GET, "/api/me/state", get(state::list)),

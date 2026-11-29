@@ -96,13 +96,17 @@ pub fn task_line(t: &TaskReport) -> String {
 
 /// The status the panel renders. Every field names its question (AC-6):
 /// `local_detail` says what answered and how fast, `edge_detail` says whether the INTERNET sees the
-/// bridge, and the two task lines say whether the services are registered and running.
+/// bridge, the task line says whether the service is registered and running, and the tunnel fields
+/// mirror the bridge's own `.bridge_tunnel` (AC-5: url, respawns and last_error verbatim).
 #[derive(Debug, serde::Serialize)]
 pub struct StatusView {
     pub local_ok: bool,
     pub local_detail: String,
     pub bridge_task: String,
-    pub tunnel_task: String,
+    pub tunnel_url: Option<String>,
+    pub tunnel_respawns: Option<u64>,
+    pub tunnel_last_error: Option<String>,
+    pub tunnel_detail: String,
     pub edge_ok: bool,
     pub edge_detail: String,
     /// Total sweep time, so the panel can date its own numbers.
@@ -123,7 +127,19 @@ impl StatusView {
                 Err(c) => c.clone(),
             },
             bridge_task: task_line(&r.bridge_task),
-            tunnel_task: task_line(&r.tunnel_task),
+            tunnel_url: r.tunnel.url.clone(),
+            tunnel_respawns: r.tunnel.respawns,
+            tunnel_last_error: r.tunnel.last_error.clone(),
+            tunnel_detail: match (&r.tunnel.url, &r.tunnel.last_error) {
+                (None, _) => "tunnel not started yet".to_string(),
+                (Some(_), Some(_)) => format!(
+                    "announced; {} restart(s); the hub refused the last announce",
+                    r.tunnel.respawns.unwrap_or(0)
+                ),
+                (Some(_), None) => {
+                    format!("announced; {} restart(s)", r.tunnel.respawns.unwrap_or(0))
+                }
+            },
             edge_ok: matches!(&r.edge, EdgeHealth::Answered(a) if a.ok()),
             edge_detail: match &r.edge {
                 EdgeHealth::Answered(a) => format!("answered {} in {}ms", a.status, a.elapsed_ms),
@@ -152,10 +168,11 @@ mod tests {
                 state: TaskState::Running,
                 error: None,
             },
-            tunnel_task: TaskReport {
-                name: "VTVTunnel",
-                state: TaskState::Missing,
-                error: None,
+            tunnel: crate::commands::status::TunnelState {
+                url: Some("https://x.trycloudflare.com".to_string()),
+                updated_at: Some("2026-11-28T15:00:00Z".to_string()),
+                respawns: Some(2),
+                last_error: None,
             },
             edge: EdgeHealth::Answered(HealthAnswer {
                 status: 200,
@@ -172,9 +189,34 @@ mod tests {
         assert!(v.local_ok);
         assert_eq!(v.local_detail, "answered 200 in 3ms — Exness-MT5Real28");
         assert_eq!(v.bridge_task, "VTVBridge: running");
-        assert_eq!(v.tunnel_task, "VTVTunnel: not registered");
+        assert_eq!(v.tunnel_url.as_deref(), Some("https://x.trycloudflare.com"));
+        assert_eq!(v.tunnel_respawns, Some(2));
+        assert!(v.tunnel_last_error.is_none());
+        assert_eq!(v.tunnel_detail, "announced; 2 restart(s)");
         assert!(v.edge_ok);
         assert_eq!(v.elapsed_ms, 44);
+    }
+
+    #[test]
+    fn a_refused_announce_is_visible_state_with_the_hubs_cause_verbatim() {
+        // AC-5: a 422 lands in last_error and the panel must show the exact cause, never a silent
+        // log line (the owner's Rustrak rule).
+        let mut r = report_local_ok();
+        r.tunnel.last_error = Some("url refused: private address".to_string());
+        let v = StatusView::from_report(&r);
+        assert_eq!(
+            v.tunnel_last_error.as_deref(),
+            Some("url refused: private address")
+        );
+        assert!(
+            v.tunnel_detail.contains("refused the last announce"),
+            "{v:?}"
+        );
+        // And the idle state names itself, so an absent file never reads as a failure.
+        r.tunnel = crate::commands::status::TunnelState::default();
+        let v = StatusView::from_report(&r);
+        assert_eq!(v.tunnel_url, None);
+        assert_eq!(v.tunnel_detail, "tunnel not started yet");
     }
 
     #[test]
@@ -224,7 +266,10 @@ mod tests {
         });
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].message.as_deref(), Some("config.toml unreadable"));
-        assert_eq!(events[0].tags.get("failure_kind").map(String::as_str), Some("file"));
+        assert_eq!(
+            events[0].tags.get("failure_kind").map(String::as_str),
+            Some("file")
+        );
     }
 
     #[test]
@@ -235,7 +280,10 @@ mod tests {
             "local_ok",
             "local_detail",
             "bridge_task",
-            "tunnel_task",
+            "tunnel_url",
+            "tunnel_respawns",
+            "tunnel_last_error",
+            "tunnel_detail",
             "edge_ok",
             "edge_detail",
             "elapsed_ms",
