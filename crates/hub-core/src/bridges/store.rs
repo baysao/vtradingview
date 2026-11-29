@@ -44,10 +44,20 @@ const B11: &str = "SELECT token_enc FROM mt5_bridges WHERE id = $1";
 /// B12: the announce writeback (placeholders ascend in text order, DEBT-012). A successful
 /// announce also stamps `last_ok_at` and clears `last_error` — the bridge just answered.
 const B12: &str = "UPDATE mt5_bridges SET url = $1, symbols_json = $2, last_ok_at = $3, last_error = $4 WHERE id = $5";
+/// B13: every row's sealed token and URL, for the boot re-arm (DEBT-042's Medium 1). No WHERE:
+/// the ring's redaction set must know every bridge's secret before the first request can log
+/// anything. Single-table, no function (D-014) — the re-arm opens the seals in Rust.
+const B13: &str = "SELECT id, token_enc, url FROM mt5_bridges";
 
 /// Every statement this file issues, for the shape test.
 #[cfg(test)]
-pub(crate) const STATEMENTS: &[&str] = &[B1, B2, B3, B4, B5, B6, B7, B8, B9, B10, B11, B12];
+pub(crate) const STATEMENTS: &[&str] = &[B1, B2, B3, B4, B5, B6, B7, B8, B9, B10, B11, B12, B13];
+
+/// The per-user bridge-row cap (DEBT-042's Medium 2). 8: the default layout is eight charts and
+/// one bridge per host is the measured norm, so eight seats fit a host-heavy owner with room to
+/// spare while a compromised session cannot fill the table. Deliberately a const, not a knob
+/// (the plan's scope limits); the owner-visible rationale lives in 10-04-SUMMARY.md.
+pub const MAX_BRIDGES_PER_USER: usize = 8;
 
 /// What the Settings list shows for one bridge: never the token.
 #[derive(Debug, Clone)]
@@ -323,6 +333,15 @@ pub async fn update_url(
         .map(|_| ())
 }
 
+/// B13: every row's `(id, sealed token, url)`, for the boot re-arm. The seal opens in the
+/// caller ([`crate::bridges::crypto::open`]); a row that will not open is that caller's
+/// one-line warn, never a boot failure.
+pub async fn list_all_sealed(pool: &PgPool) -> Result<Vec<(Uuid, Vec<u8>, String)>, sqlx::Error> {
+    sqlx::query_as::<_, (Uuid, Vec<u8>, String)>(B13)
+        .fetch_all(pool)
+        .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -330,7 +349,7 @@ mod tests {
 
     #[test]
     fn every_store_statement_is_single_table() {
-        assert_eq!(STATEMENTS.len(), 12);
+        assert_eq!(STATEMENTS.len(), 13);
         for s in STATEMENTS {
             let v = sql_shape_violations(s);
             assert!(v.is_empty(), "{s}\n  -> {v:?}");

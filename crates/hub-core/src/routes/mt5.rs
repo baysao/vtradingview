@@ -108,6 +108,30 @@ pub(crate) async fn register_for_user(
     token: &str,
 ) -> Result<Registered, RegisterRefusal> {
     let auth = st.auth.as_ref().expect("mounted only when hosted");
+    // The per-user cap (DEBT-042's Medium 2) refuses BEFORE any work and before any row exists
+    // (D-031's preventive form): this is the one registration sequence — both the session route
+    // and the pairing route call it — so one check covers every creation path. The count rides
+    // B2 (single-table, D-014); the concurrent-insert race it leaves is bounded by the cap's own
+    // scale and recorded in the SUMMARY.
+    let owned = match store::list_for(auth.bridge_pool(), user).await {
+        Ok(rows) => rows,
+        Err(e) => {
+            return Err(RegisterRefusal {
+                status: StatusCode::SERVICE_UNAVAILABLE,
+                cause: format!("mt5 store: {e}"),
+            })
+        }
+    };
+    if owned.len() >= store::MAX_BRIDGES_PER_USER {
+        return Err(RegisterRefusal {
+            status: StatusCode::CONFLICT,
+            cause: format!(
+                "bridge cap reached: at most {} bridges per account (you have {}); unregister one first",
+                store::MAX_BRIDGES_PER_USER,
+                owned.len()
+            ),
+        });
+    }
     // The id is minted before the calls so the client's per-bridge semaphore has its key; the
     // same id lands in the row on success.
     let id = Uuid::now_v7();
@@ -402,6 +426,23 @@ pub async fn test(
     }
 }
 
+/// DEBT-042's Medium 2 eviction: a deleted bridge takes its poller tasks and pinned clients
+/// with it, so no orphaned per-(bridge, symbol, tf) task or idle permit pool outlives its row.
+/// D-032's sharing contract is untouched: eviction stops the bridge's tasks (the same
+/// `stop_bridge` the announce uses, so a live viewer learns why the frames stopped) and frees
+/// the caches; the viewer's next subscribe re-resolves the fresh row or 404s.
+pub(crate) fn evict_deleted_bridge(st: &AppState, id: Uuid, url: &str) {
+    st.bridge_pollers
+        .stop_bridge(crate::feeds::bridge::BridgeId::Named(id));
+    let host_port = reqwest::Url::parse(url).ok().and_then(|u| {
+        let host = u.host_str()?.to_string();
+        Some((host, u.port_or_known_default().unwrap_or(443)))
+    });
+    st.bridges
+        .client
+        .evict(id, host_port.as_ref().map(|(h, p)| (h.as_str(), *p)));
+}
+
 /// `DELETE /api/me/mt5/{id}`: remove a bridge this session owns; another user's id (and an
 /// unknown one) is 404, and nothing of theirs is ever deleted (G5).
 pub async fn delete(
@@ -414,8 +455,18 @@ pub async fn delete(
         Err(resp) => return *resp,
     };
     let auth = st.auth.as_ref().expect("mounted only when hosted");
+    // The row's URL first: the eviction needs the (host, port) the pinned clients hold, and
+    // the delete below is the only moment the caches may learn the row is gone.
+    let row = match store::get_owned(auth.bridge_pool(), user, id).await {
+        Ok(Some(r)) => r,
+        Ok(None) => return super::api_error(StatusCode::NOT_FOUND, "not found"),
+        Err(e) => return db_down(&e),
+    };
     match store::delete_owned(auth.bridge_pool(), user, id).await {
-        Ok(true) => StatusCode::NO_CONTENT.into_response(),
+        Ok(true) => {
+            evict_deleted_bridge(&st, id, &row.url);
+            StatusCode::NO_CONTENT.into_response()
+        }
         Ok(false) => super::api_error(StatusCode::NOT_FOUND, "not found"),
         Err(e) => db_down(&e),
     }

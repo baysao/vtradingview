@@ -69,6 +69,15 @@ impl Harness {
             "PUBLIC_ORIGIN" => Some(origin.to_string()),
             "ADMIN_EMAILS" => Some(admins.join(",")),
             "HUB_STATIC_DIR" => Some("hub".to_string()),
+            // DEBT-055: the default HUB_LOG_DIR (hub/logs) resolves against the process
+            // cwd, so a hosted suite's LogBus wrote crates/hub-core/hub/logs into the
+            // repo tree. Test boots log into a temp dir, never the repo.
+            "HUB_LOG_DIR" => Some(
+                std::env::temp_dir()
+                    .join("vtv-hosted-test-logs")
+                    .to_string_lossy()
+                    .into_owned(),
+            ),
             _ => None,
         })
         .expect("hosted test config");
@@ -195,7 +204,9 @@ pub enum IdpKind {
 /// The hosted config and its settings, from the real parser (`from_lookup`). The `GOOGLE_*`
 /// variables are fed through so a test can point the Idp at its own `/__test-idp` socket
 /// (the overrides exist only under the `test-idp` feature, which these suites run with).
-fn hosted_cfg(
+/// Public for suites that drive the REAL boot path (`AppState::start`) rather than
+/// `build_with_auth` — the boot re-arm (DEBT-042) runs only inside `start`.
+pub fn hosted_cfg(
     db: &db_common::TestDb,
     admin_emails: &[&str],
     origin: &str,
@@ -228,6 +239,15 @@ fn hosted_cfg_with(
             "PUBLIC_ORIGIN" => Some(origin.to_string()),
             "ADMIN_EMAILS" => Some(admins.join(",")),
             "HUB_STATIC_DIR" => Some("hub".to_string()),
+            // DEBT-055: the default HUB_LOG_DIR (hub/logs) resolves against the process
+            // cwd, so a hosted suite's LogBus wrote crates/hub-core/hub/logs into the
+            // repo tree. Test boots log into a temp dir, never the repo.
+            "HUB_LOG_DIR" => Some(
+                std::env::temp_dir()
+                    .join("vtv-hosted-test-logs")
+                    .to_string_lossy()
+                    .into_owned(),
+            ),
             _ => None,
         }
     })

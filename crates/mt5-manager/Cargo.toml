@@ -1,6 +1,6 @@
 [package]
 name = "mt5-manager"
-version = "0.3.14"
+version = "0.3.16"
 edition = "2021"
 description = "The MT5 bridge's operator console (Tauri 2): the window pairs the host's bridge to the owner's hub account, and Rust process owns every schtasks/cloudflared call"
 license = "AGPL-3.0-only"

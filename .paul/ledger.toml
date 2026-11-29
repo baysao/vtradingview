@@ -620,3 +620,16 @@ phase = 10
 action = "unify"
 at = "2026-11-28T21:58:00+07:00"
 result = "LOOP CLOSED: SUMMARY reconciled (3/3 tasks Pass; AC-1..AC-4 pass; 11 deviations recorded; mnb re-graded from files at UNIFY - red file names 1 difference at exit 1, green re-run exit 0, 33/33; verification caveat: shared tree with 10-01 but the suite builds only the bridge crate). Learnings: +2 (L-061 tokio watch initial-value, L-062 select! completed-future re-poll), 0 bumped; store 62 active vs the 30 ceiling, sweep stays owed. Debt store at close: overdue=0 waiting=16 open=0 done=33 dropped=1, nothing discharged, nothing added; pile-up 16 vs budget 12, 10-04 (already planned) carries the scheduled discharges. UNIFIED != LANDED: the phase files stay uncommitted until the phase close commit (auto_commit false)."
+
+[[entry]]
+plan = "10-04"
+phase = 10
+action = "apply"
+at = "2026-11-29T13:55:00+07:00"
+result = "2/2 tasks Done, qualify Pass both (Task 1 tests needed two test-side fixes the m1 mutation exposed). AC-1..AC-4 pass. Mutations m1/m2/m3 red with verbatim restores; mnb red/green saved beside the plan. fmt/clippy/test --workspace exit 0. DEBT-042 + DEBT-040 discharged (done=35, waiting 15, 0 overdue). 5 deviations recorded in the SUMMARY (guard.rs not net.rs; route wiring; hosted_cfg pub; pre-existing clippy lint; revert leftover)."
+
+[[entry]]
+action = "unify"
+phase = 10
+plan = "10-04"
+at = "2026-11-29T18:40:00+07:00"

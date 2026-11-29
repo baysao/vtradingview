@@ -26,8 +26,8 @@ scripts kept in their Google account.
 |-----------|-------|
 | Type | Application (complex) |
 | Version | 0.3.0 |
-| Status | Milestone v0.3 phase 08 complete (the bridge is a Rust binary; phase 09 is the manager app) |
-| Last Updated | 2026-11-26 |
+| Status | Milestone v0.3: phase 08 (Rust bridge) + phase 10 (auto tunnel + typed-code pairing) complete; phase 09's exit holds on DEBT-047 (the owner host run) |
+| Last Updated | 2026-11-29 |
 
 ## Requirements
 
@@ -74,8 +74,11 @@ scripts kept in their Google account.
   XAUUSDm candles stream (public half verified by the agent: health/bars/wait/symbols 200)
 
 ### Planned (Next)
-- v0.3 Bridge platform: 08 Rust bridge + mise distribution done; 09 Tauri manager app on the MT5
-  VPS (install, OTP pairing, control, status) remains
+- v0.3 Bridge platform: 08 done; 09 (the Tauri manager app) shipped through v0.3.16 — its exit
+  owes the owner host run (DEBT-047, hold until 2026-12-04); 10 (auto tunnel + announce + the
+  typed-code pairing the owner chose over the callback link) shipped and unified — the live
+  owner checkpoint is DEBT-052. The milestone close is the Route B choice (next milestone,
+  review, or stop).
 
 ### Out of Scope
 - Order placement or any trading action (read-only market data)
@@ -131,6 +134,8 @@ scripts kept in their Google account.
 | Plans in this repo emit `parallel_agents: false` (D-034) | ZCode has no worktree isolation; sequential waves are the designed behaviour, not a degradation | 2026-11-26 | Active |
 | Every wire float goes through `py_str` (D-035): Rust's `{}` is not Python `str(float)` | the /wait key is diffed byte-for-byte; integral volumes print `1829.0` in Python but `1829` in Rust | 2026-11-26 | Active |
 | Domain functions take `&M: Terminal` (D-036), `Mcp` in production | in-memory fakes under test keep sockets out of domain tests (L-016); the sealed leaf stays sealed | 2026-11-26 | Active |
+| Pairing stays the typed 10-digit code; the callback courier/deeplink surface reverted | the owner found the link flow painful; the plain code survives every environment (no browser, no scheme registration) | 2026-11-29 | Phase-10 owner decision |
+| Boot re-arm joins stored bridge tokens to the log redaction ring; per-user bridge cap (8, 409 + cause); eviction on both delete paths | DEBT-042's phase-07 security-review dispositions, discharged in 10-04 and re-confirmed by the phase-10 whole-diff review | 2026-11-29 | Shipped in 10-04 |
 
 ## Success Metrics
 
@@ -164,4 +169,4 @@ See `.paul/config.md` and `.paul/SPECIAL-FLOWS.md`.
 
 ---
 *Created: 2026-11-23 (imported from .paul/PLANNING.md and .paul/design/specs/vtradingview.md)*
-*Last updated: 2026-11-26 after Phase 08 (v0.3)*
+*Last updated: 2026-11-29 after Phase 10 (v0.3)*

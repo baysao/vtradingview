@@ -17,13 +17,11 @@ phases = 3
 [phase]
 number = 10
 name = "Auto tunnel and callback pairing"
-status = "applying"
-plans_completed = 1
+status = "complete"
+plans_completed = 4
 
 [loop]
-position = "APPLY"
-plan = "10-03"
-plan_path = "phases/10-auto-tunnel-pairing/10-03-PLAN.md"
+position = "IDLE"
 # The hold pair below is NOT this loop's hold: it is phase 09's owner host session
 # (DEBT-047, blocking phase-09-exit). Clear it when the observation records land in
 # 09-03-SUMMARY.md.
@@ -34,6 +32,6 @@ hold_reason = "Owner runs the manager install on 103.93.92.204, one `cloudflared
 groom = true
 
 [stats]
-total_plans = 29
+total_plans = 30
 total_phases = 10
-last_activity = "2026-11-28T21:58:00+07:00"
+last_activity = "2026-11-29T18:40:00+07:00"

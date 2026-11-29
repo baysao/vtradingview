@@ -13,6 +13,10 @@ tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 dotenvy.workspace = true
+# Rustrak error tracking (AGENTS.md). Sentry-compatible SDK; rustls keeps native TLS out.
+sentry = { version = "0.49", default-features = false, features = ["backtrace", "contexts", "debug-images", "logs", "panic", "release-health", "reqwest", "rustls", "tracing"] }
+# Pins the rustls crypto provider (ring) explicitly: the sentry rustls feature makes rustls' automatic choice fail.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 
 [features]
 # Never enabled in a release build; CI asserts the feature tree is clean (03-02).

@@ -21,12 +21,32 @@ fn stdout_filter(meta: &tracing::Metadata<'_>) -> bool {
     }
 }
 
+/// Rustrak error tracking (AGENTS.md): events go to the project whose DSN is in
+/// `RUSTRAK_DSN_HUB_SERVER`. Without it the guard does nothing, so local runs stay offline.
+fn init_sentry() -> sentry::ClientInitGuard {
+    let dsn = std::env::var("RUSTRAK_DSN_HUB_SERVER")
+        .ok()
+        .filter(|s| !s.trim().is_empty());
+    let mut options = sentry::ClientOptions::default();
+    options.release = sentry::release_name!();
+    options.environment = Some(
+        std::env::var("RUSTRAK_ENVIRONMENT")
+            .unwrap_or_else(|_| "local".to_string())
+            .into(),
+    );
+    sentry::init((dsn, options))
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
+    // One explicit rustls provider for the whole process (ring). See the rustls note in Cargo.toml.
+    let _ = rustls::crypto::ring::default_provider().install_default();
     // Repo `.env` first, then `hub/.env`, as Python reads them; existing variables win.
     for path in [".env", "hub/.env"] {
         let _ = dotenvy::from_path(path);
     }
+    // Held for the whole run: dropping it flushes queued events.
+    let _sentry = init_sentry();
     let cfg = match Config::from_env() {
         Ok(cfg) => cfg,
         Err(e) => {
@@ -53,6 +73,8 @@ async fn main() -> ExitCode {
                 .with_filter(filter_fn(stdout_filter)),
         )
         .with(RingLayer::new(state.logs.clone()).with_filter(LevelFilter::DEBUG))
+        // Error events only: info lines would become breadcrumbs, and that path overflowed the stack here.
+        .with(sentry::integrations::tracing::ErrorLayer::new().with_filter(LevelFilter::ERROR))
         .init();
 
     let listener = match tokio::net::TcpListener::bind(addr).await {

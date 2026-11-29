@@ -208,6 +208,43 @@ fn test_idp_deps() -> Option<auth::AuthDeps> {
     None
 }
 
+/// DEBT-042's Medium 1, the boot re-arm: named bridges' tokens are sealed at rest and joined the
+/// ring's redaction set only when a request presented them, so a restart forgot every bridge's
+/// token until its next use — a hostile bridge echoing the Authorization value into its error
+/// text would land it verbatim in the ring. The hosted startup calls this before the first
+/// request can be served; each row's seal opens once and its token (plus the URL's query)
+/// registers. A row whose seal will not open is one warn line and nothing else: a corrupted row
+/// must not keep the server from starting.
+pub(crate) async fn rearm_bridge_token_secrets(st: &AppState) {
+    let Some(auth) = st.auth.as_ref() else {
+        return; // local mode has no named bridges
+    };
+    let Ok(rows) = bridges::store::list_all_sealed(auth.bridge_pool()).await else {
+        tracing::warn!(target: "server", "bridge re-arm could not read the bridge rows");
+        return;
+    };
+    let key = routes::mt5::bridge_key(st);
+    let mut armed = 0usize;
+    for (id, token_enc, url) in rows {
+        match bridges::crypto::open(&key, &token_enc) {
+            Ok(token) => {
+                st.logs.add_secret(&token);
+                armed += 1;
+            }
+            Err(_) => {
+                tracing::warn!(target: "server", "bridge {id}: its seal would not open; its token stays unredacted until a request presents it")
+            }
+        }
+        if let Some(q) = reqwest::Url::parse(&url)
+            .ok()
+            .and_then(|u| u.query().map(|s| s.to_string()))
+        {
+            st.logs.add_secret(&q);
+        }
+    }
+    tracing::info!(target: "server", "VTV-BRIDGE-REARM: {armed} named bridge token(s) joined the log redaction set at boot");
+}
+
 impl AppState {
     /// The real upstream endpoints. No network I/O happens here.
     ///
@@ -273,12 +310,12 @@ impl AppState {
             target: "server",
             "auth: hosted mode on (Google sign-in, database connected)"
         );
-        Ok(AppState::assemble(
-            cfg,
-            Endpoints::default(),
-            Some(&dir),
-            Some(auth),
-        ))
+        let st = AppState::assemble(cfg, Endpoints::default(), Some(&dir), Some(auth));
+        // DEBT-042's Medium 1: the named bridges' sealed tokens join the ring's redaction set
+        // before the first request can log anything — a restart no longer forgets a bridge's
+        // token until the first request happens to present it.
+        rearm_bridge_token_secrets(&st).await;
+        Ok(st)
     }
 
     fn assemble(

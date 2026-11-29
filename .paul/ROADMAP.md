@@ -16,7 +16,7 @@ Rust (Axum) server, Google accounts that sync each user's work, and a Tauri 2 de
 
 **v0.3 Bridge platform**
 Status: In progress
-Phases: 1 of 3 complete
+Phases: 2 of 3 complete (08 + 10; 09's exit holds on DEBT-047, the owner host run until 2026-12-04)
 
 The bridge becomes a Rust binary distributed by mise, and a Tauri manager app on the MT5 VPS
 installs, pairs (OTP from Settings), controls and monitors it. Deployment stays terminal-local:
@@ -307,6 +307,12 @@ milestone: DEBT-038 done (first-push CI green, both workflows).
   .paul/runs/architect-1000/ (candidate B base, A's grafts); the callback URL wraps the
   existing 10-digit code in the /mt5/pair#c= fragment.
 - **Depends on:** Phase 09's manager app (shipped through v0.3.6); does not wait on DEBT-047.
+- **Complete 2026-11-29:** 10-01..10-04 applied + unified (the pstack reflect + the whole-diff
+  security review ran; no Critical/High; dispositions in DEBT-057/058/060). Deviation worth
+  reading later: the callback-URL pairing shipped in 10-01/10-03 and was REVERTED by the owner
+  mid-phase to the typed 10-digit code (Settings shows the code, the manager types it) — 10-01's
+  summary describes a surface that no longer exists, and the owner's checkpoint (DEBT-052) was
+  re-baselined to the shipped flow.
 
 ### Standing note on inherited debt
 DEBT-040/041 were filed with `phase:08` anchors before this milestone existed; their anchors
@@ -318,4 +324,4 @@ stay outside v0.3.
 
 ---
 *Roadmap created: 2026-11-23*
-*Last updated: 2026-11-28 phase 10 planned (10-01..10-04)*
+*Last updated: 2026-11-29 phase 10 complete (10-01..10-04 applied + unified; the reflect ran; DEBT-047 still holds phase 09's exit)*

@@ -476,6 +476,135 @@ pub struct InstalledView {
     pub bridge_id: Option<String>,
 }
 
+// ------------------------------------------------------------- bug report (0.3.16)
+
+/// The facts a bug report carries, gathered from the session state. The struct IS the redaction
+/// guarantee: there is no field a secret could ride in — the stored bridge token and the revoke
+/// code are never read out of their Mutexes, only counted.
+struct BugFacts {
+    paired_label: Option<String>,
+    paired_id: Option<String>,
+    paired_hub: Option<String>,
+    bridge_token_stored: bool,
+    last_step: Option<String>,
+}
+
+/// Assembles the report: a FIXED message, so every operator report groups into one Rustrak issue
+/// instead of scattering a free-text description across the issue stream, with the description and
+/// the panel's painted status as extras. Both free-text fields are clipped HERE, the one place a
+/// reader can see the bounds. The level is Error deliberately: Rustrak's issue stream groups error
+/// occurrences, and an Info event would ingest without ever forming an issue the agent could read.
+fn bug_report_event(
+    facts: &BugFacts,
+    description: &str,
+    status_json: &str,
+) -> (String, serde_json::Map<String, serde_json::Value>) {
+    let clip = |s: &str, max: usize| -> String { s.trim().chars().take(max).collect() };
+    let mut extras = serde_json::Map::new();
+    extras.insert(
+        "description".into(),
+        serde_json::Value::String(clip(description, 1000)),
+    );
+    extras.insert(
+        "panel_status".into(),
+        serde_json::Value::String(clip(status_json, 4000)),
+    );
+    if let Some(label) = &facts.paired_label {
+        extras.insert(
+            "pair_label".into(),
+            serde_json::Value::String(label.clone()),
+        );
+    }
+    if let Some(id) = &facts.paired_id {
+        extras.insert("pair_id".into(), serde_json::Value::String(id.clone()));
+    }
+    if let Some(hub) = &facts.paired_hub {
+        extras.insert("pair_hub".into(), serde_json::Value::String(hub.clone()));
+    }
+    extras.insert(
+        "bridge_token_stored".into(),
+        serde_json::Value::Bool(facts.bridge_token_stored),
+    );
+    if let Some(step) = &facts.last_step {
+        extras.insert(
+            "last_install_step".into(),
+            serde_json::Value::String(step.clone()),
+        );
+    }
+    ("operator bug report".to_string(), extras)
+}
+
+/// The panel's Bug-report button: one event to Rustrak carrying what the panel knows, so the
+/// maintainer reads the operator's state without any secret crossing the wire. `status_json` is
+/// the status card's own last JSON — what the operator was looking at when they pressed.
+#[tauri::command]
+pub fn bug_report(
+    st: tauri::State<'_, AppState>,
+    description: Option<String>,
+    status_json: Option<String>,
+) -> CmdResult<String> {
+    let facts = {
+        let paired = st.paired.lock().expect("state lock");
+        let token = st.bridge_token.lock().expect("state lock");
+        let progress = st.progress.lock().expect("state lock");
+        BugFacts {
+            paired_label: paired.as_ref().map(|p| p.label.clone()),
+            paired_id: paired.as_ref().map(|p| p.id.clone()),
+            paired_hub: paired.as_ref().map(|p| p.hub_url.clone()),
+            bridge_token_stored: token.is_some(),
+            last_step: if progress.index > 0 || progress.done {
+                Some(format!(
+                    "step {} of {}: {}{}",
+                    progress.index,
+                    progress.total,
+                    progress.label,
+                    if progress.detail.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" — {}", progress.detail)
+                    }
+                ))
+            } else {
+                None
+            },
+        }
+    };
+    let (message, extras) = bug_report_event(
+        &facts,
+        description.as_deref().unwrap_or(""),
+        status_json.as_deref().unwrap_or(""),
+    );
+    log::info!(
+        "bug report filed (description {} chars, status {} chars)",
+        description
+            .as_deref()
+            .map(|d| d.trim().chars().count())
+            .unwrap_or(0),
+        status_json
+            .as_deref()
+            .map(|s| s.chars().count())
+            .unwrap_or(0)
+    );
+    let id = sentry::with_scope(
+        |scope| {
+            scope.set_tag("source", "bug-report");
+            scope.set_tag("event_kind", "operator");
+            for (k, v) in &extras {
+                scope.set_extra(k, v.clone());
+            }
+        },
+        || sentry::capture_message(&message, sentry::Level::Error),
+    );
+    if id.is_nil() {
+        return Err(CommandError::new(
+            "the report could not be sent: the reporter is not configured",
+            None,
+        ));
+    }
+    let s = id.simple().to_string();
+    Ok(format!("Sent (ref {})", &s[..8]))
+}
+
 // ------------------------------------------------------------- app updates (09-04)
 
 /// One OS toast. The panel has no plugin JS API (no npm build), so this command is the only door
@@ -628,7 +757,8 @@ pub fn run() {
             install_update,
             report_event,
             app_version,
-            installed_config
+            installed_config,
+            bug_report
         ])
         .setup(|app| {
             // Managed here (not passed to a window builder): a `State<'_, T>` resolves only against
@@ -665,4 +795,58 @@ pub fn run() {
 mod tests {
     // The pairing surface's tests live in commands::pair (the slot and extract_callback left with
     // the callback-link flow, reverted 2026-11-29 to the typed-code pairing).
+    use super::*;
+
+    #[test]
+    fn the_bug_report_carries_the_safe_facts_and_clips_the_free_text() {
+        let facts = BugFacts {
+            paired_label: Some("VPS Exness".into()),
+            paired_id: Some("ab12cd34".into()),
+            paired_hub: Some("https://vtradingview.com".into()),
+            bridge_token_stored: true,
+            last_step: Some("step 6 of 8: bridge.env".into()),
+        };
+        let long = "x".repeat(2000);
+        let longer = "y".repeat(5000);
+        let (message, extras) = bug_report_event(&facts, &long, &longer);
+        // The fixed message is the grouping contract: one issue for every operator report.
+        assert_eq!(message, "operator bug report");
+        let text = |k: &str| extras.get(k).and_then(|v| v.as_str());
+        assert_eq!(text("description").map(|s| s.chars().count()), Some(1000));
+        assert_eq!(text("panel_status").map(|s| s.chars().count()), Some(4000));
+        assert_eq!(text("pair_label"), Some("VPS Exness"));
+        assert_eq!(text("pair_id"), Some("ab12cd34"));
+        assert_eq!(text("pair_hub"), Some("https://vtradingview.com"));
+        assert_eq!(
+            extras.get("bridge_token_stored"),
+            Some(&serde_json::Value::Bool(true))
+        );
+        assert_eq!(text("last_install_step"), Some("step 6 of 8: bridge.env"));
+    }
+
+    #[test]
+    fn an_empty_session_reports_nothing_it_does_not_know() {
+        // Unknown facts are OMITTED, not empty strings: a reader must be able to tell "not paired"
+        // from "paired with a blank label".
+        let facts = BugFacts {
+            paired_label: None,
+            paired_id: None,
+            paired_hub: None,
+            bridge_token_stored: false,
+            last_step: None,
+        };
+        let (message, extras) = bug_report_event(&facts, "chart is blank", "");
+        assert_eq!(message, "operator bug report");
+        assert!(!extras.contains_key("pair_label"));
+        assert!(!extras.contains_key("pair_id"));
+        assert!(!extras.contains_key("pair_hub"));
+        assert!(!extras.contains_key("last_install_step"));
+        assert_eq!(
+            extras.get("bridge_token_stored"),
+            Some(&serde_json::Value::Bool(false))
+        );
+        let text = |k: &str| extras.get(k).and_then(|v| v.as_str());
+        assert_eq!(text("description"), Some("chart is blank"));
+        assert_eq!(text("panel_status"), Some(""));
+    }
 }

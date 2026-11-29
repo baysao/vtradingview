@@ -111,6 +111,10 @@ let lastTunnelError = null;
 // The tunnel URL the copy button hands to the clipboard; null until the bridge reports one.
 let tunnelUrlForCopy = null;
 
+// The last painted status response, verbatim: the bug report sends exactly what the operator was
+// looking at, not what the backend would re-measure now.
+let lastStatusForReport = null;
+
 // The tunnel card mirrors the bridge's own state file (AC-5): url, respawns and last_error
 // verbatim. A failed announce is a visible state and one toast per NEW cause — never a silent
 // log line and never a toast per poll.
@@ -142,6 +146,7 @@ function paintTunnel(s) {
 }
 
 function applyStatus(s) {
+  lastStatusForReport = JSON.stringify(s);
   setState(
     $("st-local"),
     s.local_detail,
@@ -473,6 +478,24 @@ async function confirmRevoke() {
   });
 }
 
+// ---------------------------------------------------------------- bug report
+
+async function sendBugReport(button) {
+  await withBusy(button, async () => {
+    const host = $("bugreport-result");
+    try {
+      const ref = await invoke("bug_report", {
+        description: $("bugreport-text").value || null,
+        statusJson: lastStatusForReport,
+      });
+      showLine(host, ref);
+      $("bugreport-text").value = "";
+    } catch (e) {
+      showError(host, e);
+    }
+  });
+}
+
 // ---------------------------------------------------------------- wiring
 
 $("pair-open").addEventListener("click", openPair);
@@ -548,6 +571,7 @@ if (hasApp) {
 }
 $("update-check").addEventListener("click", (e) => checkUpdate(e.currentTarget, false));
 $("update-install").addEventListener("click", (e) => installUpdate(e.currentTarget));
+$("bugreport-send").addEventListener("click", (e) => sendBugReport(e.currentTarget));
 $("revoke-run").addEventListener("click", openRevoke);
 $("revoke-confirm").addEventListener("click", confirmRevoke);
 $("revoke-cancel").addEventListener("click", () => $("revoke-dialog").close());

@@ -1,14 +1,23 @@
-//! The bridge binary: env contract, the three MCP sessions, the offset task, and the axum server.
+//! The bridge binary: env contract, the three MCP sessions, the offset task, the tunnel
+//! supervisor and the announce loop, and the axum server.
 //!
 //! Startup mirrors `bridge/mt5_bridge.py`: `bridge.env` beside the exe (never overriding real
 //! environment variables), the same defaults, the same refusal when `BRIDGE_TOKEN` is missing, and
 //! the same startup line. The offset file (`.bridge_offset`) is re-read on start and rewritten on
 //! every accepted measurement.
+//!
+//! Side-band tasks (phase 10): `tunnel::supervise` runs cloudflared (`CLOUDFLARED_EXE`) as a
+//! child, publishes each new `*.trycloudflare.com` URL to `.bridge_tunnel`, and `announce::run`
+//! POSTs every new URL to the hub (`HUB_ORIGIN`, `BRIDGE_ID`, BRIDGE_TOKEN). Both tasks idle
+//! quietly when their keys are absent — the bridge never refuses startup because pairing is
+//! incomplete — and the four routes and the offset task are unchanged.
 
+mod announce;
 mod http;
 mod live;
 mod mcp;
 mod term;
+mod tunnel;
 
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
@@ -31,6 +40,14 @@ pub struct Config {
     pub mcp_url: String,
     pub mcp_token: String,
     pub state_dir: PathBuf,
+    /// HUB_ORIGIN: the announce loop's target (10-03's install writes it).
+    pub hub_origin: Option<String>,
+    /// BRIDGE_ID: the paired row's id (10-03's pair writes it; absent until paired). Opaque
+    /// here — the hub's `Path<Uuid>` validates it and answers 404 for a malformed one, which
+    /// stops the announce loop.
+    pub bridge_id: Option<String>,
+    /// CLOUDFLARED_EXE: the tunnel child's binary (10-03's install writes it).
+    pub cloudflared_exe: Option<PathBuf>,
 }
 
 fn var(name: &str) -> Option<String> {
@@ -76,6 +93,10 @@ impl Config {
             // The oracle raises only when a call is made, not at startup; keep that behavior.
             mcp_token: var("MT5_MCP_TOKEN").unwrap_or_default(),
             state_dir,
+            // The side-band keys are optional: absent means idle, never a refusal.
+            hub_origin: var("HUB_ORIGIN").map(|s| s.trim().to_string()),
+            bridge_id: var("BRIDGE_ID").map(|s| s.trim().to_string()),
+            cloudflared_exe: var("CLOUDFLARED_EXE").map(PathBuf::from),
         })
     }
 
@@ -187,6 +208,27 @@ async fn main() -> ExitCode {
     };
 
     tokio::spawn(offset_task(misc_mcp.clone(), offset_tx, cfg.offset_file()));
+
+    // The tunnel side-band: supervise the cloudflared child and re-announce every new URL to
+    // the hub. The target is the bridge's own serving address (never the MCP port).
+    let (tunnel_tx, tunnel_rx) = watch::channel(tunnel::TunnelState::default());
+    tokio::spawn(tunnel::supervise(
+        tunnel::Cloudflared,
+        cfg.cloudflared_exe.clone(),
+        SocketAddr::from(([127, 0, 0, 1], cfg.port)),
+        cfg.state_dir.clone(),
+        tunnel_tx,
+    ));
+    tokio::spawn(announce::run(
+        announce::HubAnnounce::new(),
+        announce::AnnounceConfig {
+            hub_origin: cfg.hub_origin.clone(),
+            bridge_id: cfg.bridge_id.clone(),
+            token: Some(announce::Secret::new(cfg.token.clone())),
+            state_file: tunnel::tunnel_file(&cfg.state_dir),
+        },
+        tunnel_rx,
+    ));
 
     // The two history-consuming sessions are distinct MCP sessions (the oracle's LIVE/HIST split).
     let pollers = Arc::new(PollerSet::new(
@@ -311,6 +353,45 @@ mod tests {
                 assert_eq!(cfg.mcp_url, "http://127.0.0.1:1/mcp");
                 assert_eq!(cfg.state_dir, PathBuf::from("C:/tmp/state"));
                 assert!(cfg.offset_file().ends_with(".bridge_offset"));
+            },
+        );
+    }
+
+    #[test]
+    fn the_side_band_keys_are_optional_and_read() {
+        with_env(
+            &[
+                ("BRIDGE_TOKEN", Some("t")),
+                ("HUB_ORIGIN", None),
+                ("BRIDGE_ID", None),
+                ("CLOUDFLARED_EXE", None),
+            ],
+            || {
+                let cfg = Config::from_env().expect("a config");
+                assert_eq!(cfg.hub_origin, None);
+                assert_eq!(cfg.bridge_id, None);
+                assert_eq!(cfg.cloudflared_exe, None);
+            },
+        );
+        with_env(
+            &[
+                ("BRIDGE_TOKEN", Some("t")),
+                ("HUB_ORIGIN", Some(" https://vtradingview.com ")),
+                ("BRIDGE_ID", Some(" 01234567-89ab-cdef-0123-456789abcdef ")),
+                ("CLOUDFLARED_EXE", Some("C:/tools/cloudflared.exe")),
+            ],
+            || {
+                let cfg = Config::from_env().expect("a config");
+                assert_eq!(cfg.hub_origin.as_deref(), Some("https://vtradingview.com"));
+                assert_eq!(
+                    cfg.bridge_id.as_deref(),
+                    Some("01234567-89ab-cdef-0123-456789abcdef")
+                );
+                assert_eq!(
+                    cfg.cloudflared_exe,
+                    Some(PathBuf::from("C:/tools/cloudflared.exe"))
+                );
+                assert!(tunnel::tunnel_file(&cfg.state_dir).ends_with(".bridge_tunnel"));
             },
         );
     }

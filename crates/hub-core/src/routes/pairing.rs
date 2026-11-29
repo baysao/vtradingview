@@ -24,7 +24,9 @@
 //! revoke code — a delete-only secret must not become a redirect-and-harvest capability.)
 
 use super::auth::auth_error;
-use super::mt5::{cause_response, db_down, reannounce, register_for_user, symbol_count_of};
+use super::mt5::{
+    cause_response, db_down, evict_deleted_bridge, reannounce, register_for_user, symbol_count_of,
+};
 use crate::auth::ids::{RevokeHash, RevokeSecret};
 use crate::auth::{AuthError, Viewer};
 use crate::bridges::store;
@@ -54,7 +56,7 @@ pub async fn mint(State(st): State<AppState>, viewer: axum::Extension<Viewer>) -
         Viewer::Anonymous => return auth_error(AuthError::SignInRequired),
     };
     let auth = st.auth.as_ref().expect("mounted only when hosted");
-    match auth.mint_pairing_code(&member).await {
+    match auth.mint_pairing_code(member).await {
         Ok((code, expires_at)) => super::json(
             StatusCode::CREATED,
             &json!({ "code": code, "expires_at": expires_at }),
@@ -154,9 +156,20 @@ pub async fn revoke(
         }
         Err(e) => return db_down(&e),
     }
+    // The eviction needs the row's URL (the pinned clients' host and port), read while the row
+    // still exists; the delete below is the only moment the caches may learn the row is gone.
+    let url = match store::announce_view(pool, id).await {
+        Ok(Some((url, _))) => url,
+        // Removed between the statements above: nothing left to evict.
+        Ok(None) => return super::api_error(StatusCode::NOT_FOUND, "not found"),
+        Err(e) => return db_down(&e),
+    };
     match store::delete_by_id(pool, id).await {
         Ok(true) => {
             st.logs.add_secret(&body.revoke_code);
+            // DEBT-042's Medium 2: the revoke path frees the same resources the owner's DELETE
+            // does — no orphaned poller or permit pool outlives the row on either delete path.
+            evict_deleted_bridge(&st, id, &url);
             StatusCode::NO_CONTENT.into_response()
         }
         // Another caller removed it between the two statements above: same answer as unknown.
@@ -237,10 +250,4 @@ pub async fn announce(
         }
         Err(refusal) => cause_response(refusal.status, &refusal.cause),
     }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
 }

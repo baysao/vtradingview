@@ -270,6 +270,37 @@ impl BridgeClient {
         self.call(bridge, v, token, &format!("wait?{}", q_str(&pairs)), true)
             .await
     }
+
+    /// DEBT-042's Medium 2 eviction: a deleted bridge's resources leave the caches, so nothing
+    /// orphaned outlives the row. The pinned-client key carries the vetted addresses, which a
+    /// delete does not know, so every `(host, port)` variant of the deleted URL goes — another
+    /// live bridge on the same host merely rebuilds its client on the next call (a stale entry
+    /// was never wrong, only unbound; eviction only frees it). The permit pool keys on the
+    /// bridge id, so its entry goes exactly, whatever the URL named. Returns the number of
+    /// pinned clients removed.
+    pub fn evict(&self, bridge: Uuid, host_port: Option<(&str, u16)>) -> usize {
+        let removed = match host_port {
+            Some((host, port)) => {
+                let mut http = self.http.lock().unwrap();
+                let before = http.len();
+                http.retain(|(h, p, _), _| !(h == host && *p == port));
+                before - http.len()
+            }
+            None => 0,
+        };
+        self.sems.lock().unwrap().remove(&bridge);
+        removed
+    }
+
+    /// Test-only lens on the two caches, so the eviction's unit test asserts the after-state
+    /// without the production surface growing accessors.
+    #[cfg(test)]
+    pub(crate) fn cache_lens(&self) -> (usize, usize) {
+        (
+            self.http.lock().unwrap().len(),
+            self.sems.lock().unwrap().len(),
+        )
+    }
 }
 
 /// The `/bars` query: symbol, timeframe, bounded limit, optional `to` (newest bar, UTC ms).
@@ -583,6 +614,56 @@ mod tests {
             fake.max_conc.load(Ordering::SeqCst),
             2,
             "the semaphore of 2 held"
+        );
+    }
+
+    #[tokio::test]
+    async fn evict_removes_the_deleted_bridges_caches() {
+        // DEBT-042's Medium 2: a delete leaves no pinned client or permit pool behind, and an
+        // eviction for another host touches nothing.
+        let fake = Fake::spawn(0, 0).await;
+        let client = BridgeClient::new();
+        let v = fake.vetted();
+        let id = Uuid::now_v7();
+        let _ = client
+            .call(&id, &v, "tok", "health", false)
+            .await
+            .expect("warm the caches");
+        assert_eq!(client.cache_lens(), (1, 1), "one pinned client, one pool");
+        let removed = client.evict(id, Some(("127.0.0.1", v.port)));
+        assert_eq!(removed, 1, "the (host, port) pin matched");
+        assert_eq!(client.cache_lens(), (0, 0));
+        assert_eq!(
+            client.evict(id, Some(("127.0.0.1", v.port))),
+            0,
+            "already gone"
+        );
+        // An eviction with no URL frees only the permit pool: nothing named a pin, so the
+        // pinned client stays until some delete names its host.
+        let third = Uuid::now_v7();
+        let _ = client
+            .call(&third, &v, "tok", "health", false)
+            .await
+            .expect("warm again");
+        assert_eq!(client.cache_lens(), (1, 1));
+        assert_eq!(
+            client.evict(third, None),
+            0,
+            "no pin named, nothing counted"
+        );
+        assert_eq!(client.cache_lens(), (1, 0), "the pool goes, the pin stays");
+        // A different bridge's entry survives an eviction that names another host.
+        let other = Uuid::now_v7();
+        let _ = client
+            .call(&other, &v, "tok", "health", false)
+            .await
+            .expect("rebuild the caches");
+        assert_eq!(client.cache_lens(), (1, 1));
+        assert_eq!(client.evict(other, Some(("203.0.113.9", 8443))), 0);
+        assert_eq!(
+            client.cache_lens(),
+            (1, 0),
+            "the pin survives the wrong host; other's pool went with the delete"
         );
     }
 }

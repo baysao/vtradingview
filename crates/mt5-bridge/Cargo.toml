@@ -18,3 +18,7 @@ tower.workspace = true
 subtle.workspace = true
 dotenvy.workspace = true
 
+[dev-dependencies]
+# Paused-clock tests: the backoff sleeps take no real time under #[tokio::test(start_paused)].
+tokio = { workspace = true, features = ["test-util"] }
+

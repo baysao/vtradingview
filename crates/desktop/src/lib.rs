@@ -16,10 +16,33 @@ use tauri::Manager;
 
 use tauri_plugin_deep_link::DeepLinkExt;
 pub fn run() {
-    tracing_subscriber::fmt()
-        .with_env_filter(
+    // One explicit rustls provider for the whole process (ring). See the rustls note in Cargo.toml.
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    // Rustrak error tracking (AGENTS.md): events go to the project whose DSN is in
+    // `RUSTRAK_DSN_DESKTOP`. Without it the guard does nothing. Held until `run` returns.
+    let dsn = std::env::var("RUSTRAK_DSN_DESKTOP")
+        .ok()
+        .filter(|s| !s.trim().is_empty());
+    let mut options = sentry::ClientOptions::default();
+    options.release = sentry::release_name!();
+    options.environment = Some(
+        std::env::var("RUSTRAK_ENVIRONMENT")
+            .unwrap_or_else(|_| "local".to_string())
+            .into(),
+    );
+    let _sentry = sentry::init((dsn, options));
+
+    use tracing_subscriber::prelude::*;
+    tracing_subscriber::registry()
+        .with(
             tracing_subscriber::EnvFilter::try_from_default_env()
                 .unwrap_or_else(|_| "desktop=info".into()),
+        )
+        .with(tracing_subscriber::fmt::layer())
+        // Error events only: info lines would become breadcrumbs (see hub-server main.rs).
+        .with(
+            sentry::integrations::tracing::ErrorLayer::new()
+                .with_filter(tracing_subscriber::filter::LevelFilter::ERROR),
         )
         .init();
 

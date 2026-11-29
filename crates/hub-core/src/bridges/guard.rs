@@ -92,6 +92,18 @@ fn refused_v4(ip: Ipv4Addr, auth_enabled: bool) -> Option<&'static str> {
     if ip.is_broadcast() {
         return Some("broadcast address");
     }
+    // The phase-07 review's adjacent classes (DEBT-042's Low): 0.0.0.0/8 ("this network") minus
+    // the exact unspecified address, 240.0.0.0/4 reserved (255.255.255.255 is broadcast, caught
+    // above), and 198.18.0.0/15 benchmarking. Nothing public lives in any of them.
+    if o[0] == 0 {
+        return Some("this-network (0.0.0.0/8) address");
+    }
+    if o[0] & 0xF0 == 0xF0 {
+        return Some("reserved (240.0.0.0/4) address");
+    }
+    if o[0] == 198 && (18..=19).contains(&o[1]) {
+        return Some("benchmarking (198.18.0.0/15) address");
+    }
     None
 }
 
@@ -117,6 +129,12 @@ fn refused_v6(ip: Ipv6Addr, auth_enabled: bool) -> Option<&'static str> {
     }
     if ip.is_unspecified() {
         return Some("unspecified address");
+    }
+    // ::/96 IPv4-compatible (deprecated, DEBT-042's Low): to_ipv4_mapped covers only the
+    // ::ffff:x form, so ::a.b.c.d slipped every check above. The all-zero address is the
+    // unspecified case, never this one.
+    if o[..12].iter().all(|&b| b == 0) {
+        return Some("ipv4-compatible (::/96) address");
     }
     None
 }
@@ -214,6 +232,27 @@ mod tests {
             ("https://[fd12:3456::1]:8443", "unique-local address"),
             ("https://[ff02::1]:8443", "multicast address"),
             ("https://[::]:8443", "unspecified address"),
+            // The phase-07 review's adjacent classes (DEBT-042's Low), each with its case:
+            // 0.0.0.0/8 non-exact, 240.0.0.0/4 (two ends of the range), 198.18.0.0/15 (both
+            // ends), and the ::/96 IPv4-compatible form to_ipv4_mapped does not cover.
+            ("https://0.1.2.3:8443", "this-network (0.0.0.0/8) address"),
+            ("https://240.0.0.1:8443", "reserved (240.0.0.0/4) address"),
+            (
+                "https://254.255.255.254:8443",
+                "reserved (240.0.0.0/4) address",
+            ),
+            (
+                "https://198.18.5.5:8443",
+                "benchmarking (198.18.0.0/15) address",
+            ),
+            (
+                "https://198.19.255.1:8443",
+                "benchmarking (198.18.0.0/15) address",
+            ),
+            (
+                "https://[::10.0.0.1]:8443",
+                "ipv4-compatible (::/96) address",
+            ),
             // The IPv4-mapped forms take the v4 verdict.
             (
                 "https://[::ffff:10.0.0.1]:8443",

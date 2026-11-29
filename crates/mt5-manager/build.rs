@@ -14,8 +14,8 @@ fn main() {
             "revoke",
             "report_event",
             "app_version",
-            "pair_callback_peek",
             "installed_config",
+            "bug_report",
         ]),
     ))
     .expect("failed to run tauri-build");

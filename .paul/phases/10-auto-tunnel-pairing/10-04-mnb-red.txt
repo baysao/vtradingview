@@ -1,0 +1,17 @@
+== fingerprint ok: port None commit 9cca682 static 00fc930e5e39 started 2026-11-29T06:41:38Z
+gate                 page             result  receipt
+verify_states        hub.html         FAIL    verify_states.hub.html.json
+   {"pass": false, "error": "page.goto: net::ERR_HTTP_RESPONSE_CODE_FAILURE at http://127.0.0.1:8971/hub.html\nCall log:\n\u001b[2m  - navigating to \"http://127.0.0.1:8971/hub.html\", waiting until \"networkidle\"\u001b[22m\n"}
+axe_audit            hub.html         FAIL    axe_audit.hub.html.json
+   {"pass": false, "error": "page.goto: net::ERR_HTTP_RESPONSE_CODE_FAILURE at http://127.0.0.1:8971/hub.html\nCall log:\n\u001b[2m  - navigating to \"http://127.0.0.1:8971/hub.html\", waiting until \"networkidle\"\u001b[22m\n"}
+measure_render       hub.html         FAIL    measure_render.hub.html.json
+   {"pass": false, "error": "page.goto: net::ERR_HTTP_RESPONSE_CODE_FAILURE at http://127.0.0.1:8971/hub.html\nCall log:\n\u001b[2m  - navigating to \"http://127.0.0.1:8971/hub.html\", waiting until \"networkidle\"\u001b[22m\n"}
+lint_intent          hub.html         FAIL    lint_intent.hub.html.json
+   {"pass": false, "error": "page.goto: net::ERR_HTTP_RESPONSE_CODE_FAILURE at http://127.0.0.1:8971/hub.html\nCall log:\n\u001b[2m  - navigating to \"http://127.0.0.1:8971/hub.html\", waiting until \"networkidle\"\u001b[22m\n"}
+verify_responsive    hub.html         FAIL    verify_responsive.hub.html.json
+   {"pass": false, "error": "page.goto: net::ERR_HTTP_RESPONSE_CODE_FAILURE at http://127.0.0.1:8971/hub.html\nCall log:\n\u001b[2m  - navigating to \"http://127.0.0.1:8971/hub.html\", waiting until \"networkidle\"\u001b[22m\n"}
+lint_hardcodes       hub.html         pass    lint_hardcodes.hub.html.json
+validate_tokens      hub.html         pass    validate_tokens.hub.html.json
+design_lint          hub.html         FAIL    design_lint.hub.html.json
+   {"pass": false, "exit": 1, "tail": ["\ud83d\udd34 \u63a7\u5236\u53f0\u62a5\u9519 1 \u6761\uff1a['Failed to load resource: the server responded with a status of 404 (Not Found)']", "\ud83d\udfe1 \u9875\u9762\u4e0a\u6ca1\u6709\u53ef\u68c0\u6d4b\u7684\u6587\u5b57\uff08\u5168\u662f\u56fe/\u753b\u5e03\uff1f\uff09\u2014\u2014\u4ee5\u4e0b\u7ed3\u8bba\u53ea\u57fa\u4e8e\u622a\u56fe\u8272\u677f"]}
+FAIL: 8/8 gates receipted (1 pages, 6 failing checks)

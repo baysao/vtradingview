@@ -83,11 +83,12 @@ button:disabled { opacity: .55; cursor: progress; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 label { display: block; margin: 10px 0 4px; font-weight: 600; }
 .hint { color: var(--dim); font-weight: 400; display: block; font-size: 14px; }
-input {
+input, textarea {
   width: 100%; font: inherit; color: var(--text); background: var(--raised);
   border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px;
 }
-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+textarea { resize: vertical; min-height: 60px; }
 details { margin-top: 12px; }
 summary { cursor: pointer; font-weight: 600; }
 code, .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
@@ -283,7 +284,7 @@ dialog h2 { margin-bottom: 2px; }
     <div class="step-head"><h2 id="update-h">App updates</h2></div>
     <div class="row">
       <span class="q">Installed version</span>
-      <span class="v" id="upd-current">0.3.14</span>
+      <span class="v" id="upd-current">0.3.16</span>
     </div>
     <div class="row">
       <span class="q">Latest release (GitHub)</span>
@@ -295,10 +296,26 @@ dialog h2 { margin-bottom: 2px; }
     </div>
     <div class="result" id="update-result" role="status" aria-live="polite"></div>
   </section>
+
+  <section aria-labelledby="bugreport-h">
+    <div class="step-head"><h2 id="bugreport-h">Bug report</h2></div>
+    <div class="row">
+      <span class="q">Something broken?</span>
+      <span class="v">one click sends the panel's own state to the maintainers</span>
+    </div>
+    <label for="bugreport-text">What happened? <span class="hint">optional — one or two lines</span></label>
+    <textarea id="bugreport-text" rows="3" maxlength="1000"></textarea>
+    <div class="actions">
+      <button id="bugreport-send" type="button">Send bug report</button>
+    </div>
+    <div class="result" id="bugreport-result" role="status" aria-live="polite"></div>
+    <p class="note">The report carries your description, the app version and the pair and tunnel
+    state. No token, revoke code or other secret is ever included.</p>
+  </section>
 </main>
 
 <footer>
-  BridgeManager 0.3.14 &middot; revoke codes and tokens are never written to disk or to a log.
+  BridgeManager 0.3.16 &middot; revoke codes and tokens are never written to disk or to a log.
 </footer>
 
 <dialog id="pair-dialog" aria-labelledby="pair-dialog-h">

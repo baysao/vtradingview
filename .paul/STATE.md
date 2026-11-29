@@ -20,23 +20,27 @@ after v0.3.
 
 ## Current Position
 
-Milestone: v0.3 Bridge platform - 2 of 3 phases
-Phase: 10 (auto tunnel + callback pairing) — 10-01 + 10-02 applied
-Plan: 10-02 unified (the bridge owns its tunnel); /paul:apply 10-03 next (already planned + approved)
-Status: the bridge now supervises its own cloudflared quick tunnel — tunnel.rs spawns the
-child, discovers the trycloudflare URL from stderr (pure parser, no regex crate), writes
-.bridge_tunnel JSON and respawns with capped 1/2/5/15/60s backoff; announce.rs POSTs 10-01's
-/api/me/mt5/paired/{id}/announce {token,url} on a startup seed and on every URL change
-(transient retries forever with capped backoff, 401/404 stop, 422 lands in the file's
-last_error); main.rs's Config gained the optional HUB_ORIGIN/BRIDGE_ID/CLOUDFLARED_EXE keys
-and the two side-band tasks. The four routes are byte-untouched (parity 33/33, mnb red/green
-recorded). The reboot chain needs only files (AC-4 by construction). 09-03 stays held on
-DEBT-047 (owner host run, hold until 2026-12-04).
-Last activity: 2026-11-28T21:58+07:00 - 10-02 unified (SUMMARY reconciled with 11 deviations,
-mnb re-run green at UNIFY, learnings +2, debt unchanged; the loop is closed, tree uncommitted).
-Earlier activity: 2026-11-28T21:05+07:00 - 10-01 applied (AC-1..5 pass; gate_all 8/8 over
-settings.html; check-1001 green + mutation red; guard-text and route mutations red/green; the
-ws fix + its discriminator test).
+Milestone: v0.3 Bridge platform - phases 08/09/10 (10 of 10 phases registered)
+Phase: 10 (auto tunnel + callback pairing) — ALL FOUR PLANS APPLIED AND UNIFIED (10-04
+unified 2026-11-29; the pstack reflect AND the deferred whole-diff /security-review ran)
+Plan: loop CLOSED; next: owner yes (R-14/R-15 + the paul-handoff clause + the L-055/L-031
+rule extensions) → debt gate → the phase commit (DEBT-054) → Route B (the milestone choice;
+09 still held on DEBT-047 until 2026-12-04)
+Status: the phase-10 reflect is DONE — 3-lens panel + synthesizer (16 findings) over
+10-01..10-04, close-out written: LEARNINGS 8 bumps + L-063..L-067 new candidates; DEBT-056
+(fb-a/fb-b on the production registry root), 057 (the reload no-re-mask defect, CONFIRMED by
+the review), 058 (Rustrak scrub + the sentry ErrorLayer bypass), 059 (LEARNINGS ceiling
+sweep), 060 (the security-review dispositions: /ws Origin + 2 guard classes) filed;
+DEBT-052's checkpoint re-baselined to the typed-code flow the owner shipped; DEBT-053
+widened to name hub-server; DEBT-055 DISCHARGED (hosted_cfg points HUB_LOG_DIR at a temp
+dir, crates/hub-core/hub deleted, bridge+pairing suites green exit 0, the two stray nul
+files deleted, dist-mirror//dist-registry/ gitignored). Debt pile-up 22 non-discharged vs
+the 12 budget — the next PLAN schedules a discharge.
+Last activity: 2026-11-29T18:40+07:00 - 10-04 unified + the phase-10 reflect (loop closed;
+paused at the owner-yes gate).
+Earlier activity: 2026-11-29 late afternoon - 10-04's UNIFY reconcile (SUMMARY complete,
+DEBT-054/055 filed); 2026-11-28T21:58+07:00 - 10-02 unified; 2026-11-28T21:05+07:00 -
+10-01 applied.
 
 Earlier activity: 2026-11-28T00:30+07:00 (evening session) - the updater "could not fetch" error was
 root-caused to repo PRIVACY (not egress; gotcha-4 corrected): created the public mirror
@@ -136,16 +140,19 @@ config + ingress preserved for instant restore.
 
 - v0.1 Hosted launch: complete 2026-11-25 (4 phases, 13 plans)
 - v0.2 Accounts everywhere: complete 2026-11-26 (3 phases, 12 plans)
-- v0.3 Bridge platform: [██████░░░░] 60% (phase 08 complete; 09-01 + 09-02 unified, 09-03 + 09-04
-  applied — 09-03 held on the owner host run; 10-01 unified, 10-02 applied)
+- v0.3 Bridge platform: [███████░░░] 70% (phase 08 complete; 09-01 + 09-02 unified, 09-03 + 09-04
+  applied — 09-03 held on the owner host run; PHASE 10 COMPLETE: 10-01..10-04 applied +
+  unified, the reflect ran, the phase commit pending the owner's yes)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [10-02 unified (the bridge owns its tunnel); /paul:apply 10-03 next
-                            (already planned + approved); 09-03 held on DEBT-047]
+  ✓        ✓        ✓     [phase-10 loop CLOSED 2026-11-29: 10-04 unified, the pstack
+                            reflect + the whole-diff /security-review ran; the phase
+                            commit (DEBT-054) pending the owner's yes on R-14/R-15;
+                            09-03 held on DEBT-047 until 2026-12-04]
 ```
 
 ## Accumulated Context
@@ -294,6 +301,102 @@ auto_commit false, the phase commit lands at phase close per the loop)
 
 ## Session Continuity
 
+Last session: 2026-11-29 evening (resumed from the session-reset marker: the phase-10
+reflect (pstack) + the deferred whole-diff /security-review ran; the loop closed; paused at
+the owner-yes gate)
+Stopped at: the reflect's close-out is fully written — LEARNINGS 8 bumps + L-063..L-067;
+DEBT-056..060 filed; DEBT-052 re-baselined; DEBT-053 widened; DEBT-055 DISCHARGED
+(hosted_cfg's HUB_LOG_DIR → temp dir, crates/hub-core/hub deleted, bridge+pairing suites
+green exit 0, the nul files deleted, dist-mirror//dist-registry/ gitignored);
+10-04-SUMMARY's Reflect and RSI section carries the full record. The phase-10 surface is
+security-reviewed (no Critical/High; the two Mediums live as DEBT-060 + DEBT-057).
+Next action: OWNER YES on the reflect's four gated items — R-14 + R-15 (SPECIAL-FLOWS ##
+Session Rules), the paul-handoff built/deploy-proof clause, the L-055/L-031 rule-text
+extensions. On yes: apply them → debt gate → evolve PROJECT/ROADMAP → the phase commit
+(DEBT-054's subject — everything 10-01..10-04 + this session's files) → state consistency →
+Route B (the milestone choice; phase 09 still held on DEBT-047 until 2026-12-04).
+Resume file: none (10-04-SUMMARY's Reflect and RSI section + this block carry everything)
+Resume context:
+- Debt pile-up now 22 non-discharged vs the 12 budget — the next PLAN schedules at least
+  one discharge (DEBT-059's sweep is the cheapest; 056/057/058/060 are the fresh ones).
+- The reflect panel's full Accepted/Rejected/Backlog table lives in this session's record;
+  the R-rows' exact text is in 10-04-SUMMARY's Reflect section.
+- settings.js/settings.html retain stale "pairing link" copy from the reverted flow
+  (cosmetic polish, unfiled — named by the security review's housekeeping list).
+- The reflect session hit and fixed its own row-edit lesson: an evidence append must land
+  in the LEARNINGS row's evidence CELL, not after the rule text (L-038 was corrected).
+
+Last session: 2026-11-29 late afternoon (UNIFY 10-04 reconciled; paused at the reflect boundary)
+Stopped at: 10-04's SUMMARY complete (AC table, contamination caveat, mnb re-graded green from a
+fresh foreign-server run, 5 deviations, artifact inventory); DEBT-054 (the phase commit) and
+DEBT-055 (tests write crates/hub-core/hub/logs) filed and verified not-discharged. The phase-10
+reflect (pstack) is PENDING — per the workflow it runs in this fresh session.
+Next action: phase reflect for phase 10: run unify-phase.md from phase_reflect to the end —
+pstack reflect over 10-01..10-04-SUMMARY.md → rsi → close-out writes → LEARNINGS step →
+STATE/ledger/paul.toml sync → execute_transition (the phase commit; DEBT-054's subject).
+Resume file: .paul/HANDOFF-2026-11-29.md (the reflect session's brief; the debt pile-up is 19
+vs the 12 budget — the next PLAN schedules a discharge)
+Resume context:
+- The reflect reads ALL of 10-01..10-04-SUMMARY.md; 10-04's lessons section carries this loop's
+  raw findings (vacuous ECHO shapes, the ring's persisted-row reload, justrust's stale-binary
+  pass, debt.py's substring expect).
+- The receipt set in .paul/ds-receipts/current/ is the stamped regeneration; gate_all's run
+  contract changed (own server by default, SKIP_BUILD=1 + explicit --base otherwise).
+- Everything phase-10 is uncommitted until the transition's phase commit (DEBT-054).
+
+Last session: 2026-11-29 afternoon (/paul:apply 10-04 → both phase debt rows discharged)
+Stopped at: 10-04 fully applied — Task 1 (DEBT-042: the boot re-arm in AppState::start with the
+VTV-BRIDGE-REARM anchor line; MAX_BRIDGES_PER_USER=8 enforced at the one registration sequence
+with 409 + exact cause; eviction of pinned clients + permit pools + poller tasks on BOTH delete
+paths; the guard's 0.0.0.0/8, 240.0.0.0/4, 198.18.0.0/15 and ::/96 classes with 6 new fixture
+cases) and Task 2 (DEBT-040: gate_all builds and starts its own fresh auth-off hub-server on a
+runner-chosen port, probe_server refuses a foreign SOURCE.txt digest before any gate, every
+receipt + the manifest carry stamp {port, commit, static_sha, started}, --check-receipts holds
+receipts to their run's stamp). Gates: fmt/clippy --workspace/test --workspace all exit 0;
+mutations m1/m2/m3 red with verbatim restores; mnb red/green saved beside the plan. DEBT-042 +
+DEBT-040 flipped to done (debt.py: done=35, waiting 15, 0 overdue).
+Next action: /paul:unify .paul/phases/10-auto-tunnel-pairing/10-04-PLAN.md — it reconciles the
+pairing revert (10-01's summary describes a reverted surface), 10-04's five deviations, and the
+0.3.15/0.3.16 releases; then the phase close (the commit carries all of 10-01..10-04 trees +
+this session's files) → phase-10 reflect (pstack).
+Resume file: none (10-04-SUMMARY.md carries the full record)
+Resume context:
+- The ECHO test's two vacuous shapes and their fixes live in 10-04-SUMMARY.md's lessons
+  (Bearer echoes are statically redacted; 32-hex tokens trip the static floor; the ring
+  RELOADS persisted rows from hub/logs, so assertions must key on a per-run marker).
+- gate_all's contract changed: a run needs no pre-started server (SKIP_BUILD=1 + explicit
+  --base is the only external-server path); receipts are stamped and --check-receipts rejects
+  foreign stamps — the 04-03-era unstamped receipt sets regenerate on the next run.
+- The cap is check-then-insert (the plan's own preventive shape); the concurrent-insert race
+  is a recorded residual, not a debt row.
+- justrust has no fmt subcommand (L-059 holds): fmt runs as `cargo fmt --all --check`.
+- clippy 1.95 now refuses the pre-existing needless borrow at pairing.rs:59 (fixed) — other
+  pre-1.95 trees may surface the same lint at the next gate run.
+
+Last session: 2026-11-29 noon (/paul:resume → 0.3.15 deploy → the Bug-report button → 0.3.16 deploy)
+Stopped at: both queued releases shipped and live-verified. 0.3.15 (the handoff's "built" claim was
+wrong — only the token-tail code had landed; bump + gates + signed build happened this session) and
+0.3.16 (the owner's Bug-report button: bug_report command + capability quad 13→14 + UI section +
+E2E drive → Rustrak issue VTRADINGVIEW-MT-MANAGER-5 with the description and the panel's painted
+status, tags source=bug-report event_kind=operator). Tree uncommitted (auto_commit false; the phase
+commit lands at phase close per the loop).
+Next action: /paul:apply .paul/phases/10-auto-tunnel-pairing/10-04-PLAN.md → phase close (the
+commit carries all of 10-01..10-03 trees + this session's 0.3.15/0.3.16 files) → phase-10 reflect.
+Resume file: none (HANDOFF-2026-11-29.md consumed and archived at .paul/handoffs/archive/,
+2026-11-29T12:10+07:00 resume; the release dance + session gotchas live in the archived copy)
+Resume context:
+- 0.3.15 verified live: manager/bridge/root latest.json all 0.3.15→0.3.16 now; setup.exe anonymous
+  200 (0.3.15 sha a6e2a423…, 0.3.16 sha a4923534… — each byte-identical to its local signed build);
+  bridge zips 200 (2,029,951 bytes; inner exe sha 38accea… = the unchanged 0.3.14 bridge).
+- Manifest sha256 convention: the INNER exe's hash, not the zip's (v0.3.14 precedent; install.rs
+  never checks it — informational for the operator only).
+- Bug-report facts: capability quad now 14 allow-* grants (pair_callback_peek toml deleted from
+  build.rs list + permissions/autogenerated/); gates 97 tests; the drive proof is Rustrak
+  VTRADINGVIEW-MT-MANAGER-5 (fixed message "operator bug report" groups every operator report;
+  description ≤1000, panel_status ≤4000, bridge_token_stored boolean; Level::Error because Rustrak
+  groups error occurrences — an Info event never forms an issue).
+- Gates re-run at 0.3.16: fmt OK, 97 tests, clippy gui -D warnings exit 0.
+
 Last session: 2026-11-29 morning→noon (post-checkpoint owner iteration: registry per-app layout,
 the dotenvy fix, the pairing revert to the typed code, the startup restore, the rotated-token
 repair, the token-tail diagnostic; vtv 0.3.3→0.3.4, manager 0.3.8→0.3.15-built)
@@ -303,6 +406,8 @@ NOT deployed. Checkpoint DEBT-052 still owed.
 Next action: /paul:resume → deploy 0.3.15 → implement the Bug-report button (0.3.16) → then
 /paul:apply 10-04 → phase close (the commit carries all of 10-01..10-03 trees) → phase-10 reflect.
 Resume file: .paul/HANDOFF-2026-11-29.md (the release dance + all session gotchas live there)
+Git strategy: main (WIP commit 9cca682, 2026-11-29; not pushed; the phase commit lands at phase
+close per the loop)
 Resume context:
 - The pairing revert is LIVE: hub shows the plain code (settings.js pairCode = j.code; the
   courier + /mt5/pair/link are gone, both 404 publicly on vtv 0.3.4); the manager pairs by typed

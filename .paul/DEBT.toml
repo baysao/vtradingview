@@ -438,7 +438,7 @@ kind = "tech"
 origin = "phase 07 reflect (synthesizer backlog 2)"
 owner = "agent"
 trigger = "phase:10"
-status = "open"
+status = "done"
 check = { type = "command", run = "grep -c 'identity' .paul/runs/gate_all.py", expect = "1" }
 note = "Gate run 1 of 07-04 pointed at a stray pre-existing dev hub on 8770 (gate_all's --base default) and was saved only by the settings.html timeout making the wrongness loud; a stale hub serving old pages could have produced a fully green 8/8 receipt set against the wrong build (L-029's cause family, subject axis). check-0704.mjs:46-52 already shows the probe-and-refuse pattern. Discharge = the identity probe in gate_all + the stamp in the receipt schema; the check greps for the probe's presence (0 today = the negative control)."
 
@@ -460,7 +460,7 @@ kind = "tech"
 origin = "07-04 transition security review (/security-review --full)"
 owner = "agent"
 trigger = "phase:10"
-status = "open"
+status = "done"
 check = { type = "command", run = "grep -c 'VTV-BRIDGE-REARM' crates/hub-core/src/lib.rs", expect = "1" }
 note = "1. MEDIUM redaction re-arm: add_secret runs only at registration (routes/mt5.rs:129) and successful test (mt5.rs:250); boot re-arms only the local bridge (lib.rs:411-419) — after a restart a hostile bridge echoing the Authorization value lands it verbatim in the ring (client.rs:300-308 -> feeds/bridge.rs:183; 07-01 tracked this note). Fix: hosted AppState::start, after Db::open, add_secret every opened token + URL query; same for the test-failure branch. 2. MEDIUM resources: no per-user registration cap; BridgeClient.http never evicts (client.rs:89, :138) — cap bridges per user at insert, bound/evict the cache. 3. LOW guard classes: refused_v6 misses ::/96 IPv4-compatible (to_ipv4_mapped covers only ::ffff:x), refused_v4 misses 0.0.0.0/8 non-exact, 240.0.0.0/4, 198.18.0.0/15 (guard.rs:98-121). The check greps lib.rs for a second add_secret site (1 today = the negative control; 2 = boot re-arm landed). Full verified-good record in 07-04-SUMMARY.md's security section."
 
@@ -565,7 +565,7 @@ note = "Measured 2026-11-28 live on the dev box: every launch logs the panic (tw
 
 [[debt]]
 id = "DEBT-052"
-title = "checkpoint:human-verify for 10-03 - the owner runs the real flow on the MT5 host (fresh install, pair from a Settings-minted link, reboot with the manager closed, the hub record updates and candles stream); the agent's scripted drive (paste refusal, warm + cold scheme replay, tunnel card, control mapping) is recorded in 10-03-SUMMARY and the four drive-*.png evidence files"
+title = "checkpoint:human-verify for 10-03 - the owner runs the real flow on the MT5 host (fresh install, type the 10-digit code from Settings into the manager, Install, the tunnel comes up and announces, the hub record updates, reboot with the manager closed and the restore + tunnel return, candles stream); the agent's scripted drive evidence is recorded in 10-03-SUMMARY and the four drive-*.png files [re-baselined 2026-11-29 phase-10 reflect: the original steps scripted the Settings-minted-link flow the owner reverted; the owner's 0.3.8-0.3.16 iteration shipped the typed-code surface this checkpoint now verifies]"
 kind = "decision"
 origin = "10-03 task 4 (checkpoint:human-verify, gate=blocking)"
 owner = "owner"
@@ -576,7 +576,7 @@ check_note = "Discharged the moment the SUMMARY records the owner's approval; th
 
 [[debt]]
 id = "DEBT-053"
-title = "The bridge (crates/mt5-bridge) has no Rustrak reporting: a dead tunnel/announce side band, a spawn failure or a panic is invisible on sendme.giaodich.online - the 2026-11-29 'tunnel not started yet' report took a dev-box reproduction to diagnose because the manager captured nothing (its status read is a successful idle state) and the bridge reported nowhere"
+title = "The bridge (crates/mt5-bridge) has no Rustrak reporting: a dead tunnel/announce side band, a spawn failure or a panic is invisible on sendme.giaodich.online - the 2026-11-29 'tunnel not started yet' report took a dev-box reproduction to diagnose because the manager captured nothing (its status read is a successful idle state) and the bridge reported nowhere; widened at the phase-10 reflect: hub-server itself has no recorded Rustrak wiring or test event in the repo record either"
 kind = "tech"
 origin = "10-03 checkpoint debugging (owner report from the MT5 host)"
 owner = "agent"
@@ -584,3 +584,90 @@ due = "2026-12-13T00:00:00Z"
 status = "open"
 check = { type = "text_present", path = "crates/mt5-bridge/Cargo.toml", pattern = "sentry" }
 check_note = "Discharged when the bridge carries the sentry dep + a ClientOptions init beside main() (the manager's pattern), or an equivalent error-reporting door; the DSN is the public ingest key, safe to embed."
+
+[[debt]]
+id = "DEBT-054"
+title = "Commit the phase-10 surface: 10-01..10-04 trees (hub-core re-arm/cap/eviction/guard, mt5-bridge tunnel+announce, mt5-manager 0.3.15+0.3.16 incl. bug-report), .paul bookkeeping (10-04-SUMMARY + mnb pair, stamped receipts, DEBT/STATE/ledger/paul.toml, the archived handoff, the DELETED pair_callback_peek.toml), and delete the two stray 'nul' files"
+kind = "artifact"
+origin = "10-04 unify"
+owner = "owner"
+trigger = "event:phase-10-commit"
+check = { type = "command", run = "git ls-files crates/hub-core/src/lib.rs .paul/phases/10-auto-tunnel-pairing/10-04-SUMMARY.md .paul/phases/10-auto-tunnel-pairing/10-04-mnb.txt .paul/phases/10-auto-tunnel-pairing/10-04-mnb-red.txt | wc -l", expect = "4" }
+note = "UNIFIED != LANDED: every phase-10 file is uncommitted until the phase commit (auto_commit false). The count asserts all four load-bearing evidence files are tracked; the title names the full set."
+
+[[debt]]
+id = "DEBT-055"
+title = "Tests must not write the repo tree: crates/hub-core/hub/logs exists because the hosted suites' LogBus resolves the default HUB_LOG_DIR (hub/logs) against the process cwd - point the test configs' log dir at a temp path and delete the pollution dir"
+kind = "tech"
+origin = "10-04 unify"
+owner = "agent"
+trigger = "event:phase-10-commit"
+status = "done"
+check = { type = "command", run = "test -d crates/hub-core/hub && echo EXISTS || echo CLEAN", expect = "CLEAN" }
+note = "L-008's family, found by the ECHO test's stale-row lesson (the ring reloads persisted rows from the default log dir). The fix rides hosted_cfg: set HUB_LOG_DIR to a temp dir for every test boot."
+
+[[debt]]
+id = "DEBT-056"
+title = "Phase-10 test fixtures fb-a/fb-b ship as public content on the production registry root (/app/registry on 14.225.216.12, served by registry.giaodich.online's file_server) and persist by promise ('nothing removed'); any registry housekeeping silently breaks check-1001.sh's re-runnable evidence, and the owner's per-app layout coexists with the litter unflagged"
+kind = "tech"
+origin = "10-01 deviation 4 (phase-10 reflect, divergent lens, 2026-11-29)"
+owner = "agent"
+due = "2026-12-15T00:00:00Z"
+status = "open"
+check = { type = "command", run = "ssh 14.225.216.12 ls /app/registry", expect = "manager" }
+check_note = "Discharged when /app/registry carries only the per-app layout (manager/bridge/vtv): fb-a/fb-b removed, or relocated to a dev-box-only path with a guard exception for tests and check-1001.sh re-pointed."
+
+[[debt]]
+id = "DEBT-057"
+title = "CONFIRMED by the phase-10 security review: LogBus::reload pushes persisted rows with no redaction pass (redaction runs only in push), so a raw token echoed into the ring before a restart is served back by /api/logs until it ages out of the 12k ring - pin it with an L-027-shaped test (persist a raw-token line, boot through rearm_bridge_token_secrets, assert masked; name re_masks_persisted) and dispose the historical hub/logs on dev box + host (DEBT-055 cleans only the repo-side dir)"
+kind = "tech"
+origin = "10-04 apply (phase-10 reflect, divergent lens, 2026-11-29)"
+owner = "agent"
+due = "2026-12-14T00:00:00Z"
+status = "open"
+check = { type = "command", run = "grep -rl re_masks_persisted crates/hub-core/src crates/hub-core/tests | wc -l", expect = "1" }
+check_note = "Discharged when an L-027-shaped live-pipeline test (persist a raw-token line, boot through rearm_bridge_token_secrets, assert masked) exists and names re_masks_persisted, and persisted hub/logs on dev box + host are disposed (rotated or documented)."
+
+[[debt]]
+id = "DEBT-056"
+title = "Phase-10 test fixtures fb-a/fb-b ship as public content on the production registry root (/app/registry on 14.225.216.12, served by registry.giaodich.online's file_server) and persist by promise ('nothing removed'); any registry housekeeping silently breaks check-1001.sh's re-runnable evidence, and the owner's per-app layout coexists with the litter unflagged"
+kind = "tech"
+origin = "10-01 deviation 4 (phase-10 reflect, divergent lens, 2026-11-29)"
+owner = "agent"
+due = "2026-12-15T00:00:00Z"
+status = "open"
+check = { type = "command", run = "ssh 14.225.216.12 ls /app/registry", expect = "manager" }
+check_note = "Discharged when /app/registry carries only the per-app layout (manager/bridge/vtv): fb-a/fb-b removed, or relocated to a dev-box-only path with a guard exception for tests and check-1001.sh re-pointed."
+
+[[debt]]
+id = "DEBT-058"
+title = "AGENTS.md's Rustrak scrub contract has no enforcement point: bug_report's operator free text (description, panel_status) and the CommandError capture text reach Rustrak events unchecked (the 0.3.15 token-tail rides in by mechanism), and the hub-server + desktop sentry ErrorLayer forwards raw tracing events that bypass ring redaction (redaction runs only in RingLayer::on_event) - wrap events in redact() before the sentry layer; record the Level::Error-vs-tagged-severity call for operator reports"
+kind = "tech"
+origin = "phase-10 reflect divergent lens + whole-diff security review (2026-11-29)"
+owner = "agent"
+due = "2026-12-15T00:00:00Z"
+status = "open"
+check = { type = "command", run = "grep -rl scrub_event_text crates/mt5-manager/src crates/hub-server/src | wc -l", expect = "2" }
+check_note = "Discharged when a shared capture-path scrub helper (scrub_event_text or equivalent) runs over bug_report + CommandError text before ingestion (manager) and the ErrorLayer wraps events in redact() before send (hub-server + desktop), each with a unit test asserting no token-shaped material; the Level::Error severity call is recorded."
+
+[[debt]]
+id = "DEBT-059"
+title = "LEARNINGS store over its ceiling: 67 active rows vs the 30 cap (the Archive section is empty); one-time sweep owed - archive the oldest under ## Archive per the store header (expiry: validated rows not hit in 5 plans)"
+kind = "artifact"
+origin = "phase-10 reflect LEARNINGS step (2026-11-29)"
+owner = "agent"
+due = "2026-12-20T00:00:00Z"
+status = "open"
+check = { type = "command", run = "grep -c '^| L-' .paul/LEARNINGS.md", expect = "97" }
+check_note = "Discharged when the active table holds at most 30 rows and the rest sit under ## Archive (total row lines unchanged: rows moved, not deleted)."
+
+[[debt]]
+id = "DEBT-060"
+title = "Phase-10 whole-diff security-review dispositions (no Critical/High, 2 Medium 2 Low): the /ws upgrade handler resolves the session cookie but performs NO Origin check, so the 10-01 cookie fix lets a hostile page's wss:// handshake ride the victim's cookie and stream the victim's own MT5 frames from outside the app (browsers always send Origin on WS; refuse a mismatched/missing Origin when hosted, mirroring the gate's 403 philosophy) - and the guard gains the adjacent fec0::/10 (deprecated site-local) and 64:ff9b::/96 (NAT64) classes"
+kind = "tech"
+origin = "phase-10 whole-diff security review at UNIFY (2026-11-29)"
+owner = "agent"
+trigger = "phase:next-plan"
+status = "open"
+check = { type = "command", run = "grep -rl refuses_a_cross_origin crates/hub-core | wc -l", expect = "1" }
+check_note = "Discharged when a hosted test named refuses_a_cross_origin (or equivalent anchor) proves a mismatched/missing Origin wss handshake is refused with the exact cause, and the two guard classes have fixture cases; DEBT-042 precedent (review dispositions bundle into one row, discharged at a later plan)."

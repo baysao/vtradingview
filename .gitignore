@@ -41,3 +41,7 @@ crates/mt5-manager/gen/
 .paul/loop-logs/
 nul: nul
 crates/mt5-manager/resources/
+
+# release-artifact scratch dirs (phase-10 reflect housekeeping)
+/dist-mirror/
+/dist-registry/
