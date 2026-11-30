@@ -69,6 +69,26 @@ tunnel. Restored → 5/5 green.
 5. **Test keys littered the production redis** during the tunnel-run tests
    (bars:*:TST*); deleted after.
 
+## Obscura auto-check (the owner's "auto check with obscura")
+
+- The hub shell renders (all four broker chips incl. MXV, green dots).
+- The feed layer verified end to end through the raw ws on the public
+  origin: cryBTCUSD D1 deriv → history 366 bars + a live bar frame; M1 →
+  history 1000 bars; the shared ring (bars:shared:D1:BTCUSD, 366) and the
+  per-source ring both serve.
+- Two page-level gaps found and fixed during the drive:
+  1. lab.js's load-time sync XHR for /api/symbols fails in some contexts
+     (status 0) → the one-entry fallback → srcOf mis-routes cryBTCUSD to
+     binance. Fixed: an async fetch refreshes the list in place, and
+     history()/live() prefer the URL's explicit ?source= (3ac2551).
+  2. The URL symbol is honored with an explicit source without waiting for
+     the list (lab.js:181-185).
+- The vela canvas did not initialize in the headless browser (300x150
+  default, updates 0) even though the feed serves — a headless-rendering
+  limitation (vela's worker/canvas init), exactly what the human
+  checkpoint's real browser covers. The hub journal shows the deriv M1
+  upstream opening/closing with viewers (normal lifecycle).
+
 ## Gotchas worth keeping
 
 - A stored bar's ts is its OPEN: freshness windows must be bar-period

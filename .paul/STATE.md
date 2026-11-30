@@ -53,7 +53,12 @@ deployed v0.3.8, live-verified)
 Stopped at: 12-02 applied + deployed + live-verified (cache hits proven:
 hits:2/misses:1 after one miss; ws ring 889→898; mt_symbols 13,742 rows);
 12-02-SUMMARY written (5 deviations). The owner checkpoint is next.
-Next action: the owner opens https://vtradingview.com, charts frxXAUUSD or
+Next action: the owner checkpoint — the obscura drive verified the feed
+  end to end (cryBTCUSD D1: history 366 + live bars via ws; the shared ring
+  bars:shared:D1:BTCUSD serves; the lab.js sync-XHR + URL-source fixes
+  landed 3ac2551). The vela canvas did not init headless (300x150, updates
+  0) — the owner's real browser decides. The owner opens
+  https://vtradingview.com, charts frxXAUUSD or
   SSC (candles from the ring; redis MONITOR calm) → "approved" →
   /paul:unify 12-01 + 12-02 → the phase-12 close (the phase commit).
 Resume file: .paul/phases/12-smart-tick-cache/12-02-SUMMARY.md
