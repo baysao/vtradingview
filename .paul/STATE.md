@@ -20,11 +20,11 @@ after v0.3.
 
 ## Current Position
 
-Milestone: v0.4 Commodity feed (phase 11) — COMPLETE pending the phase commit
-Phase: 11 (MXV commodity feed) — all 3 plans applied + unified (2026-11-30)
-Plan: 11-03 UNIFIED (checkpoint APPROVED by the owner; 9 deviations)
-Status: the phase commit LANDED (f794ad0, 4728 files; not pushed per R-12) → Route B (next milestone / review / stop)
-Last activity: 2026-11-30 — 11-03 applied+unified end to end (chain live)
+Milestone: v0.4 (phase 11 complete; phase 12 = Smart tick cache)
+Phase: 12 (Smart tick cache) — Planning
+Plan: 12-01 + 12-02 written (2026-11-30), awaiting approval
+Status: PLAN created, ready for APPLY (12-01 first: wave 1)
+Last activity: 2026-11-30 — phase-12 CONTEXT.md + 12-01/12-02 PLAN.md created
 
 Progress:
 - Milestone v0.4: [░░░░░░░░░░] 0%
@@ -35,7 +35,9 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [11-03 UNIFIED 2026-11-30: the owner APPROVED the
+  ✓        ○        ○     [phase 12: 12-01 + 12-02 planned, awaiting approval]
+[phase 11 closed: 11-01..11-03 all ✓ (commit f794ad0)]
+[11-03 UNIFIED 2026-11-30: the owner APPROVED the
                             checkpoint (SSC charted live at vtradingview.com);
                             9 deviations reconciled; the post-plan deployments
                             (picker v0.3.6, accumulate v0.1.2, ws cadence
@@ -45,6 +47,20 @@ PLAN ──▶ APPLY ──▶ UNIFY
                             DEBT-047 gate) still stands]```
 
 ## Session Continuity
+
+Last session: 2026-11-30 (phase-12 planning: CONTEXT.md + 12-01 + 12-02 PLANs)
+Stopped at: both phase-12 plans written; session_reset=plan fires
+Next action: /paul:apply .paul/phases/12-smart-tick-cache/12-01-PLAN.md
+  (the Redis bars layer; 12-02 wires + deploys + checkpoints)
+Resume file: .paul/phases/12-smart-tick-cache/12-01-PLAN.md
+Resume context:
+- The owner's three decisions: all sources cached; Redis-first reads (upstream
+  on miss/expiry only); per-key caps sized by tf. Plus stale-on-error,
+  restart-proof, limit clamp to 1000.
+- 12-01 = the standalone layer (tests REDIS_TEST_URL-skipped); 12-02 = wiring +
+  /api/status metrics + host deploy v0.3.8 + the owner checkpoint.
+- The trigger bug class: deriv relays its own rate limit verbatim; limit=10000
+  reaches Deriv unclamped ("Input validation failed: start").
 
 Last session: 2026-11-30 (11-03 applied → diagnosed live → checkpoint APPROVED → unified)
 Stopped at: PHASE 11 COMPLETE pending the phase commit. The chain is live:

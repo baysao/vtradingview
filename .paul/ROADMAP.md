@@ -79,6 +79,7 @@ discharged).
 | 09 | Bridge manager app | v0.3 | 7 (09-01..09-07) | In progress (09-01/02 unified; 09-03/04 applied, exit held DEBT-047; 09-05..09-07 planned) | - |
 | 10 | Auto tunnel and callback pairing | v0.3 | 4 (10-01..10-04) | Complete | 2026-11-29 |
 | 11 | MXV commodity feed | v0.4 | 3 (11-01..11-03) | Planning (all 3 plans created 2026-11-30) | - |
+| 12 | Smart tick cache | v0.4 | 2 (12-01..12-02) | Planning (both plans written 2026-11-30) | CONTEXT.md |
 
 ## Phase Details
 
@@ -347,4 +348,20 @@ stay outside v0.3.
 
 ---
 *Roadmap created: 2026-11-23*
-*Last updated: 2026-11-29 phase 10 complete (10-01..10-04 applied + unified; the reflect ran; DEBT-047 still holds phase 09's exit)*
+### Phase 12: Smart tick cache (added 2026-11-30)
+
+- **Goal:** every bar the hub touches (deriv, bybit, binance, mt5-bridge)
+  lands in Redis (bars:{source}:{tf}:{symbol}, tf-sized caps, ts-dedupe) and
+  charts read Redis first; upstream failures degrade to stale candles, never
+  a 502. Trigger: the cryETHUSD 502s (Deriv's ticks_history_expensive rate
+  limit + the limit=10000 passthrough).
+- **Plans:** 12-01 the Redis bars layer (writer/reader/clamp) · 12-02 wiring
+  (/api/bars + ws history + /api/status metrics) + host deploy + checkpoint.
+- **Context:** .paul/phases/12-smart-tick-cache/CONTEXT.md.
+- **Depends on:** the host's Redis unit (11-03) — running.
+
+---
+*Roadmap created: 2026-11-23*
+
+*Last updated: 2026-11-30 phase 11 complete (11-01..11-03 applied + unified; the owner checkpoint approved; the phase commit f794ad0).*
+ (10-01..10-04 applied + unified; the reflect ran; DEBT-047 still holds phase 09's exit)*
