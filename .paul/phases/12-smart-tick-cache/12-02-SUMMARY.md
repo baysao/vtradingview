@@ -89,6 +89,15 @@ tunnel. Restored → 5/5 green.
   checkpoint's real browser covers. The hub journal shows the deriv M1
   upstream opening/closing with viewers (normal lifecycle).
 
+## Post-deploy fix (the owner's MONITOR caught it)
+
+The route's three instrument computations kept an inline match that ignored
+HUB_SYMBOL_MAP — a BYBIT_BTCUSDT request LRANGE'd the raw
+bars:shared:D1:BYBIT_BTCUSDT ring instead of the mapped BTCUSDT one (the
+owner's MONITOR showed both keys). Fixed: all three sites call
+AppState::cache_instrument; live-proven — one request → exactly one LRANGE
+on bars:shared:D1:BTCUSDT. Committed with this phase.
+
 ## Gotchas worth keeping
 
 - A stored bar's ts is its OPEN: freshness windows must be bar-period
