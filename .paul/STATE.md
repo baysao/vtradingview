@@ -23,7 +23,7 @@ after v0.3.
 Milestone: v0.4 Commodity feed (phase 11) — COMPLETE pending the phase commit
 Phase: 11 (MXV commodity feed) — all 3 plans applied + unified (2026-11-30)
 Plan: 11-03 UNIFIED (checkpoint APPROVED by the owner; 9 deviations)
-Status: the phase commit is next → then Route B (next milestone / review / stop)
+Status: the phase commit LANDED (f794ad0, 4728 files; not pushed per R-12) → Route B (next milestone / review / stop)
 Last activity: 2026-11-30 — 11-03 applied+unified end to end (chain live)
 
 Progress:
