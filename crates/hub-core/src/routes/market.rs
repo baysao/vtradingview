@@ -15,7 +15,6 @@ use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::Response;
 use hub_types::market::Bar;
-use hub_types::market::Source;
 use serde_json::json;
 use std::collections::HashMap;
 use uuid::Uuid;
@@ -138,10 +137,7 @@ pub async fn bars(
     if let Some(layer) = &st.redis_bars {
         // The shared ring (12-03): the instrument-level ring answers first, the
         // per-source ring second — a unification without venue-mixed writes.
-        let instrument = match q.source {
-            Source::Deriv => crate::market::instruments::deriv_symbol_base(q.symbol.as_str()),
-            _ => q.symbol.as_str().to_string(),
-        };
+        let instrument = st.cache_instrument(q.source, q.symbol.as_str());
         if let Ok(crate::market::redis_bars::ReadOutcome::Fresh(bars)) =
             layer.read_shared(q.tf, &instrument).await
         {
@@ -171,12 +167,7 @@ pub async fn bars(
                     .record(q.source.as_str(), q.tf, q.symbol.as_str(), &bars)
                     .await
                     .ok();
-                let instrument = match q.source {
-                    Source::Deriv => {
-                        crate::market::instruments::deriv_symbol_base(q.symbol.as_str())
-                    }
-                    _ => q.symbol.as_str().to_string(),
-                };
+                let instrument = st.cache_instrument(q.source, q.symbol.as_str());
                 layer.record_shared(q.tf, &instrument, &bars).await.ok();
             }
             json_ok(&*bars)
@@ -185,8 +176,9 @@ pub async fn bars(
             tracing::warn!(target: "server", every = 30, "{} {} {}: bars request failed: {}", q.source, q.symbol, q.tf, e);
             // Stale-on-error (12-02): an aged ring is better than a 502.
             if let Some(layer) = &st.redis_bars {
+                let instrument = st.cache_instrument(q.source, q.symbol.as_str());
                 if let Ok(crate::market::redis_bars::ReadOutcome::Stale(bars)) =
-                    layer.read(q.source.as_str(), q.tf, q.symbol.as_str()).await
+                    layer.read_shared(q.tf, &instrument).await
                 {
                     st.cache_metrics
                         .stale_served
