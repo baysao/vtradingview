@@ -21,7 +21,7 @@ status = "complete"
 plans_completed = 3
 
 [loop]
-position = "PHASE_COMMIT"
+position = "PHASE_CLOSED"
 plan = "11-03"
 plan_path = "phases/11-mxv-commodity-feed/11-03-SUMMARY.md"
 # The hold pair below is NOT this loop's hold: it is phase 09's owner host session
@@ -35,4 +35,4 @@ groom = true
 
 [stats]
 total_plans = 35
-last_activity = "2026-11-30T17:30:00+07:00"
+last_activity = "2026-11-30T18:30:00+07:00"
