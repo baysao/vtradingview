@@ -109,8 +109,12 @@ impl FeedHub {
         // The smart tick cache (12-02): a Fresh ring seeds the chart without the
         // upstream; a Miss goes upstream and records back into the ring.
         if let Some(layer) = &self.inner.redis_bars {
+            let instrument = match source {
+                Source::Deriv => crate::market::instruments::deriv_symbol_base(ticker.as_str()),
+                _ => ticker.as_str().to_string(),
+            };
             if let Ok(crate::market::redis_bars::ReadOutcome::Fresh(ring)) =
-                layer.read(source.as_str(), want.tf, ticker.as_str()).await
+                layer.read_shared(want.tf, &instrument).await
             {
                 let plan = sources::live_plan(&key, &self.inner.endpoints);
                 let joined = self.lock().join(
@@ -157,6 +161,11 @@ impl FeedHub {
                 .record(source.as_str(), want.tf, ticker.as_str(), &bars)
                 .await
                 .ok();
+            let instrument = match source {
+                Source::Deriv => crate::market::instruments::deriv_symbol_base(ticker.as_str()),
+                _ => ticker.as_str().to_string(),
+            };
+            layer.record_shared(want.tf, &instrument, &bars).await.ok();
         }
         let plan = sources::live_plan(&key, &self.inner.endpoints);
         let joined = self.lock().join(

@@ -100,6 +100,14 @@ impl RedisBars {
         format!("bars:{source}:{}:{symbol}", tf.as_str())
     }
 
+    /// The shared ring (12-03): one ring per instrument per tf, joined across
+    /// sources. deriv symbols normalize through the frx/cry strip; bybit and
+    /// binance tickers are already canonical. First-writer-wins per ts via the
+    /// record dedupe — gaps fill from whichever source answers.
+    pub fn shared_key(tf: Tf, instrument: &str) -> String {
+        format!("bars:shared:{}:{instrument}", tf.as_str())
+    }
+
     /// Appends only candles newer than the last stored ts (the accumulate rule),
     /// then trims to the cap. An all-overlap call is a no-op.
     pub async fn record(
@@ -109,10 +117,26 @@ impl RedisBars {
         symbol: &str,
         bars: &[Bar],
     ) -> Result<(), redis::RedisError> {
+        let key = Self::key(source, tf, symbol);
+        self.record_key(&key, tf, bars).await
+    }
+
+    /// Records into an explicit key (the shared-ring form).
+    pub async fn record_shared(
+        &self,
+        tf: Tf,
+        instrument: &str,
+        bars: &[Bar],
+    ) -> Result<(), redis::RedisError> {
+        self.record_key(&Self::shared_key(tf, instrument), tf, bars)
+            .await
+    }
+
+    async fn record_key(&self, key: &str, tf: Tf, bars: &[Bar]) -> Result<(), redis::RedisError> {
         if bars.is_empty() {
             return Ok(());
         }
-        let key = Self::key(source, tf, symbol);
+        let key = key.to_string();
         let mut conn = self.conn.clone();
         let last_ts: Option<i64> = redis::cmd("LINDEX")
             .arg(&key)
@@ -161,10 +185,18 @@ impl RedisBars {
     /// Reads the ring: Fresh within the tf window, Stale once aged, Miss when
     /// nothing is stored. Bars come back oldest-first (the wire shape).
     pub async fn read(&self, source: &str, tf: Tf, symbol: &str) -> Result<ReadOutcome, String> {
-        let key = Self::key(source, tf, symbol);
+        self.read_key(&Self::key(source, tf, symbol), tf).await
+    }
+
+    /// Reads the shared ring for an instrument (12-03).
+    pub async fn read_shared(&self, tf: Tf, instrument: &str) -> Result<ReadOutcome, String> {
+        self.read_key(&Self::shared_key(tf, instrument), tf).await
+    }
+
+    async fn read_key(&self, key: &str, tf: Tf) -> Result<ReadOutcome, String> {
         let mut conn = self.conn.clone();
         let raw: Vec<String> = conn
-            .lrange(&key, 0, -1)
+            .lrange(key, 0, -1)
             .await
             .map_err(|e| format!("redis bars read failed: {e}"))?;
         if raw.is_empty() {

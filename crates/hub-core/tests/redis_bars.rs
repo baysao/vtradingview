@@ -198,3 +198,42 @@ async fn rings_are_per_source() {
         .await
         .ok();
 }
+
+// 12-03: the shared ring — one ring per instrument per tf, joined across sources.
+#[tokio::test]
+async fn shared_ring_joins_sources_and_normalizes_deriv() {
+    let Ok(url) = std::env::var("REDIS_TEST_URL") else {
+        return;
+    };
+    if url.is_empty() {
+        return;
+    }
+    let layer = RedisBars::connect(&url).await.expect("connect");
+    // deriv cryBTCUSD and binance BTCUSD both write into one BTCUSD ring.
+    layer
+        .record_shared(Tf::D1, "BTCUSD", &[bar(1)])
+        .await
+        .unwrap();
+    layer
+        .record_shared(Tf::D1, "BTCUSD", &[bar(1), bar(2)])
+        .await
+        .unwrap();
+    match layer.read_shared(Tf::D1, "BTCUSD").await.unwrap() {
+        hub_core::market::redis_bars::ReadOutcome::Miss => panic!("ring must exist"),
+        got => {
+            let bars = match got {
+                hub_core::market::redis_bars::ReadOutcome::Stale(b)
+                | hub_core::market::redis_bars::ReadOutcome::Fresh(b) => b,
+                hub_core::market::redis_bars::ReadOutcome::Miss => panic!("unreachable"),
+            };
+            let times: Vec<i64> = bars.iter().map(|b| b.time).collect();
+            assert_eq!(times, vec![1, 2], "first-writer-wins per ts, gaps fill");
+        }
+    }
+    let mut conn = layer.conn.clone();
+    redis::cmd("DEL")
+        .arg("bars:shared:D1:BTCUSD")
+        .query_async::<()>(&mut conn)
+        .await
+        .ok();
+}

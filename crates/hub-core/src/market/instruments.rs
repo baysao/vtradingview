@@ -60,11 +60,7 @@ pub fn instrument_key(entry: &SymbolEntry) -> Option<(String, Option<String>)> {
             if let Some((_, k)) = DERIV_INDEX.iter().find(|(d, _)| *d == t) {
                 return Some((k.to_string(), None));
             }
-            let head = py_slice(t, 0, Some(3));
-            if head == "frx" || head == "cry" {
-                return Some((py_slice(t, 3, None).to_string(), None));
-            }
-            Some((t.to_string(), None))
+            Some((deriv_symbol_base(t), None))
         }
         Source::Binance => Some((t.to_string(), None)),
         Source::Bybit => {
@@ -131,6 +127,21 @@ fn group_rank(group: &str) -> u32 {
 pub struct MxvInstrument {
     pub code: String,
     pub name: String,
+}
+
+/// Deriv's symbol → its base instrument name: the DERIV_INDEX table first
+/// (OTC_NDX → USTEC), then the prefix strip (frxXAUUSD / cryBTCUSD → XAUUSD /
+/// BTCUSD). The shared-cache key (12-03) uses this so deriv/bybit/binance
+/// rings for the same instrument join.
+pub fn deriv_symbol_base(t: &str) -> String {
+    if let Some((_, k)) = DERIV_INDEX.iter().find(|(d, _)| *d == t) {
+        return k.to_string();
+    }
+    let head = py_slice(t, 0, Some(3));
+    if head == "frx" || head == "cry" {
+        return py_slice(t, 3, None).to_string();
+    }
+    t.to_string()
 }
 
 /// Builds the response from the symbols in Python's order: Deriv, Bybit, Binance,

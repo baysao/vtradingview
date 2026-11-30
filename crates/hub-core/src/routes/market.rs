@@ -15,6 +15,7 @@ use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::Response;
 use hub_types::market::Bar;
+use hub_types::market::Source;
 use serde_json::json;
 use std::collections::HashMap;
 use uuid::Uuid;
@@ -135,6 +136,20 @@ pub async fn bars(
     // upstream failure serves the stale ring instead of the 502; a successful fetch
     // records into the ring (write-through).
     if let Some(layer) = &st.redis_bars {
+        // The shared ring (12-03): the instrument-level ring answers first, the
+        // per-source ring second — a unification without venue-mixed writes.
+        let instrument = match q.source {
+            Source::Deriv => crate::market::instruments::deriv_symbol_base(q.symbol.as_str()),
+            _ => q.symbol.as_str().to_string(),
+        };
+        if let Ok(crate::market::redis_bars::ReadOutcome::Fresh(bars)) =
+            layer.read_shared(q.tf, &instrument).await
+        {
+            st.cache_metrics
+                .hits
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            return json_ok(&bars);
+        }
         match layer.read(q.source.as_str(), q.tf, q.symbol.as_str()).await {
             Ok(crate::market::redis_bars::ReadOutcome::Fresh(bars)) => {
                 st.cache_metrics
@@ -156,6 +171,13 @@ pub async fn bars(
                     .record(q.source.as_str(), q.tf, q.symbol.as_str(), &bars)
                     .await
                     .ok();
+                let instrument = match q.source {
+                    Source::Deriv => {
+                        crate::market::instruments::deriv_symbol_base(q.symbol.as_str())
+                    }
+                    _ => q.symbol.as_str().to_string(),
+                };
+                layer.record_shared(q.tf, &instrument, &bars).await.ok();
             }
             json_ok(&*bars)
         }
