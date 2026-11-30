@@ -71,3 +71,11 @@ Recorded red→green beside this plan.
 - crates/hub-core/src/market/mod.rs (+redis_bars)
 - crates/hub-core/src/market/bars_query.rs (the every-source clamp + tests)
 - crates/hub-core/tests/redis_bars.rs (new, 4 tests)
+
+## UNIFY (2026-12-01)
+
+The layer is proven in production: the shared ring (12-03's evolution of
+this plan's per-source design) serves real BTC history (366 D1 candles)
+to live ws subscribes; the derive clamp killed the "Input validation
+failed: start" half of the cryETHUSD 502s. Gates re-run at the final
+apply: workspace 269 tests, clippy -D warnings, fmt — all green.

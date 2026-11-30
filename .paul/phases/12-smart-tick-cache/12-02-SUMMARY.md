@@ -43,7 +43,7 @@ The smart tick cache is LIVE on vtradingview.com (hub v0.3.8, sha
 | AC-4 ws history on the layer | PASS | two subscribes: 889 → 898 bars from the ring; field set unchanged; cadence 2s |
 | AC-5 unmounted parity | PASS | build/build_with pass None; the layer is None → today's behavior |
 | AC-6 /api/status metrics | PASS | the redis_bars block live; counters move (route hits proven; the ws path does not bump them — noted) |
-| AC-7 deploy + checkpoint | PENDING | v0.3.8 deployed + health green + SOURCE.txt; the owner checkpoint below |
+| AC-7 deploy + checkpoint | PASS | APPROVED by the owner 2026-12-01: BYBIT_BTCUSD D1 charted live (366 bars from bars:shared:D1:BTCUSD via ws); MONITOR calm; the poison + rule-type bugs fixed en route (see Post-deploy fixes) |
 
 ## Must-not-break
 
@@ -142,3 +142,11 @@ on bars:shared:D1:BTCUSDT. Committed with this phase.
 - crates/hub-core/tests/{redis_bars,redis_bars_routes}.rs
 - tests/contract/recorded/status.json (the redis_bars shape)
 - Host: vtv 0.3.8 live; registry v0.3.8 (both paths); mt_symbols 13,742 rows
+
+## UNIFY (2026-12-01)
+
+All 7 ACs pass; the owner APPROVED the checkpoint (BYBIT_BTCUSD D1
+charted live). The post-deploy fixes (4) are reconciled into this plan's
+surface. Gates re-run at the final apply: workspace 269 tests, clippy
+-D warnings, fmt — all green. The phase accept (CONTEXT.md: charts never
+502 on an upstream failure) is met live.

@@ -20,11 +20,13 @@ after v0.3.
 
 ## Current Position
 
-Milestone: v0.4 (phase 11 complete; phase 12 = Smart tick cache)
-Phase: 12 (Smart tick cache) — Planning
-Plan: 12-01 + 12-02 written (2026-11-30), awaiting approval
-Status: PLAN created, ready for APPLY (12-01 first: wave 1)
-Last activity: 2026-11-30 — phase-12 CONTEXT.md + 12-01/12-02 PLAN.md created
+Milestone: v0.4 (phases 11 + 12 complete)
+Phase: 12 (Smart tick cache) — COMPLETE (12-01..12-03 applied + unified; the
+owner APPROVED the checkpoint 2026-12-01)
+Plan: all unified; the phase-12 surface committed through 1aa4f02
+Status: phase-12 closed; Route B (next milestone / review / stop) is the owner's
+Last activity: 2026-12-01 — the MONITOR saga solved (the rule-type parse bug),
+the shared ring + the symbol map live on vtradingview.com
 
 Progress:
 - Milestone v0.4: [░░░░░░░░░░] 0%
@@ -35,8 +37,9 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [phase 12: 12-01 + 12-02 planned, awaiting approval]
-[phase 11 closed: 11-01..11-03 all ✓ (commit f794ad0)]
+  ✓        ✓        ✓     [phase 12 COMPLETE: 12-01..12-03 applied + unified; the
+                            owner APPROVED the checkpoint; the cache + the map
+                            live on vtradingview.com; commits 776cf0b..1aa4f02]
 [11-03 UNIFIED 2026-11-30: the owner APPROVED the
                             checkpoint (SSC charted live at vtradingview.com);
                             9 deviations reconciled; the post-plan deployments
