@@ -28,6 +28,7 @@ Thumbs.db
 
 # rust
 target/
+target-zigbuild/
 dist/
 data/
 vendor/

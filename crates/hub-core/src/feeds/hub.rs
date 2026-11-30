@@ -41,6 +41,8 @@ struct Inner {
     bars: BarsCache,
     /// The smart tick cache (12-02): present iff REDIS_URL was set at boot.
     redis_bars: Option<crate::market::redis_bars::RedisBars>,
+    /// The symbol-map rules (12-03): the config chain for the shared-ring key.
+    symbol_map: Vec<(String, String)>,
     clock: Clock,
     endpoints: Endpoints,
 }
@@ -60,12 +62,14 @@ impl FeedHub {
         clock: Clock,
         endpoints: Endpoints,
         redis_bars: Option<crate::market::redis_bars::RedisBars>,
+        symbol_map: Vec<(String, String)>,
     ) -> FeedHub {
         FeedHub {
             inner: Arc::new(Inner {
                 state: Mutex::new(HubState::new(limits)),
                 bars,
                 redis_bars,
+                symbol_map,
                 clock,
                 endpoints,
             }),
@@ -109,9 +113,10 @@ impl FeedHub {
         // The smart tick cache (12-02): a Fresh ring seeds the chart without the
         // upstream; a Miss goes upstream and records back into the ring.
         if let Some(layer) = &self.inner.redis_bars {
+            let instrument = crate::apply_symbol_map(&self.inner.symbol_map, ticker.as_str());
             let instrument = match source {
-                Source::Deriv => crate::market::instruments::deriv_symbol_base(ticker.as_str()),
-                _ => ticker.as_str().to_string(),
+                Source::Deriv => crate::market::instruments::deriv_symbol_base(&instrument),
+                _ => instrument,
             };
             if let Ok(crate::market::redis_bars::ReadOutcome::Fresh(ring)) =
                 layer.read_shared(want.tf, &instrument).await
@@ -161,9 +166,10 @@ impl FeedHub {
                 .record(source.as_str(), want.tf, ticker.as_str(), &bars)
                 .await
                 .ok();
+            let base = crate::apply_symbol_map(&self.inner.symbol_map, ticker.as_str());
             let instrument = match source {
-                Source::Deriv => crate::market::instruments::deriv_symbol_base(ticker.as_str()),
-                _ => ticker.as_str().to_string(),
+                Source::Deriv => crate::market::instruments::deriv_symbol_base(&base),
+                _ => base,
             };
             layer.record_shared(want.tf, &instrument, &bars).await.ok();
         }

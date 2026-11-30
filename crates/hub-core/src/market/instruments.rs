@@ -134,12 +134,10 @@ pub struct MxvInstrument {
 /// BTCUSD). The shared-cache key (12-03) uses this so deriv/bybit/binance
 /// rings for the same instrument join.
 pub fn deriv_symbol_base(t: &str) -> String {
-    // Owner-pinned explicit mappings (2026-12-01): survive any prefix-rule change,
-    // and the mt_symbols CSV lacks these Deriv rows entirely.
-    match t {
-        "cryBTCUSD" => return "BTCUSD".to_string(),
-        "frxXAUUSD" => return "XAUUSD".to_string(),
-        _ => {}
+    // The hub's own bybit ticker prefix: the instrument is what follows it.
+    // (The explicit per-symbol pairs live in HUB_SYMBOL_MAP config — 12-03.)
+    if let Some(rest) = t.strip_prefix("BYBIT_") {
+        return rest.to_string();
     }
     if let Some((_, k)) = DERIV_INDEX.iter().find(|(d, _)| *d == t) {
         return k.to_string();

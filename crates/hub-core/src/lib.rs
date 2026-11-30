@@ -40,6 +40,7 @@ use clock::Clock;
 use config::{AuthMode, Config, ConfigError};
 use db::Db;
 use feeds::{FeedHub, Limits};
+use hub_types::market::Source;
 use logbus::{Line, LogBus};
 use sources::{Endpoints, Sources};
 use std::collections::HashMap;
@@ -291,7 +292,43 @@ pub(crate) async fn rearm_bridge_token_secrets(st: &AppState) {
     tracing::info!(target: "server", "VTV-BRIDGE-REARM: {armed} named bridge token(s) joined the log redaction set at boot");
 }
 
+/// The rule chain (12-03): each rule runs on the previous result; a non-match
+/// passes through. `*` in PATTERN captures the middle (ends stripped); `*` in
+/// RESULT substitutes the capture.
+pub fn apply_symbol_map(rules: &[(String, String)], ticker: &str) -> String {
+    let mut current = ticker.to_string();
+    for (pattern, result) in rules {
+        let applied = if let Some((pre, post)) = pattern.split_once('*') {
+            match current
+                .strip_prefix(pre)
+                .and_then(|s| s.strip_suffix(post))
+                .map(str::to_string)
+            {
+                Some(mid) => result.replace('*', &mid),
+                None => current.clone(),
+            }
+        } else if pattern == &current {
+            result.clone()
+        } else {
+            current.clone()
+        };
+        current = applied;
+    }
+    current
+}
+
 impl AppState {
+    /// The bars-cache key's instrument for a ticker (12-03): the owner's config
+    /// pairs first (HUB_SYMBOL_MAP), then the structural rules (deriv prefixes,
+    /// the BYBIT_ strip).
+    pub fn cache_instrument(&self, source: Source, ticker: &str) -> String {
+        let current = apply_symbol_map(&self.cfg.symbol_map, ticker);
+        match source {
+            Source::Deriv => crate::market::instruments::deriv_symbol_base(&current),
+            _ => current,
+        }
+    }
+
     /// The real upstream endpoints. No network I/O happens here.
     ///
     /// Hosted mode is not served by this constructor: it needs the database, so it goes through
@@ -515,6 +552,7 @@ impl AppState {
             clock.clone(),
             sources.endpoints().clone(),
             cache.redis_bars.clone(),
+            cfg.symbol_map.clone(),
         );
         let boot = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

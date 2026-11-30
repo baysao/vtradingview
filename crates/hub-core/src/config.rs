@@ -111,6 +111,44 @@ pub struct LocalBridge {
     pub token: Secret,
 }
 
+/// Parses HUB_SYMBOL_MAP's value: comma-separated `PATTERN=RESULT` glob rules.
+/// A malformed rule is a boot failure (the operator must see the typo).
+pub fn symbol_map_parse(spec: Option<&str>) -> Result<Vec<(String, String)>, ConfigError> {
+    match spec {
+        Some(spec) if !spec.trim().is_empty() => spec
+            .split(',')
+            .map(|pair| {
+                let (pattern, result) =
+                    pair.trim()
+                        .split_once('=')
+                        .ok_or_else(|| ConfigError::Invalid {
+                            key: "HUB_SYMBOL_MAP",
+                            value: pair.to_string(),
+                        })?;
+                let stars = pattern.matches('*').count();
+                let adjacent = pattern.contains("**");
+                let ok = stars == 0
+                    || (stars == 1 && (pattern.ends_with('*') || pattern.starts_with('*')))
+                    || (stars == 2
+                        && pattern.starts_with('*')
+                        && pattern.ends_with('*')
+                        && pattern.len() > 2);
+                if !ok || adjacent {
+                    return Err(ConfigError::Invalid {
+                        key: "HUB_SYMBOL_MAP",
+                        value: pair.to_string(),
+                    });
+                }
+                Ok((
+                    pattern.trim().trim_end_matches('*').to_string(),
+                    result.trim().to_string(),
+                ))
+            })
+            .collect(),
+        _ => Ok(Vec::new()),
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Config {
     pub http_port: u16,
@@ -136,6 +174,15 @@ pub struct Config {
     /// `REDIS_URL` (11-02): present = the mxv commodity source mounts; absent = no mxv
     /// symbols, no mxv subscribe, no mxv bars. Not a secret (a loopback address).
     pub redis_url: Option<String>,
+    /// The symbol map rules (12-03, `HUB_SYMBOL_MAP`): comma-separated rules
+    /// `PATTERN=RESULT`. `*` in PATTERN matches any middle (one or two stars, at
+    /// the ends); `*` in RESULT substitutes the captured middle (`cry*=` would
+    /// strip the prefix, `*m=*` the suffix, `cryBTCUSD=BTCUSD` renames exactly).
+    /// Rules chain in order, each on the previous result; a non-match passes
+    /// through. Consulted before the structural rules when normalizing a
+    /// bars-cache key. Owner-editable in /etc/vtv/env — a rule never needs a
+    /// rebuild.
+    pub symbol_map: Vec<(String, String)>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -293,6 +340,12 @@ impl Config {
         // The MXV commodity source (11-02): REDIS_URL present = the source mounts (the hub
         // reads what sync-commodity writes, docs/commodity-sync.md); absent = no mxv anywhere.
         let redis_url = get("REDIS_URL").map(|v| v.trim().to_string());
+        // HUB_SYMBOL_MAP (12-03): comma-separated glob rules PATTERN=RESULT. A
+        // single `*` at an end picks the rule type: `frx*=` strips a leading frx,
+        // `*m=` strips a trailing m, `cryBTCUSD=BTCUSD` renames exactly. Empty
+        // RESULT = strip. A malformed rule fails the boot (the operator must see
+        // the typo). First match wins.
+        let symbol_map = symbol_map_parse(get("HUB_SYMBOL_MAP").as_deref())?;
         Ok(Config {
             http_port,
             static_dir: get("HUB_STATIC_DIR")
@@ -312,6 +365,7 @@ impl Config {
             rustrak_dsn_bridge,
             rustrak_environment,
             redis_url,
+            symbol_map,
         })
     }
 
@@ -638,5 +692,22 @@ mod tests {
             "Debug leaks the DSN: {text}"
         );
         assert!(text.contains("<redacted>"));
+    }
+}
+
+#[cfg(test)]
+mod symbol_map_tests {
+
+    #[test]
+    fn documented_examples_parse() {
+        let rules = super::symbol_map_parse(Some("cryBTCUSD=BTCUSD, frx*=, *m="))
+            .expect("documented examples parse");
+        assert_eq!(rules.len(), 3);
+    }
+
+    #[test]
+    fn malformed_rule_fails_the_boot() {
+        assert!(super::symbol_map_parse(Some("no-equals-sign")).is_err());
+        assert!(super::symbol_map_parse(Some("in*fix*=x")).is_err());
     }
 }

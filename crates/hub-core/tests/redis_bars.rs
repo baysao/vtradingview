@@ -211,14 +211,14 @@ async fn shared_ring_joins_sources_and_normalizes_deriv() {
     let layer = RedisBars::connect(&url).await.expect("connect");
     // deriv cryBTCUSD and binance BTCUSD both write into one BTCUSD ring.
     layer
-        .record_shared(Tf::D1, "BTCUSD", &[bar(1)])
+        .record_shared(Tf::D1, "TSTSHARED", &[bar(1)])
         .await
         .unwrap();
     layer
-        .record_shared(Tf::D1, "BTCUSD", &[bar(1), bar(2)])
+        .record_shared(Tf::D1, "TSTSHARED", &[bar(1), bar(2)])
         .await
         .unwrap();
-    match layer.read_shared(Tf::D1, "BTCUSD").await.unwrap() {
+    match layer.read_shared(Tf::D1, "TSTSHARED").await.unwrap() {
         hub_core::market::redis_bars::ReadOutcome::Miss => panic!("ring must exist"),
         got => {
             let bars = match got {
@@ -232,7 +232,7 @@ async fn shared_ring_joins_sources_and_normalizes_deriv() {
     }
     let mut conn = layer.conn.clone();
     redis::cmd("DEL")
-        .arg("bars:shared:D1:BTCUSD")
+        .arg("bars:shared:D1:TSTSHARED")
         .query_async::<()>(&mut conn)
         .await
         .ok();
@@ -249,4 +249,35 @@ fn pinned_deriv_mappings_normalize() {
         hub_core::market::instruments::deriv_symbol_base("frxXAUUSD"),
         "XAUUSD"
     );
+}
+
+// 12-03: the hub's BYBIT_ prefixed tickers normalize to the instrument.
+#[test]
+fn bybit_prefixed_tickers_normalize() {
+    assert_eq!(
+        hub_core::market::instruments::deriv_symbol_base("BYBIT_BTCUSDT"),
+        "BTCUSDT"
+    );
+}
+
+// 12-03: the HUB_SYMBOL_MAP rule chain — prefix strip, suffix strip, exact, and
+// the both-ends form, applied in order on the previous result.
+#[test]
+fn symbol_map_chain_rules() {
+    use hub_core::apply_symbol_map;
+    let rules: Vec<(String, String)> = [
+        ("cryBTCUSD", "BTCUSD"), // exact
+        ("frx*", "*"),           // prefix strip
+        ("*m", "*"),             // suffix strip
+        ("*_X", "*_USD"),        // both ends: capture the middle into a template
+    ]
+    .iter()
+    .map(|(a, b)| (a.to_string(), b.to_string()))
+    .collect();
+    assert_eq!(apply_symbol_map(&rules, "cryBTCUSD"), "BTCUSD");
+    assert_eq!(apply_symbol_map(&rules, "frxXAUUSD"), "XAUUSD");
+    assert_eq!(apply_symbol_map(&rules, "XAUUSDm"), "XAUUSD");
+    assert_eq!(apply_symbol_map(&rules, "GBP_X"), "GBP_USD");
+    // A non-match passes through.
+    assert_eq!(apply_symbol_map(&rules, "ETHUSD"), "ETHUSD");
 }
