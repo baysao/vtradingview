@@ -56,6 +56,25 @@ pub struct AppState {
     /// Where install put the stack, so pair can find `bridge.env` afterwards. `None` until this
     /// session's first install; the standard layout is the fallback (the installer's own default).
     deploy_root: Mutex<Option<String>>,
+    /// The staged update (09-07 Task 1b): the checked `Update` and its verified bytes, set by
+    /// download_update and spent by apply_update. In memory only, like every secret here (AC-3).
+    update: Mutex<Option<UpdateHeld>>,
+    /// The download's byte snapshot for the panel's poller (no event bus, AC-2): written by the
+    /// stream callbacks, read by `update_progress`.
+    update_progress: std::sync::Arc<Mutex<UpdateDl>>,
+}
+
+/// A checked update with its verified installer bytes, held between the download and the click.
+struct UpdateHeld {
+    update: tauri_plugin_updater::Update,
+    bytes: Vec<u8>,
+}
+
+/// The updater download's progress: bytes fetched and the announced total, if the server sent one.
+#[derive(Clone, Default, serde::Serialize)]
+pub struct UpdateDl {
+    pub downloaded: u64,
+    pub total: Option<u64>,
 }
 
 /// The `ProgressSink` the install thread gets: writes into the shared snapshot.
@@ -82,23 +101,60 @@ fn real_http() -> CmdResult<http::Real> {
     http::Real::new().map_err(|e| CommandError::new(e, Some("Restart the app.")))
 }
 
+/// Explicit arg first, then the live VTVBridge task's own root (discovery from the task's /TR),
+/// then the compiled default. One resolver so restore, pair and install cannot disagree about
+/// which bridge.env is real — the owner's host runs the task at a non-default root, and every
+/// default-path guess read a stale file (2026-11-29, measured live).
+fn resolve_deploy_root(explicit: Option<String>) -> String {
+    explicit
+        .filter(|r| !r.trim().is_empty())
+        .or_else(|| commands::install::discover_deploy_root(&Real))
+        .unwrap_or_else(|| install::InstallPaths::default().deploy_root)
+}
+
 #[tauri::command]
-pub async fn pair(
-    st: tauri::State<'_, AppState>,
-    hub_url: String,
-    label: String,
-    bridge_url: String,
-    token: String,
-    code: String,
-) -> CmdResult<PairView> {
-    let http = real_http()?;
-    let token = Secret::new(token);
-    let hub = hub_url.clone();
-    let send_token = token.clone();
-    let out =
-        blocking(move || commands::pair(&http, &hub, &label, &bridge_url, &send_token, &code))
-            .await?;
-    let origin = status::normalized_hub(&hub_url)?;
+pub async fn pair(st: tauri::State<'_, AppState>, code: String) -> CmdResult<PairView> {
+    // The code is the only thing the operator types; everything else derives from the host's
+    // own install (bridge.env + .bridge_tunnel), so the bridge token never crosses the IPC
+    // boundary. Read fresh at pair time: install and pair can land in the same session.
+    // DEBT-051: every reqwest blocking client is created and dropped INSIDE a blocking
+    // closure — one created on the tokio thread panics that thread on drop, after the
+    // answer, and the invoke's response is lost (observed live 2026-11-29: pair and status
+    // both hung with no reply and the status card never filled).
+    let root = resolve_deploy_root(st.deploy_root.lock().expect("state lock").clone());
+    let paths = install::InstallPaths {
+        deploy_root: root,
+        port: install::DEFAULT_PORT,
+    };
+    let tunnel_file = format!(r"{}\bridge\.bridge_tunnel", paths.deploy_root);
+    let derived = blocking(
+        move || -> Result<commands::pair::DerivedPairInputs, Failure> {
+            // The tunnel needs a beat after a restart: cloudflared reports its URL to .bridge_tunnel
+            // seconds in, and a Pair clicked inside that window failed on timing alone (owner hit,
+            // 2026-11-29). Bounded wait for the URL; once the deadline passes the refusal stands and
+            // names step 3.
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+            loop {
+                let waiting = commands::pair::tunnel_url(&RealFs, &tunnel_file).is_none();
+                let out = commands::derive_pair_inputs(&RealFs, &paths, &tunnel_file);
+                if out.is_ok() || !waiting || std::time::Instant::now() >= deadline {
+                    return out;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(500));
+            }
+        },
+    )
+    .await?;
+    let hub = derived.hub.clone();
+    let label = derived.label.clone();
+    let bridge_url = derived.bridge_url.clone();
+    let send_token = derived.token.clone();
+    let out = blocking(move || {
+        let http = http::Real::new().map_err(Failure::Transport)?;
+        commands::pair(&http, &hub, &label, &bridge_url, &send_token, &code)
+    })
+    .await?;
+    let origin = status::normalized_hub(&derived.hub)?;
     {
         let mut paired = st.paired.lock().expect("state lock");
         *paired = Some(PairedState {
@@ -108,7 +164,7 @@ pub async fn pair(
             label: out.bridge.label.clone(),
         });
     }
-    *st.bridge_token.lock().expect("state lock") = Some(token);
+    *st.bridge_token.lock().expect("state lock") = Some(derived.token);
     // The bridge must learn its identity to announce it (10-03): BRIDGE_ID plus the hub origin the
     // pair actually used go into the env file the bridge reads, then the VTVBridge task restarts so
     // the running bridge picks both up and announces itself.
@@ -215,6 +271,58 @@ pub struct McpView {
     pub token_detail: String,
 }
 
+/// Saves a verified MCP token into `bridge.env` without a full install (09-07, owner ask: "after
+/// check success it will be saved; stop and restart the app will auto restore and re-check").
+/// Idempotent: when the file already holds this exact value nothing is written and the bridge is
+/// not restarted. Only the one key moves — every other line stays byte-identical (AC-5's
+/// no-overwrite, narrowed). The panel calls this only after a green token probe.
+#[tauri::command]
+pub async fn save_mcp_token(st: tauri::State<'_, AppState>, token: String) -> CmdResult<String> {
+    // The value lands in bridge.env as one line: control characters are refused here — a newline
+    // would inject extra env lines past the ACL's one-key write (the UNIFY security review).
+    let trimmed =
+        install::sanitize_env_value(&token).map_err(|e| CommandError::new(e.to_string(), None))?;
+    if trimmed.is_empty() {
+        return Err(CommandError::new(
+            "the token is empty",
+            Some("Paste the current key from MT5: Tools > Options > MCP."),
+        ));
+    }
+    let root = resolve_deploy_root(st.deploy_root.lock().expect("state lock").clone());
+    let saved = blocking(move || -> Result<bool, Failure> {
+        let paths = install::InstallPaths {
+            deploy_root: root,
+            port: install::DEFAULT_PORT,
+        };
+        let env_path = paths.env_file();
+        let existing = RealFs.read(&env_path).ok_or_else(|| {
+            Failure::File(format!(
+                "{env_path} does not exist; run Install or repair first"
+            ))
+        })?;
+        let next = install::upsert_env_value(&existing, "MT5_MCP_TOKEN", &trimmed);
+        if next == existing {
+            return Ok(false);
+        }
+        RealFs.write(&env_path, &format!("{}\n", next.trim_end_matches('\n')))?;
+        Ok(true)
+    })
+    .await?;
+    if saved {
+        // The running bridge reads its env at boot: restart so the new token is in force.
+        blocking(move || {
+            commands::control(
+                &Real,
+                SvcName::Bridge,
+                SvcAction::Restart,
+                SvcName::Bridge.image(),
+            )
+        })
+        .await?;
+    }
+    Ok(if saved { "saved" } else { "unchanged" }.to_string())
+}
+
 /// The running install's progress. Pull-based on purpose: `core:event:*` is forbidden by AC-2, so the
 /// panel polls this instead of the backend pushing.
 #[tauri::command]
@@ -230,11 +338,13 @@ pub fn install(
     mcp_token: Option<String>,
     mcp_url: Option<String>,
 ) -> CmdResult<InstallOutcome> {
+    // A sync command: it runs on Tauri's command thread, not a tokio worker, so the
+    // blocking client's drop cannot hit the DEBT-051 panic there.
     let http = real_http()?;
-    let mut paths = InstallPaths::default();
-    if let Some(root) = deploy_root.filter(|r| !r.trim().is_empty()) {
-        paths.deploy_root = root.trim().to_string();
-    }
+    let paths = InstallPaths {
+        deploy_root: resolve_deploy_root(deploy_root),
+        port: install::DEFAULT_PORT,
+    };
     // The hub origin the bridge announces to: the panel's one hub field. A malformed origin is
     // refused before any write (ensure_env validates it exactly the same way).
     let hub = hub_url
@@ -294,7 +404,6 @@ pub async fn status(
     st: tauri::State<'_, AppState>,
     bridge_port: Option<u16>,
 ) -> CmdResult<StatusView> {
-    let http = real_http()?;
     let token = st
         .bridge_token
         .lock()
@@ -315,6 +424,8 @@ pub async fn status(
         .unwrap_or_else(|| install::InstallPaths::default().deploy_root);
     let tunnel_file = format!(r"{}\bridge\.bridge_tunnel", root);
     let report = blocking(move || {
+        // DEBT-051: the client lives and dies on this blocking thread, never the runtime's.
+        let http = http::Real::new().map_err(Failure::Transport)?;
         Ok(status::status(
             &http,
             &Real,
@@ -337,13 +448,16 @@ pub async fn revoke(st: tauri::State<'_, AppState>, hub_url: Option<String>) -> 
             Some("Unregister it from the hub's Settings, or pair first."),
         ));
     };
-    let http = real_http()?;
     let hub = hub_url
         .filter(|h| !h.trim().is_empty())
         .unwrap_or(held.hub_url);
     let id = held.id;
     let code = held.revoke_code;
-    blocking(move || commands::revoke(&http, &hub, &id, &code)).await?;
+    blocking(move || {
+        let http = http::Real::new().map_err(Failure::Transport)?;
+        commands::revoke(&http, &hub, &id, &code)
+    })
+    .await?;
     Ok(format!("{} unregistered", held.label))
 }
 
@@ -382,6 +496,15 @@ pub fn app_version() -> CmdResult<String> {
     Ok(env!("CARGO_PKG_VERSION").to_string())
 }
 
+// ------------------------------------------------------------- branding (09-07, owner ask)
+
+/// The display name and logos as data URLs. The config file is read once at startup; this hands
+/// the panel its bytes without giving the webview any file path (AC-2).
+#[tauri::command]
+pub fn branding(v: tauri::State<'_, crate::branding::Branding>) -> crate::branding::BrandingView {
+    v.view()
+}
+
 /// What the last install left behind, restored at startup (the owner's upgrade complaint: after
 /// every update the panel came up blank and read as if the MCP token were owed again).
 ///
@@ -393,12 +516,20 @@ pub fn app_version() -> CmdResult<String> {
 /// legitimately asks for everything.
 #[tauri::command]
 pub fn installed_config(st: tauri::State<'_, AppState>) -> CmdResult<InstalledView> {
-    let paths = install::InstallPaths::default();
+    // The root the app serves is the root the VTVBridge task actually runs from when one exists;
+    // the compiled default is the last resort. Armed here so pair and install agree with this read.
+    let root = resolve_deploy_root(None);
+    *st.deploy_root.lock().expect("state lock") = Some(root.clone());
+    let paths = install::InstallPaths {
+        deploy_root: root,
+        port: install::DEFAULT_PORT,
+    };
     let Some(s) = install::installed_summary(&RealFs, &paths) else {
         return Ok(InstalledView {
             installed: false,
             mcp_url: None,
             mcp_token_present: false,
+            mcp_token: None,
             url_ok: None,
             url_detail: String::new(),
             token_ok: None,
@@ -452,6 +583,7 @@ pub fn installed_config(st: tauri::State<'_, AppState>) -> CmdResult<InstalledVi
         installed: true,
         mcp_url: Some(mcp_addr),
         mcp_token_present: s.mcp_token_present,
+        mcp_token: s.mcp_token.as_ref().map(|t| t.expose().to_string()),
         url_ok,
         url_detail,
         token_ok,
@@ -461,13 +593,17 @@ pub fn installed_config(st: tauri::State<'_, AppState>) -> CmdResult<InstalledVi
     })
 }
 
-/// The view the panel reads on load. No secret field exists: the token's verdict is what the
-/// operator needs, never the token itself.
+/// The view the panel reads on load. The MCP token's VALUE rides here by owner decision
+/// (2026-11-29: "anything user config must save and restore in later open") — the field fills
+/// from bridge.env exactly like the address does. It crosses IPC in memory only: nothing the
+/// panel does writes it back to disk (the file it came from stays the source of truth), and the
+/// revoke code still never leaves its Mutex (AC-3).
 #[derive(serde::Serialize)]
 pub struct InstalledView {
     pub installed: bool,
     pub mcp_url: Option<String>,
     pub mcp_token_present: bool,
+    pub mcp_token: Option<String>,
     pub url_ok: Option<bool>,
     pub url_detail: String,
     pub token_ok: Option<bool>,
@@ -655,45 +791,98 @@ pub async fn check_update(app: tauri::AppHandle) -> CmdResult<Option<UpdateView>
     }
 }
 
-/// Download, install, relaunch. On success the relaunch replaces this process, so the command
-/// usually never returns; the panel paints "restarting…" and any failure lands verbatim instead of
-/// leaving a dead window.
+// The updater split (09-07 Task 1b): a check that finds an update downloads it automatically;
+// only the restart waits for the operator's click. Three commands replace the old
+// install-and-relaunch one — the download (progress polled), the progress read, and the
+// click-gated apply.
+
+/// Download the found update and stage its verified bytes for apply_update. Progress lands in
+/// AppState for the panel's poller — the webview has no event bus (AC-2), so push is not
+/// available. The returned view is the panel's "download complete" signal.
 #[tauri::command]
-pub async fn install_update(app: tauri::AppHandle) -> CmdResult<UpdateView> {
+pub async fn download_update(
+    app: tauri::AppHandle,
+    st: tauri::State<'_, AppState>,
+) -> CmdResult<UpdateView> {
     use tauri_plugin_updater::UpdaterExt;
     fn cause(e: impl std::fmt::Display) -> CommandError {
         CommandError::new(e.to_string(), None)
     }
     let updater = app.updater().map_err(cause)?;
-    let Some(update) = updater.check().await.map_err(cause)? else {
-        return Err(CommandError::new(
-            "no update is available",
-            Some("Run Check for updates first; this button only finishes a found update."),
-        ));
+    let update = match updater.check().await.map_err(cause)? {
+        None => {
+            return Err(CommandError::new(
+                "no update is available",
+                Some("The panel downloads only after a check has found one."),
+            ))
+        }
+        Some(u) => u,
     };
-    // The panel already carries this version from its check; the install result never returns
-    // (restart diverges), so the view would be dead. The fields are read for their side effect:
-    // cloning before download_and_install consumes the update.
-    let _view = UpdateView {
+    let view = UpdateView {
         current: update.current_version.clone(),
         version: update.version.clone(),
         notes: update.body.clone().unwrap_or_default(),
     };
-    let counter = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
-    let progress = counter.clone();
-    update
-        .download_and_install(
+    // Reset the snapshot before the stream starts; the callbacks own it while it runs.
+    *st.update_progress.lock().expect("state lock") = UpdateDl::default();
+    let progress = st.update_progress.clone();
+    let bytes = update
+        .download(
             move |chunk: usize, total: Option<u64>| {
-                let n = progress.fetch_add(chunk as u64, std::sync::atomic::Ordering::SeqCst)
-                    + chunk as u64;
-                log::info!("update download: {n} of {} bytes", total.unwrap_or(0));
+                if let Ok(mut p) = progress.lock() {
+                    p.downloaded += chunk as u64;
+                    if total.is_some() {
+                        p.total = total;
+                    }
+                }
             },
-            || log::info!("update downloaded; installing"),
+            || {},
         )
         .await
         .map_err(cause)?;
-    // Relaunch is tauri core (AppHandle::restart, diverges): the new process replaces this one, so
-    // the command's success value never reaches the panel.
+    // download() verified the bytes against the manifest's signature; install re-verifies on
+    // use (the plugin's own guard). The payload sits in memory only until the click spends it.
+    *st.update.lock().expect("state lock") = Some(UpdateHeld { update, bytes });
+    Ok(view)
+}
+
+/// The download's progress snapshot (the panel's poller pulls it; no event bus, AC-2).
+#[tauri::command]
+pub fn update_progress(st: tauri::State<'_, AppState>) -> UpdateDl {
+    st.update_progress
+        .lock()
+        .map(|p| p.clone())
+        .unwrap_or_default()
+}
+
+/// Install the staged update. Click-gated on purpose (owner decision 2026-11-29: no
+/// auto-restart). On Windows the plugin launches the installer and exits the process, so the
+/// success path never returns; elsewhere the restart below diverges the same way.
+#[tauri::command]
+pub async fn apply_update(app: tauri::AppHandle, st: tauri::State<'_, AppState>) -> CmdResult<()> {
+    let held = st
+        .update
+        .lock()
+        .expect("state lock")
+        .take()
+        .ok_or_else(|| {
+            CommandError::new(
+                "no downloaded update is staged",
+                Some("The panel stages one automatically when a check finds an update."),
+            )
+        })?;
+    // install() is synchronous (it launches the NSIS updater); a worker keeps the runtime thread
+    // free for the duration. Two fallibles join here: the worker (join error) and the install
+    // inside it — the outer ? unwraps the join, the second consumes the install's own Result.
+    let installed = tauri::async_runtime::spawn_blocking(move || {
+        held.update
+            .install(&held.bytes)
+            .map_err(|e| CommandError::new(e.to_string(), None))
+    })
+    .await
+    .map_err(|e| CommandError::new(format!("the installer worker died: {e}"), None))?;
+    installed?;
+    // Relaunch is tauri core (AppHandle::restart, diverges): unreachable when install returned.
     app.restart();
 }
 
@@ -717,7 +906,9 @@ pub fn run() {
         // hands a deeplink to the new argv); its code parks in the pending slot, then the window
         // the link arrived for is focused.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            // A second launch surfaces the first window even when close-to-tray has hidden it.
             if let Some(win) = app.get_webview_window("main") {
+                let _ = win.show();
                 let _ = win.unminimize();
                 let _ = win.set_focus();
             }
@@ -754,9 +945,13 @@ pub fn run() {
             install_progress,
             notify,
             check_update,
-            install_update,
+            download_update,
+            update_progress,
+            apply_update,
             report_event,
             app_version,
+            branding,
+            save_mcp_token,
             installed_config,
             bug_report
         ])
@@ -766,6 +961,12 @@ pub fn run() {
             // lib.rs:44 records the same trap found live in 06-01).
             app.manage(AppState::default());
 
+            // Branding (name + logos) is config-driven (owner ask 2026-11-29): every key falls
+            // back to its built-in default, so a missing or broken config degrades to the shipped
+            // branding. Managed once; the window title, the tray and the `branding` command read it.
+            let branding = crate::branding::Branding::load();
+            app.manage(branding.clone());
+
             // One local window, built in Rust: `frontendDist` is `ui/`, and a single window means
             // the capability's `windows: ["main"]` names everything there is.
             tauri::WebviewWindowBuilder::new(
@@ -773,12 +974,26 @@ pub fn run() {
                 "main",
                 tauri::WebviewUrl::App("index.html".into()),
             )
-            .title("BridgeManager")
+            .title(&branding.app_name)
             .inner_size(900.0, 760.0)
             .min_inner_size(560.0, 480.0)
             .visible(false)
             .build()?;
+
+            // The tray owns the exit: closing the window hides it and the process stays resident.
+            // Built Rust-side only — a conf `trayIcon` block would build a second, menu-less icon
+            // beside this one (tauri-2.12.7/src/app.rs:2589 builds it verbatim from config).
+            crate::tray::build(app.handle(), &branding)?;
             if let Some(win) = app.get_webview_window("main") {
+                // Close-to-tray (owner ask 2026-11-29): CloseRequested hides, the tray's Quit is
+                // the way out. The same shape crates/desktop/src/window.rs:70 ships.
+                let hidden = win.clone();
+                win.on_window_event(move |event| {
+                    if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                        api.prevent_close();
+                        let _ = hidden.hide();
+                    }
+                });
                 // Shown after first paint: an empty white rectangle reads as a broken app.
                 std::thread::spawn(move || {
                     std::thread::sleep(std::time::Duration::from_millis(120));

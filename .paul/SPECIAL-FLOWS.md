@@ -2,7 +2,7 @@
 
 **Project:** vtradingview
 **Created:** 2026-11-23
-**Last Updated:** 2026-11-23 (mode full)
+**Last Updated:** 2026-11-29 (mode lite)
 
 ---
 
@@ -25,13 +25,6 @@
 by the current `.paul/runs/gate_all.py` receipt set plus the served-page browser pass is satisfied by that
 run; invoke the skill separately only for surfaces outside the receipt page list. (04-03 satisfied
 design-taste-frontend, huashu and a11y-audit this way; design-gate stays a UNIFY row and runs the receipts.)
-| planning | /architect | required | plan | plan sketch: types, signatures, module boundaries for any plan with code crossing a function boundary | pstack preset |
-| planning | /interrogate | optional | plan | contested design in the plan, pre-ship review | pstack preset |
-| planning | /swarm | optional | plan | research and coverage matrices while planning | pstack preset |
-| docs | /technical-writing | optional | per-task | docs, RFCs, PR descriptions | pstack preset |
-| security | /paul-security | optional when `security_audit.enabled: true` | per-task | task touches auth, input parsing, a new endpoint, a path, or a dependency; or a phase ships | pstack preset |
-| close-out | /cstack-reflect | required when `reflect: cstack` | unify | UNIFY of each phase's last plan (then `rsi`) | pstack preset |
-| close-out | /reflect | required when `reflect: pstack` | unify | UNIFY close-out, once per phase (then `rsi` handoff); user-only in Claude Code: type `/reflect` | pstack preset |
 
 **Priority Legend:**
 - `required` - enforced at its Checked moment (`per-task` when a matching task starts, `unify` prompted at
@@ -109,7 +102,7 @@ design-taste-frontend, huashu and a11y-audit this way; design-gate stays a UNIFY
 - **R-13: every close reads `preferences.session_reset`, milestone close included.** `session_reset: plan` means each UNIFY, each phase transition, and each milestone completion ends with `pause-work.md` in session-reset mode: a short handoff, `.paul/session-reset.json`, one instruction to start a fresh session (`/new` in ZCode, `/clear` in Claude Code), then the turn stops. The next session runs `paul-resume`, which consumes the marker and carries out the ONE next action. A boundary reached with its sub-units already closed (a milestone whose phases closed in earlier sessions) is still a boundary.
   Rationale: milestone v0.2 closed 2026-11-26 with `session_reset: plan` set and no handoff at all — `complete-milestone.md` was the one path that never read the key, while `unify-phase.md` and `transition-phase.md` did. The archive was durable; the reasoning (what was deliberately left open, which rows wait on the owner, the do-not-deploy standing decision) existed only in a transcript, which then had to be avoided rather than resumed.
 - **R-14: a plan that defers /security-review to UNIFY must have that UNIFY — or the phase reflect, before the transition commit — record the run or a conscious waiver.** The phase-09 override made the whole-diff review UNIFY's gate; a skill-audit table with no security-review row while the diff widened the trust surface is a skipped gate wearing a deferral's clothes (phase 10 shipped exactly that). If the last UNIFY's SUMMARY carries no security-review record, the reflect runs the whole-diff review before `execute_transition` and files its dispositions the DEBT-042 way: Critical/High fix now, Medium/Low as debt rows with failing checks.
-- **R-15: a mid-phase revert that deletes the surface a human-verify checkpoint scripts re-baselines the checkpoint's steps at the revert's UNIFY.** Check first whether the owner's iteration already satisfied the old steps; rewrite the checkpoint row's steps to the shipped flow (DEBT-052 precedent: the Settings-minted-link steps became the typed-code flow), because a checkpoint that verifies a different flow can pass while certifying nothing.
+- **R-15: a mid-phase revert that deletes the surface a human-verify checkpoint scripts re-baselines the checkpoint's steps at the revert's UNIFY — and every test that ENUMERATES the deleted surface.** Check first whether the owner's iteration already satisfied the old steps; rewrite the checkpoint row's steps to the shipped flow (DEBT-052 precedent: the Settings-minted-link steps became the typed-code flow), because a checkpoint that verifies a different flow can pass while certifying nothing. The enumeration half (09-06): the phase-10 revert deleted /mt5/pair and the courier CSP hash while two gate tests kept asserting them; a revert's UNIFY sweeps the route-table/CSP/route-spec enumerations in the same pass.
 
 ---
 
@@ -123,3 +116,4 @@ design-taste-frontend, huashu and a11y-audit this way; design-gate stays a UNIFY
 | 2026-11-23 | pstack preset written for stage `plan` (architect, interrogate, swarm, technical-writing, paul-security, cstack-reflect, reflect); `poteto-mode` and per-task `architect` not written (stage plan); `show-me-your-work` dropped (not installed); pstack `design-taste-frontend` row dropped (the uxui row already owns it as required) | via /paul-config: mode full |
 | 2026-11-26 | R-13 (every close reads `session_reset`, milestone close included) | milestone v0.2 closed with `session_reset: plan` set and no handoff: `complete-milestone.md` never read the key; fixed in the workflow's `offer_next` step and the skill |
 | 2026-11-29 | R-14 + R-15 (owner-approved): the security-review record at UNIFY or the reflect runs it pre-commit; checkpoint re-baseline after mid-phase reverts; the paul-handoff built/deploy-proof clause; L-055/L-031 rule extensions | phase-10 reflect at 10-04 UNIFY: 3-lens panel + synthesizer, 16 accepted, 2 rejected, 1 backlog |
+| 2026-11-29 | mode lite: pstack preset rows removed (architect, interrogate, swarm, technical-writing, paul-security, cstack-reflect, reflect); Session Rules, uxui rows and phase overrides kept | via /paul-config: mode lite (pstack, reflect none, Security Audit off) |

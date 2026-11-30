@@ -1,0 +1,14 @@
+justrust: reflink probe failed; isolated build slots cannot be seeded or refreshed (no artifact copies)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\hub_core-172a5061624151e6.exe (pid 22204)
+
+justrust: ok: 1 test passed in 6.4s
+  time    startup 0.93s | compile 5.23s | gaps 0.19s | after 0.06s
+  idle    startup: cargo 0.8s, shim 0.2s
+  units   1 compiled (1 local, 0 deps, 0 build scripts), 244 fresh, localcache 0 hit/1 miss. Rebuilt because: edited crates\hub-core\src\routes\gate.rs (hub-core)
+  phases  compiler timings for 0/1 compiled units; missing phase data is not zero compiler work. `justrust show 20261129-173719445-40196` explains coverage
+          hub_core (test)                    5.23s  cpu   8.2s      9 MB
+  tests   1 passed, 0 failed, 0 ignored, 153 filtered out, 1 binary in 0.01s
+  cpu     108.1s total (sampled process lower bound), avg 16.8/peak 8.0 of 8 cores; others used 0.3 cores (1 other rustc)
+  memory  peak 605 MB build, 9 MB largest rustc, 1.9 GB free; stalls not measured (no PSI on this machine)
+  waste   none detected
+  more    `justrust log 20261129-173719445-40196` full output, `justrust show 20261129-173719445-40196` full profile

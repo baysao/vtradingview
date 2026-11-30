@@ -13,6 +13,7 @@
 //! incomplete — and the four routes and the offset task are unchanged.
 
 mod announce;
+mod config;
 mod http;
 mod live;
 mod mcp;
@@ -162,6 +163,9 @@ fn load_offset(file: &std::path::Path) -> Offset {
 
 #[tokio::main]
 async fn main() -> ExitCode {
+    // One explicit rustls provider for the whole process (ring; the AGENTS.md sentry gotcha
+    // — install before any TLS client builds, or TLS panics).
+    let _ = rustls::crypto::ring::default_provider().install_default();
     // `bridge.env` beside the exe; existing variables win (the oracle reads the real environment).
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
@@ -176,6 +180,27 @@ async fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+
+    // Rustrak (09-06): one boot-time config fetch, before the side-band tasks start — the
+    // dev-box bridge.env override wins over the hub's fetched config; neither present means
+    // an offline boot (expected pre-pair; the pair flow's restart re-fetches). The guard is
+    // held for the whole run; dropping it flushes queued events.
+    let fetched = config::fetch_at_boot(
+        &config::HubConfig::new(),
+        cfg.hub_origin.as_deref(),
+        cfg.bridge_id.as_deref(),
+        Some(&cfg.token),
+    )
+    .await;
+    let dsn = var("RUSTRAK_DSN_MT5_BRIDGE")
+        .or_else(|| fetched.as_ref().and_then(|f| f.rustrak_dsn.clone()));
+    let environment = var("RUSTRAK_ENVIRONMENT")
+        .or_else(|| fetched.as_ref().and_then(|f| f.rustrak_environment.clone()));
+    let secrets: Vec<String> = [Some(cfg.token.clone()), dsn.clone()]
+        .into_iter()
+        .flatten()
+        .collect();
+    let _sentry_guard = config::init_sentry(dsn, environment, &secrets);
 
     let offset = load_offset(&cfg.offset_file());
     let (offset_tx, offset_rx) = watch::channel(offset);
@@ -226,6 +251,7 @@ async fn main() -> ExitCode {
             bridge_id: cfg.bridge_id.clone(),
             token: Some(announce::Secret::new(cfg.token.clone())),
             state_file: tunnel::tunnel_file(&cfg.state_dir),
+            refresh_secs: announce::REFRESH_ANNOUNCE_SECS,
         },
         tunnel_rx,
     ));

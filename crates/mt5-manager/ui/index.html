@@ -126,6 +126,11 @@ code, .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
 .probe.bad { background: var(--bad); border-color: var(--bad); }
 .prog-line .hint { display: inline; font-size: 14px; }
 footer { color: var(--dim); font-size: 14px; margin-top: 22px; max-width: 720px; }
+/* The config-driven brand mark: the full stacked logo (chart + wordmark), dark pack on the
+   graphite theme, white pack on light. 64px keeps the wordmark inside it legible. */
+h1 img { height: 64px; vertical-align: middle; margin-right: 12px; }
+header { position: relative; max-width: 760px; }
+#theme-toggle { position: absolute; top: 4px; right: 0; font-size: 14px; }
 dialog {
   color: var(--text); background: var(--panel); border: 1px solid var(--line);
   border-radius: var(--radius); padding: 18px; max-width: 520px; width: calc(100% - 40px);
@@ -144,9 +149,10 @@ dialog h2 { margin-bottom: 2px; }
 </head>
 <body>
 <header>
-  <h1>Bridge manager</h1>
+  <h1><img id="brand-logo" alt="" hidden><span class="brand-name">Bridge manager</span></h1>
   <p class="lede">Set up this host in five steps, top to bottom. Steps 1 and 2 are one-time; 3 and 4
   are what you come back to. Secrets stay in memory for this session only.</p>
+  <button id="theme-toggle" type="button">Light mode</button>
 </header>
 
 <main>
@@ -197,9 +203,21 @@ dialog h2 { margin-bottom: 2px; }
           <span class="q">Paired bridge</span>
           <span class="v" id="pair-state">not paired</span>
         </div>
-        <div class="actions">
-          <button class="primary" id="pair-open" type="button">Pair with a code…</button>
-        </div>
+        <!-- The code is the only input: the hub origin, bridge token and tunnel URL derive on
+             the Rust side from bridge.env and .bridge_tunnel, so no secret crosses the IPC
+             boundary (09-05). The hint sits ABOVE the input, the sms-otp-form guide's
+             placement, so autofill popovers and mobile keyboards never cover it. -->
+        <form id="pair-form">
+          <label for="f-code">Pairing code <span class="hint">The ten digits the hub's
+          Settings shows after "Pair a bridge". It lives 10 minutes and is single-use: a
+          refused attempt still spends it, so mint a fresh one after any error.</span></label>
+          <input id="f-code" name="code" type="text" inputmode="numeric"
+                 autocomplete="one-time-code" required maxlength="12"
+                 placeholder="12345 67890" aria-label="Pairing code">
+          <div class="actions">
+            <button class="primary" type="submit" id="pair-submit">Pair</button>
+          </div>
+        </form>
         <div class="result" id="pair-result" role="status" aria-live="polite"></div>
       </section>
     </li>
@@ -284,15 +302,19 @@ dialog h2 { margin-bottom: 2px; }
     <div class="step-head"><h2 id="update-h">App updates</h2></div>
     <div class="row">
       <span class="q">Installed version</span>
-      <span class="v" id="upd-current">0.3.16</span>
+      <span class="v" id="upd-current">0.3.19</span>
     </div>
     <div class="row">
-      <span class="q">Latest release (GitHub)</span>
+      <span class="q">Latest release</span>
       <span class="v" id="upd-state">not checked yet</span>
+    </div>
+    <div class="progress" id="update-progress" hidden>
+      <div class="bar" role="progressbar" aria-label="Update download progress"
+        aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="upd-prog-fill"></span></div>
     </div>
     <div class="actions">
       <button id="update-check" type="button">Check for updates</button>
-      <button id="update-install" type="button" class="primary" hidden>Install now</button>
+      <button id="update-install" type="button" class="primary" hidden>Restart &amp; update</button>
     </div>
     <div class="result" id="update-result" role="status" aria-live="polite"></div>
   </section>
@@ -303,10 +325,18 @@ dialog h2 { margin-bottom: 2px; }
       <span class="q">Something broken?</span>
       <span class="v">one click sends the panel's own state to the maintainers</span>
     </div>
-    <label for="bugreport-text">What happened? <span class="hint">optional — one or two lines</span></label>
-    <textarea id="bugreport-text" rows="3" maxlength="1000"></textarea>
+    <!-- Hidden by default (owner ask, 2026-11-29): the toggle carries aria-expanded and
+         aria-controls so the state is announced, and the reveal moves focus to the textarea. -->
     <div class="actions">
-      <button id="bugreport-send" type="button">Send bug report</button>
+      <button type="button" id="bugreport-toggle" aria-expanded="false"
+              aria-controls="bugreport-body">Report a bug…</button>
+    </div>
+    <div id="bugreport-body" hidden>
+      <label for="bugreport-text">What happened? <span class="hint">optional — one or two lines</span></label>
+      <textarea id="bugreport-text" rows="3" maxlength="1000"></textarea>
+      <div class="actions">
+        <button id="bugreport-send" type="button">Send bug report</button>
+      </div>
     </div>
     <div class="result" id="bugreport-result" role="status" aria-live="polite"></div>
     <p class="note">The report carries your description, the app version and the pair and tunnel
@@ -315,35 +345,8 @@ dialog h2 { margin-bottom: 2px; }
 </main>
 
 <footer>
-  BridgeManager 0.3.16 &middot; revoke codes and tokens are never written to disk or to a log.
+  <span class="brand-name">BridgeManager</span> 0.3.19 &middot; revoke codes and tokens are never written to disk or to a log.
 </footer>
-
-<dialog id="pair-dialog" aria-labelledby="pair-dialog-h">
-  <h2 id="pair-dialog-h">Pair this bridge</h2>
-  <p class="note">Mint a code in the hub's Settings (it lives 10 minutes and is single-use). A
-  refused attempt still spends it: mint a fresh code after any error.</p>
-  <form id="pair-form" method="dialog">
-    <label for="f-hub">Hub URL</label>
-    <input id="f-hub" name="hub" type="url" inputmode="url" required aria-label="Hub URL"
-           placeholder="https://vtradingview.com" value="https://vtradingview.com">
-    <label for="f-label">Bridge label <span class="hint">How this host appears in Settings.</span></label>
-    <input id="f-label" name="label" type="text" required maxlength="64" value="mt5-host" aria-label="Bridge label">
-    <label for="f-bridge">Bridge URL <span class="hint">The public https URL of the tunnel.</span></label>
-    <input id="f-bridge" name="bridge" type="url" inputmode="url" required aria-label="Bridge URL"
-           placeholder="https://mt5.example.com">
-    <label for="f-token">Bridge token <span class="hint">BRIDGE_TOKEN from bridge.env.</span></label>
-    <input id="f-token" name="token" type="password" autocomplete="off" spellcheck="false" required aria-label="Bridge token">
-    <label for="f-code">Pairing code <span class="hint">Ten digits, spaces allowed. Settings
-    shows it after you mint.</span></label>
-    <input id="f-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code"
-           required maxlength="12" placeholder="12345 67890" aria-label="Pairing code">
-    <div class="actions">
-      <button class="primary" type="submit" id="pair-submit">Pair</button>
-      <button type="button" id="pair-cancel">Cancel</button>
-    </div>
-    <div class="result" id="pair-dialog-result" role="status" aria-live="polite"></div>
-  </form>
-</dialog>
 
 <dialog id="revoke-dialog" aria-labelledby="revoke-dialog-h">
   <h2 id="revoke-dialog-h">Unregister this bridge?</h2>

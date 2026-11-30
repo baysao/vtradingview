@@ -54,18 +54,27 @@ fn the_local_window_gets_exactly_the_app_commands() {
             // A read of the install's own in-memory progress snapshot: no side effect, no state
             // written, and the only way the panel can show a bar without an event bus (AC-2).
             "allow-install-progress".to_string(),
-            // 09-04's app-meta surface: a clipped-string OS toast, and the updater's check +
-            // install-and-relaunch. No file, shell or event surface; the plugin crates are touched
-            // only from app.rs behind these three commands.
+            // 09-04's app-meta surface plus the 09-07 updater split: a clipped-string OS toast,
+            // the check, the automatic download (progress polled, bytes staged in memory), and
+            // the click-gated apply. No file, shell or event surface; the plugin crate is touched
+            // only from app.rs behind these five commands.
             "allow-notify".to_string(),
             "allow-check-update".to_string(),
-            "allow-install-update".to_string(),
+            "allow-download-update".to_string(),
+            "allow-update-progress".to_string(),
+            "allow-apply-update".to_string(),
             // The webview fault reporter: a clipped-string capture of an uncaught JS error or
             // rejection. It writes nothing and touches nothing — it only forwards what the panel
             // already saw to Rustrak.
             "allow-report-event".to_string(),
             // The running version the panel paints over its static build-time line.
             "allow-app-version".to_string(),
+            // Branding (09-07): the config-driven display name and logos as data URLs — bytes
+            // only, no file path reaches the webview.
+            "allow-branding".to_string(),
+            // The verified token's one-key save into bridge.env (09-07, owner ask): idempotent,
+            // everything else in the file stays byte-identical.
+            "allow-save-mcp-token".to_string(),
             // The startup restore (the owner's upgrade complaint): what the last install left
             // behind, with the MCP verdicts probed server-side — the token never crosses IPC.
             "allow-installed-config".to_string(),
@@ -166,7 +175,9 @@ fn the_ui_shows_the_shipped_version() {
             .expect("ui/index.html is readable");
     for needle in [
         format!("<span class=\"v\" id=\"upd-current\">{version}</span>"),
-        format!("BridgeManager {version}"),
+        // The footer's name paints over from the branding config; the shipped version must still
+        // be adjacent to it in the static markup.
+        format!("<span class=\"brand-name\">BridgeManager</span> {version}"),
     ] {
         assert!(
             ui.contains(&needle),
@@ -182,9 +193,12 @@ fn mutation_control_the_permission_list_is_read_from_the_file_not_a_constant() {
     let perms = permissions();
     // 10-03's arithmetic: 15 grants minus the retired trio (tunnel-login, tunnel-login-state,
     // open-url) and the reverted callback surface (pair-callback-peek) = 13; 0.3.16 adds
-    // bug-report = 14. Every grant is a command permission: no plugin surface remains.
+    // bug-report = 14; 09-07's updater split trades install-update for download-update,
+    // update-progress and apply-update = 16; branding (config-driven name + logos) = 17; the
+    // verified token's one-key save = 18. Every grant is a command permission: no plugin surface
+    // remains (the tray added none — Rust-side).
     let allows = perms.iter().filter(|p| p.starts_with("allow-")).count();
-    assert_eq!(allows, 14);
-    assert_eq!(perms.len(), 14, "14 allow-* grants, no plugin surface");
+    assert_eq!(allows, 18);
+    assert_eq!(perms.len(), 18, "18 allow-* grants, no plugin surface");
     assert!(perms.iter().all(|p| p.starts_with("allow-")));
 }

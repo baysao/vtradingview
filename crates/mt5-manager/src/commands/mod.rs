@@ -11,7 +11,7 @@ pub mod status;
 
 pub use control::{control, ControlOutcome, SvcAction, SvcName, TaskState};
 pub use install::{install_stack, InstallOutcome, InstallPaths};
-pub use pair::{pair, PairOutcome, PairedBridge};
+pub use pair::{derive_pair_inputs, pair, DerivedPairInputs, PairOutcome, PairedBridge};
 pub use revoke::revoke;
 pub use status::{status, EdgeHealth, StatusReport, TunnelState};
 

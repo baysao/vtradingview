@@ -487,6 +487,12 @@ async fn run_probe(client: &reqwest::Client, rs: &str, probe: &Probe) -> Outcome
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn contract() {
+    // One explicit rustls provider (ring), the hub-server/desktop/bridge mains' own boot
+    // line: under a `--workspace` run this test binary links rustls with BOTH ring and
+    // aws-lc-rs enabled (hub-server's sentry rides reqwest 0.13 → rustls-platform-verifier),
+    // so rustls' automatic choice panics on the first outbound TLS dial. A test binary has
+    // no main() to install in — the test itself is that main.
+    let _ = rustls::crypto::ring::default_provider().install_default();
     let raw = std::fs::read_to_string(
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/contract/requests.toml"),
     )
@@ -626,6 +632,8 @@ async fn contract() {
 /// exactly Python's `/api/instruments` (keys, names, groups, variant order, instrument order).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn instruments_match_python_exactly() {
+    // Same two-provider graph as `contract` (see the comment there): install ring first.
+    let _ = rustls::crypto::ring::default_provider().install_default();
     let Some(py) = std::env::var("CONTRACT_PY_URL")
         .ok()
         .filter(|v| !v.is_empty())

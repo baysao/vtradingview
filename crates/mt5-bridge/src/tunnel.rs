@@ -119,6 +119,19 @@ fn publish(
     let _ = tx.send(state);
 }
 
+/// The spawn's argv: `cloudflared tunnel --url <origin>` where the origin carries its scheme
+/// exactly once. `target` arrives scheme-formatted from `supervise` (`http://{SocketAddr}`); a
+/// second `http://` prefix here produced `--url http://http://127.0.0.1:8797` live — cloudflared
+/// still announced the edge URL (so `.bridge_tunnel` looked healthy) while every proxied request
+/// 502'd (the owner's host, 2026-11-29). The pure builder exists so the real argv has a test.
+pub fn tunnel_args(target: &str) -> Vec<String> {
+    vec![
+        "tunnel".to_string(),
+        "--url".to_string(),
+        target.to_string(),
+    ]
+}
+
 /// The real cloudflared child.
 pub struct Cloudflared;
 
@@ -129,12 +142,10 @@ impl TunnelProc for Cloudflared {
         target: &str,
     ) -> impl Future<Output = std::io::Result<TunnelChild>> + Send {
         let exe = exe.to_owned();
-        let target = target.to_owned();
+        let args = tunnel_args(target);
         async move {
             let mut child = Command::new(&exe)
-                .arg("tunnel")
-                .arg("--url")
-                .arg(format!("http://{target}"))
+                .args(&args)
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::piped())
                 // The supervisor owns the child's whole life; a dropped handle kills it.
@@ -280,6 +291,21 @@ mod tests {
         assert_eq!(backoff_secs(4), 15);
         assert_eq!(backoff_secs(5), 60);
         assert_eq!(backoff_secs(9), 60, "the cap");
+    }
+
+    #[test]
+    fn the_spawn_argv_carries_the_scheme_exactly_once() {
+        // The live bug this pins: supervise hands `http://{SocketAddr}` over and the real spawn
+        // prefixed a second scheme — `--url http://http://127.0.0.1:8797` — which announced a
+        // healthy-looking tunnel that 502'd every origin request.
+        assert_eq!(
+            tunnel_args("http://127.0.0.1:8797"),
+            vec![
+                "tunnel".to_string(),
+                "--url".to_string(),
+                "http://127.0.0.1:8797".to_string()
+            ]
+        );
     }
 
     /// An ExitStatus without a real process (`std::process::ExitStatus` has no stable

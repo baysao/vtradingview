@@ -20,4 +20,10 @@ pub mod view;
 mod app;
 
 #[cfg(feature = "gui")]
+mod branding;
+
+#[cfg(feature = "gui")]
+mod tray;
+
+#[cfg(feature = "gui")]
 pub use app::run;

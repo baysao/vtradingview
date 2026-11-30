@@ -20,8 +20,11 @@
 use url::Url;
 
 use crate::http::{Http, HttpError, PAIR_TIMEOUT};
+use crate::runner::Fs;
 use crate::secret::Secret;
 
+use super::install::{installed_summary, InstallPaths};
+use super::status::TunnelState;
 use super::Failure;
 
 /// The hub path pair calls. Absolute against the hub's origin.
@@ -197,6 +200,71 @@ pub fn transport(e: HttpError) -> Failure {
     Failure::Transport(e.cause())
 }
 
+/// Everything the pair call needs that the operator does not type.
+#[derive(Clone, Debug)]
+pub struct DerivedPairInputs {
+    /// The hub origin from `bridge.env`; `pair` runs it through `hub_origin`'s https-only
+    /// guard before any request, so a malformed or plaintext value is refused there.
+    pub hub: String,
+    pub label: String,
+    pub bridge_url: String,
+    /// The bridge token from `bridge.env`. It lives in this `Secret` only: nothing here
+    /// serializes, so it cannot cross the IPC boundary (the old dialog took it from the UI).
+    pub token: Secret,
+}
+
+/// The tunnel's reported URL, if the bridge has announced one to its state file yet. Pub because
+/// the pair command waits on exactly this before refusing (a Pair clicked seconds after the
+/// restart used to fail on timing alone — the owner hit it live, 2026-11-29).
+pub fn tunnel_url<F: Fs>(fs: &F, tunnel_file: &str) -> Option<String> {
+    fs.read(tunnel_file)
+        .as_deref()
+        .map(TunnelState::parse)
+        .and_then(|t| t.url)
+}
+
+/// Derives the pair call's non-code inputs from the host's own install, read fresh at pair
+/// time (install and pair can land in one session, so a cached summary could go stale):
+///
+/// - hub origin + bridge token: `bridge.env` (`HUB_ORIGIN`, `BRIDGE_TOKEN`), via
+///   [`installed_summary`]
+/// - bridge URL: the tunnel state file's `url` — the same file the status card reads, so the
+///   panel cannot pair against one URL while showing another
+/// - label: the fixed default (the old dialog's own default; no hostname plumbing)
+pub fn derive_pair_inputs<F: Fs>(
+    fs: &F,
+    paths: &InstallPaths,
+    tunnel_file: &str,
+) -> Result<DerivedPairInputs, Failure> {
+    let env_path = paths.env_file();
+    let summary = installed_summary(fs, paths).ok_or_else(|| {
+        Failure::File(format!(
+            "{env_path} does not exist; run Install or repair first, then pair again"
+        ))
+    })?;
+    let token = summary
+        .bridge_token
+        .filter(|t| !t.is_empty())
+        .ok_or_else(|| {
+            Failure::File("bridge.env has no BRIDGE_TOKEN; run Install or repair first".to_string())
+        })?;
+    let hub = summary
+        .hub_origin
+        .filter(|h| !h.trim().is_empty())
+        .ok_or_else(|| {
+            Failure::File("bridge.env has no HUB_ORIGIN; run Install or repair first".to_string())
+        })?;
+    let bridge_url = tunnel_url(fs, tunnel_file).ok_or_else(|| {
+        Failure::File("the tunnel has not reported a URL yet — check step 3".to_string())
+    })?;
+    Ok(DerivedPairInputs {
+        hub,
+        label: "mt5-host".to_string(),
+        bridge_url,
+        token,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -204,6 +272,88 @@ mod tests {
 
     fn token() -> Secret {
         Secret::new("bridge-token-abcd".to_string())
+    }
+
+    use crate::commands::install::InstallPaths;
+    use crate::runner::FakeFs;
+
+    const ENV_FULL: &str =
+        "BRIDGE_TOKEN=bridge-token-abcd\nMT5_MCP_TOKEN=mcp\nHUB_ORIGIN=https://vtradingview.com\n";
+    const ENV_NO_TOKEN: &str = "MT5_MCP_TOKEN=mcp\nHUB_ORIGIN=https://vtradingview.com\n";
+    const TUNNEL_UP: &str =
+        r#"{"url":"https://abc-def.trycloudflare.com","updated_at":"2026-11-29","respawns":1}"#;
+
+    fn env_paths() -> InstallPaths {
+        InstallPaths::default()
+    }
+
+    fn fs_with_env(env: &str, tunnel: Option<&str>) -> FakeFs {
+        let fs = FakeFs::with_file(&env_paths().env_file(), env);
+        if let Some(t) = tunnel {
+            fs.files
+                .lock()
+                .expect("fake fs")
+                .insert(r"C:\v\bridge\.bridge_tunnel".to_string(), t.to_string());
+        }
+        fs
+    }
+
+    #[test]
+    fn derive_reads_hub_label_url_and_token_from_the_host_install() {
+        let tunnel = r"C:\v\bridge\.bridge_tunnel";
+        let fs = fs_with_env(ENV_FULL, Some(TUNNEL_UP));
+        let d = derive_pair_inputs(&fs, &env_paths(), tunnel).unwrap();
+        assert_eq!(d.hub, "https://vtradingview.com");
+        assert_eq!(d.label, "mt5-host");
+        assert_eq!(d.bridge_url, "https://abc-def.trycloudflare.com");
+        assert_eq!(d.token.expose(), "bridge-token-abcd");
+    }
+
+    #[test]
+    fn derive_without_env_file_names_the_install_path() {
+        let fs = FakeFs::default();
+        let tunnel = r"C:\v\bridge\.bridge_tunnel";
+        let err = derive_pair_inputs(&fs, &env_paths(), tunnel).unwrap_err();
+        assert_eq!(
+            err.cause(),
+            format!(
+                "{} does not exist; run Install or repair first, then pair again",
+                env_paths().env_file()
+            )
+        );
+    }
+
+    #[test]
+    fn derive_without_a_bridge_token_names_the_key() {
+        let fs = fs_with_env(ENV_NO_TOKEN, Some(TUNNEL_UP));
+        let tunnel = r"C:\v\bridge\.bridge_tunnel";
+        let err = derive_pair_inputs(&fs, &env_paths(), tunnel).unwrap_err();
+        assert_eq!(
+            err.cause(),
+            "bridge.env has no BRIDGE_TOKEN; run Install or repair first"
+        );
+    }
+
+    #[test]
+    fn derive_without_a_tunnel_url_points_at_step_three() {
+        let fs = fs_with_env(ENV_FULL, None);
+        let tunnel = r"C:\v\bridge\.bridge_tunnel";
+        let err = derive_pair_inputs(&fs, &env_paths(), tunnel).unwrap_err();
+        assert_eq!(
+            err.cause(),
+            "the tunnel has not reported a URL yet — check step 3"
+        );
+    }
+
+    #[test]
+    fn derive_ignores_an_empty_tunnel_url_like_the_status_card() {
+        let fs = fs_with_env(ENV_FULL, Some(r#"{"url":""}"#));
+        let tunnel = r"C:\v\bridge\.bridge_tunnel";
+        let err = derive_pair_inputs(&fs, &env_paths(), tunnel).unwrap_err();
+        assert_eq!(
+            err.cause(),
+            "the tunnel has not reported a URL yet — check step 3"
+        );
     }
 
     #[test]

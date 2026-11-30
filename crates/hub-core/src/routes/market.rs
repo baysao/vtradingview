@@ -34,10 +34,17 @@ pub async fn symbols(
         Viewer::Member(m) => Some(m.user.id),
         Viewer::Anonymous => None,
     });
-    let extra = match owner {
-        Some(user) if !st.cfg.auth.is_local() => bridge_symbol_entries(&st, user).await,
-        _ => Vec::new(),
+    // The mxv catalog (11-02): public market data, every mode, mounted only when REDIS_URL
+    // is set. Present even signed-out — a chart of ZL works anonymously like Binance's.
+    let mut extra = match &st.mxv {
+        Some(_) => crate::feeds::mxv::MxvSource::symbol_entries(),
+        None => Vec::new(),
     };
+    if let Some(user) = owner {
+        if !st.cfg.auth.is_local() {
+            extra.extend(bridge_symbol_entries(&st, user).await);
+        }
+    }
     if extra.is_empty() {
         // The anonymous path is today's code path, untouched (AC-4's anonymous half).
         return json_ok(&st.catalog.symbols());
@@ -99,21 +106,56 @@ pub async fn bars(
     viewer: Option<axum::Extension<Viewer>>,
     Query(p): Query<HashMap<String, String>>,
 ) -> Response {
-    match p.get("bridge").map(|s| s.trim()).filter(|s| !s.is_empty()) {
-        Some(raw) => bars_bridge(&st, viewer, raw, &p).await,
-        None => {
-            let q = match BarsQuery::from_params(&p) {
-                Ok(q) => q,
-                Err(e) => return api_error(StatusCode::BAD_GATEWAY, &e.0),
-            };
-            match st.bars.get(&q, Freshness::Cached).await {
-                Ok(bars) => json_ok(&*bars),
-                Err(e) => {
-                    tracing::warn!(target: "server", every = 30, "{} {} {}: bars request failed: {}", q.source, q.symbol, q.tf, e);
-                    api_error(StatusCode::BAD_GATEWAY, &e.0)
-                }
-            }
+    if let Some(raw) = p.get("bridge").map(|s| s.trim()).filter(|s| !s.is_empty()) {
+        return bars_bridge(&st, viewer, raw, &p).await;
+    }
+    // The mxv path (11-02): source=mxv with a known code reads Redis only. Unknown codes
+    // fall through to the regular path (D-009's unknown-means-off parity).
+    if p.get("source").map(|s| s.as_str()) == Some("mxv") {
+        return bars_mxv(&st, &p).await;
+    }
+    let q = match BarsQuery::from_params(&p) {
+        Ok(q) => q,
+        Err(e) => return api_error(StatusCode::BAD_GATEWAY, &e.0),
+    };
+    match st.bars.get(&q, Freshness::Cached).await {
+        Ok(bars) => json_ok(&*bars),
+        Err(e) => {
+            tracing::warn!(target: "server", every = 30, "{} {} {}: bars request failed: {}", q.source, q.symbol, q.tf, e);
+            api_error(StatusCode::BAD_GATEWAY, &e.0)
         }
+    }
+}
+
+/// The mxv bars path (11-02): no Ticker validation (the codes are the mapping's), limit
+/// capped at the Redis ring (500), errors carry the exact cause verbatim (D-032e).
+async fn bars_mxv(st: &AppState, p: &HashMap<String, String>) -> Response {
+    let Some(source) = &st.mxv else {
+        return api_error(StatusCode::BAD_GATEWAY, "mxv is not mounted (no REDIS_URL)");
+    };
+    let code = p
+        .get("symbol")
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .unwrap_or("ZL");
+    if !crate::feeds::mxv::MxvSource::has(code) {
+        return api_error(
+            StatusCode::BAD_GATEWAY,
+            &format!("unknown mxv code '{code}'"),
+        );
+    }
+    let tf_raw = p.get("tf").map(|s| s.as_str()).unwrap_or("D1");
+    let Some(_tf) = hub_types::market::Tf::parse(tf_raw) else {
+        return api_error(StatusCode::BAD_GATEWAY, &format!("'{tf_raw}'"));
+    };
+    let limit = p
+        .get("limit")
+        .and_then(|s| s.parse::<usize>().ok())
+        .unwrap_or(500)
+        .clamp(1, 500);
+    match source.bars(code, limit).await {
+        Ok(bars) => json_ok(&bars),
+        Err(e) => api_error(StatusCode::BAD_GATEWAY, &e),
     }
 }
 

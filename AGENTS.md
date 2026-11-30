@@ -6,6 +6,11 @@
 - `antislop`: anti-slop discipline on all output.
 - `i-have-adhd`: load every session.
 
+## Language
+
+- Always reply in English, whatever language the user writes in.
+- Do not write Chinese (Simplified or Traditional) anywhere: replies, code, comments, commit messages, docs, logs, or artifacts. If a tool or file output is in Chinese, summarize it in English.
+
 ## Tools
 
 - Rust: use `justrust` not cargo. `justrust check|test|build|clippy|run` take cargo's args, return cargo's exit code.

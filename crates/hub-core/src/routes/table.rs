@@ -77,10 +77,10 @@ pub(crate) fn hosted() -> Vec<(RouteSpec, MethodRouter<AppState>)> {
             "/api/me/mt5/{id}",
             axum::routing::delete(mt5::delete),
         ),
-        // The pairing surface (09-01; announce 10-01): the mint is session-gated like the block
-        // above it; pair, revoke and announce authenticate by a body secret and are the three
-        // paths the gate exempts from its Origin rule (gate.rs `is_secret_authenticated`).
-        // Inside the gate area like every /api/me route (L-022).
+        // The pairing surface (09-01; announce 10-01, config 09-06): the mint is session-gated
+        // like the block above it; pair, revoke, announce and config authenticate by a body
+        // secret and are the four paths the gate exempts from its Origin rule
+        // (gate.rs `is_secret_authenticated`). Inside the gate area like every /api/me route (L-022).
         spec(
             Method::POST,
             "/api/me/mt5/pairing-code",
@@ -96,6 +96,11 @@ pub(crate) fn hosted() -> Vec<(RouteSpec, MethodRouter<AppState>)> {
             Method::POST,
             "/api/me/mt5/paired/{id}/announce",
             post(pairing::announce),
+        ),
+        spec(
+            Method::POST,
+            "/api/me/mt5/paired/{id}/config",
+            post(pairing::bridge_config),
         ),
         // The saved-state surface (05-02): contract in routes/state.rs's module doc.
         spec(Method::GET, "/api/me/state", get(state::list)),

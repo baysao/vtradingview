@@ -58,6 +58,7 @@ Full details: `.paul/MILESTONES.md`, archives: `.paul/milestones/`.
 | v0.1 Hosted launch | 01 to 04 | the public site with live charts and Google sign-in |
 | v0.2 Accounts everywhere | 05 to 07 | synced state, desktop app, per-user MT5 |
 | v0.3 Bridge platform | 08 to 10 | Rust bridge via mise, Tauri manager app on the MT5 VPS, auto tunnel and callback pairing |
+| v0.4 Commodity feed | 11 | MXV commodity contracts chartable: sync_commodity (FireAnt) → Redis → hub source=mxv |
 
 **Launch note:** the hosted site stays at v0.1.1; promoting it to the v0.2 build waits on the owner
 rows (data terms Q2, trademark Q3, privacy text Q9 — DEBT-020/026; DEBT-013 and DEBT-018 are
@@ -75,8 +76,9 @@ discharged).
 | 06 | Tauri desktop | v0.2 | 4 (06-01..06-04) | Complete | 2026-11-26 |
 | 07 | Per-user MT5 bridges | v0.2 | 4 (07-01..07-04) | Complete | 2026-11-26 |
 | 08 | Rust bridge and mise distribution | v0.3 | TBD | Not started | - |
-| 09 | Bridge manager app | v0.3 | TBD | In progress (1/3) | 09-01 |
-| 10 | Auto tunnel and callback pairing | v0.3 | 4 (10-01..10-04) | Planning | - |
+| 09 | Bridge manager app | v0.3 | 7 (09-01..09-07) | In progress (09-01/02 unified; 09-03/04 applied, exit held DEBT-047; 09-05..09-07 planned) | - |
+| 10 | Auto tunnel and callback pairing | v0.3 | 4 (10-01..10-04) | Complete | 2026-11-29 |
+| 11 | MXV commodity feed | v0.4 | 3 (11-01..11-03) | Planning (all 3 plans created 2026-11-30) | - |
 
 ## Phase Details
 
@@ -276,7 +278,10 @@ milestone: DEBT-038 done (first-push CI green, both workflows).
   the app submits it with the bridge URL and BRIDGE_TOKEN over HTTPS to a new pairing endpoint;
   unregister works from either side; the `bridge-registration.txt` console handoff dies.
   **Control** — start/stop/restart bridge and tunnel services. **Status** — tunnel state, bridge
-  /health, reachability as vtradingview.com sees it.
+  /health, reachability as vtradingview.com sees it. (09-06 added: the config API
+  `POST /api/me/mt5/paired/{id}/config` serves dynamic app config — first payload the bridge's
+  Rustrak DSN — so DSN rotation needs no app release; the bridge reports errors to its own
+  Rustrak project, DEBT-053 discharged.)
 - **Accept:** a fresh VPS reaches a registered, streaming bridge using only the app plus the
   code shown in Settings; unregister from either side removes the bridge; status matches reality.
 - **Gate:** OTP pairing must not weaken D-032's auth (codes expiring, single-use, session-scoped;
@@ -313,6 +318,24 @@ milestone: DEBT-038 done (first-push CI green, both workflows).
   mid-phase to the typed 10-digit code (Settings shows the code, the manager types it) — 10-01's
   summary describes a surface that no longer exists, and the owner's checkpoint (DEBT-052) was
   re-baselined to the shipped flow.
+
+### Phase 11: MXV commodity feed — Planning (plans created 2026-11-30)
+- **Build:** `crates/sync-commodity` (Rust, 5th root-workspace member): FireAnt documented
+  REST API client (api.fireant.vn — login + programmatic refresh, DISCOVERY.md
+  MEDIUM-HIGH), the pinned 44-code→29-chain mapping, Redis writes (mxv:bars/quote/meta).
+  Then the hub: source=mxv in /api/symbols, ws subscribe + bars/wait reading Redis only,
+  DEBT-060's ws Origin guard discharged in the same surface. Then the host: Redis +
+  sync-commodity as mise-managed units on 14.225.216.12, Rustrak project
+  `vtradingview:sync-commodity`, live chain verified.
+- **Accept:** a chart on vtradingview.com draws an MXV code's candles; the 15 micro/mini/
+  nano codes alias their base chain's stream.
+- **Multi-account:** SYNC_FIREANT_ACCOUNTS = "user1:pass1|user2:pass2" (round-robin per
+  chain; DEBT-063 owner input).
+- **Context:** .paul/phases/11-mxv-commodity-feed/CONTEXT.md + DISCOVERY.md.
+- **Plans (2026-11-30):** 11-01 the sync service (wave 1) · 11-02 hub source=mxv +
+  DEBT-060 (wave 2, consumes 11-01's Redis contract) · 11-03 host deploy + DEBT-041/049
+  sweep + the owner checkpoint (wave 3).
+- **Depends on:** nothing in-flight; phase-09 close-out (DEBT-062/047) proceeds in parallel.
 
 ### Standing note on inherited debt
 DEBT-040/041 were filed with `phase:08` anchors before this milestone existed; their anchors

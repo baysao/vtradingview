@@ -133,6 +133,9 @@ pub struct AppState {
     pub bridges: bridges::Bridges,
     /// The bridge poller registry (07-03, D-032c): one `/wait` poller per want.
     pub bridge_pollers: feeds::bridge::BridgePollers,
+    /// The MXV commodity source (11-02): present only when REDIS_URL is set; reads what
+    /// sync-commodity writes (docs/commodity-sync.md). The hub never calls FireAnt.
+    pub mxv: Option<feeds::mxv::MxvSource>,
     /// The per-page CSP built once at boot, and the default every other response carries.
     pub csp: Arc<static_files::CspSet>,
     /// Time to first live candle, in memory for the process lifetime (C16).
@@ -149,6 +152,9 @@ pub enum StartError {
     Config(ConfigError),
     /// The database could not be opened or migrated.
     Db(db::DbError),
+    /// REDIS_URL is set but Redis did not answer (11-02): an operator-visible mount
+    /// failure, never a half-mounted source.
+    Mxv(String),
 }
 
 impl fmt::Display for StartError {
@@ -156,6 +162,9 @@ impl fmt::Display for StartError {
         match self {
             StartError::Config(e) => write!(f, "{e}"),
             StartError::Db(e) => write!(f, "{e}"),
+            StartError::Mxv(e) => {
+                write!(f, "mxv: REDIS_URL is set but Redis did not answer: {e}")
+            }
         }
     }
 }
@@ -165,6 +174,7 @@ impl std::error::Error for StartError {
         match self {
             StartError::Config(e) => Some(e),
             StartError::Db(e) => Some(e),
+            StartError::Mxv(_) => None,
         }
     }
 }
@@ -258,10 +268,14 @@ impl AppState {
             });
         }
         let dir = cfg.log_dir.clone();
+        // `build` is the sync local constructor (tests): no async context for a Redis
+        // connect, and test configs carry no REDIS_URL — the mxv suites drive
+        // `connect_mxv` directly against a fake server.
         Ok(AppState::assemble(
             cfg,
             Endpoints::default(),
             Some(&dir),
+            None,
             None,
         ))
     }
@@ -269,7 +283,19 @@ impl AppState {
     /// Local mode with the providers pointed at `endpoints` (tests use fakes).
     /// The log stays in memory here (no `hub.log`), so tests never write files.
     pub fn build_with(cfg: Config, endpoints: Endpoints) -> AppState {
-        AppState::assemble(cfg, endpoints, None, None)
+        // Tests never mount mxv (no async context, no Redis fixture needed); the mxv
+        // suites call `connect_mxv` directly against a fake server.
+        AppState::assemble(cfg, endpoints, None, None, None)
+    }
+
+    /// Local mode with an explicit mxv source (the 11-02 suites: a connected
+    /// MxvSource over a loopback Redis, or None for the unmounted negative cases).
+    pub fn build_with_mxv(
+        cfg: Config,
+        endpoints: Endpoints,
+        mxv: Option<feeds::mxv::MxvSource>,
+    ) -> AppState {
+        AppState::assemble(cfg, endpoints, None, None, mxv)
     }
 
     /// Local mode with a fully constructed [`Auth`] (test suites: the in-memory Idp and the manual
@@ -280,13 +306,27 @@ impl AppState {
             !cfg.auth.is_local(),
             "build_with_auth is for hosted configs"
         );
-        AppState::assemble(cfg, endpoints, None, Some(auth))
+        AppState::assemble(cfg, endpoints, None, Some(auth), None)
+    }
+
+    /// The mxv mount (11-02): REDIS_URL absent = `None`; set = connect or fail the boot.
+    async fn connect_mxv(
+        redis_url: &Option<String>,
+    ) -> Result<Option<feeds::mxv::MxvSource>, StartError> {
+        match redis_url {
+            None => Ok(None),
+            Some(url) => feeds::mxv::MxvSource::connect(url)
+                .await
+                .map(Some)
+                .map_err(|e| StartError::Mxv(e.to_string())),
+        }
     }
 
     /// The one entry point that may serve hosted mode: local mode never touches the network,
     /// hosted mode opens and migrates the account database first, then builds the [`auth::Auth`]
     /// service with the production Idp and the wall clock.
     pub async fn start(cfg: Config) -> Result<AppState, StartError> {
+        let mxv = Self::connect_mxv(&cfg.redis_url).await?;
         if cfg.auth.is_local() {
             let dir = cfg.log_dir.clone();
             return Ok(AppState::assemble(
@@ -294,6 +334,7 @@ impl AppState {
                 Endpoints::default(),
                 Some(&dir),
                 None,
+                mxv,
             ));
         }
         let AuthMode::Google(settings) = &cfg.auth else {
@@ -310,7 +351,7 @@ impl AppState {
             target: "server",
             "auth: hosted mode on (Google sign-in, database connected)"
         );
-        let st = AppState::assemble(cfg, Endpoints::default(), Some(&dir), Some(auth));
+        let st = AppState::assemble(cfg, Endpoints::default(), Some(&dir), Some(auth), mxv);
         // DEBT-042's Medium 1: the named bridges' sealed tokens join the ring's redaction set
         // before the first request can log anything — a restart no longer forgets a bridge's
         // token until the first request happens to present it.
@@ -323,6 +364,7 @@ impl AppState {
         endpoints: Endpoints,
         log_dir: Option<&std::path::Path>,
         auth: Option<auth::Auth>,
+        mxv: Option<feeds::mxv::MxvSource>,
     ) -> AppState {
         let sources = Arc::new(Sources::new(endpoints));
         let catalog = Catalog::new(cfg.http_port);
@@ -401,6 +443,7 @@ impl AppState {
             auth,
             bridges,
             bridge_pollers: Default::default(),
+            mxv,
             csp,
             ttfc,
             rates,

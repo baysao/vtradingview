@@ -1,0 +1,13 @@
+
+justrust: ok: build succeeded, tests not run in 11.7s
+  time    startup 1.22s | compile 9.74s | gaps 0.63s | after 0.09s
+  idle    gaps: cargo 0.6s | startup: cargo 1.1s, shim 0.1s
+  units   2 compiled (2 local, 0 deps, 0 build scripts), 317 fresh, localcache 0 hit/1 miss. Rebuilt because: mt5-manager changed (mt5-manager)
+  phases  compiler timings for 0/2 compiled units; missing phase data is not zero compiler work. `justrust show 20261129-192226505-19144` explains coverage
+          mt5_manager                        6.25s  cpu   3.8s      9 MB
+          mt5_manager                        3.50s  cpu   3.3s      9 MB
+  cpu     126.7s total (sampled process lower bound), avg 10.8/peak 8.0 of 8 cores; others used 0.3 cores (1 other rustc)
+  memory  peak 753 MB build, 9 MB largest rustc, 2.1 GB free; stalls not measured (no PSI on this machine)
+  waste   1 issue (estimated cost each; they can overlap):
+          ~  9.7s  mt5-manager rebuilt only because mt5-manager changed (9.7s). Edits to shared upstream crates force downstream recompiles; `justrust split` shows which code to move out to stop this
+  more    `justrust log 20261129-192226505-19144` full output, `justrust show 20261129-192226505-19144` full profile

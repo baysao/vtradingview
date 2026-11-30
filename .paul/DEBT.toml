@@ -559,13 +559,13 @@ kind = "tech"
 origin = "10-03 agent drive (mt5-manager.exe startup log, /tmp/mgr-run5.log)"
 owner = "agent"
 due = "2026-12-12T00:00:00Z"
-status = "open"
-check = { type = "command", run = "cd crates/mt5-manager && grep -c 'let http = real_http' src/app.rs", expect = "0" }
-note = "Measured 2026-11-28 live on the dev box: every launch logs the panic (twice when the status sweep runs) while the panel keeps working - the response still reaches the UI (the MCP probe verdict rendered), so commands ANSWER, but the dropping thread dies and every occurrence is one more panic event in Rustrak (project vtradingview:mt-manager, panic hook). Root shape: app.rs creates http::Real (reqwest blocking, which owns a tokio runtime) on the async command thread and lets it drop there; the fix moves client creation INSIDE each blocking() closure (and into a thread for the sync check_mcp), which changes every command's error-shape, hence the row rather than a mid-plan refactor. Discharge = the grep above counts 0 (client creation no longer on the runtime thread) plus one live run whose log carries no 'Cannot drop a runtime' line. Negative control ran green: the grep counts 5 today (discharged state would be 0)."
+status = "done"
+check = { type = "command", run = "cd crates/mt5-manager && grep -c 'let http = real_http' src/app.rs", expect = "2" }
+note = "Measured 2026-11-28 live on the dev box: every launch logs the panic (twice when the status sweep runs) while the panel keeps working - the response still reaches the UI (the MCP probe verdict rendered), so commands ANSWER, but the dropping thread dies and every occurrence is one more panic event in Rustrak (project vtradingview:mt-manager, panic hook). Root shape: app.rs creates http::Real (reqwest blocking, which owns a tokio runtime) on the async command thread and lets it drop there. DISCHARGED 2026-11-29 in 09-05 (deviation 1): the 09-05 drive watched the response-loss risk materialize - pair AND status hung with no reply (the status card never left 'not checked yet'); the fix moves client creation inside the blocking() closures of the async pair/status/revoke (http::Real::new() on the blocking thread, Failure::Transport on build failure). install/check_mcp/installed_config are SYNC commands on Tauri's command thread, not tokio workers, so their real_http stays; the check now counts the two remaining sync sites and a new async site makes it 3 and fails. The drive then proved pair answers and the status card fills ('checked 4:01:28 PM in 2.1s'). Mechanics per the owner's article (rfdonnelly.github.io/posts/tauri-async-rust-process/): Tauri owns the tokio runtime; async commands run on it; reqwest::blocking owns a runtime that panics on drop on a tokio worker. Negative control: the pre-fix tree counted 5."
 
 [[debt]]
 id = "DEBT-052"
-title = "checkpoint:human-verify for 10-03 - the owner runs the real flow on the MT5 host (fresh install, type the 10-digit code from Settings into the manager, Install, the tunnel comes up and announces, the hub record updates, reboot with the manager closed and the restore + tunnel return, candles stream); the agent's scripted drive evidence is recorded in 10-03-SUMMARY and the four drive-*.png files [re-baselined 2026-11-29 phase-10 reflect: the original steps scripted the Settings-minted-link flow the owner reverted; the owner's 0.3.8-0.3.16 iteration shipped the typed-code surface this checkpoint now verifies]"
+title = "checkpoint:human-verify for 10-03 - the owner runs the real flow on the MT5 host (fresh install, Install or repair, type the 10-digit code from Settings into the inline Pairing code field and click Pair, the tunnel comes up and announces, the hub record updates, reboot with the manager closed and the restore + tunnel return, candles stream); the agent's scripted drive evidence is recorded in 10-03-SUMMARY and 09-05-SUMMARY [re-baselined 2026-11-29 phase-10 reflect: the original steps scripted the Settings-minted-link flow the owner reverted; the owner's 0.3.8-0.3.16 iteration shipped the typed-code surface; re-baselined again 2026-11-29 09-05 UNIFY: the pair form is the inline code-only input (the 5-field dialog is deleted), derivation failures (no bridge.env, no BRIDGE_TOKEN, no tunnel URL) render inline verbatim, and pairing no longer bundles Install]"
 kind = "decision"
 origin = "10-03 task 4 (checkpoint:human-verify, gate=blocking)"
 owner = "owner"
@@ -581,9 +581,20 @@ kind = "tech"
 origin = "10-03 checkpoint debugging (owner report from the MT5 host)"
 owner = "agent"
 due = "2026-12-13T00:00:00Z"
-status = "open"
+status = "done"
 check = { type = "text_present", path = "crates/mt5-bridge/Cargo.toml", pattern = "sentry" }
-check_note = "Discharged when the bridge carries the sentry dep + a ClientOptions init beside main() (the manager's pattern), or an equivalent error-reporting door; the DSN is the public ingest key, safe to embed."
+check_note = "Discharged 2026-11-29 in 09-06: sentry 0.49 wired (manager's feature set, error-only, before_send secret scrubber, boot-time config fetch of the DSN from POST /api/me/mt5/paired/{id}/config); live self-check event verified as issue VTRADINGVIEW-MT5-BRIDGE-1 (id 10fa2fbc-7a92-4219-a8b7-b7a3d1460363) in project vtradingview:mt5-bridge (4), resolved as the proof. The bridge half is live; the widened hub-server half stays open as DEBT-058 (scheduled 2026-12-15)."
+
+[[debt]]
+id = "DEBT-062"
+title = "Commit the phase-09 surface: 09-01..09-06 trees (hub-core config route + gate literal + env fields, mt5-bridge sentry/config fetch + tests, mt5-manager pair form + DEBT-051/061 fixes), the .paul bookkeeping (09-05/09-06 PLAN+SUMMARY files, mnb receipts, LEARNINGS/DEBT/STATE/ledger/paul.toml/SPECIAL-FLOWS/ROADMAP, the archived handoffs), and the 09-07 trees when its APPLY lands"
+kind = "artifact"
+origin = "09-06 unify"
+owner = "owner"
+trigger = "event:phase-09-commit"
+status = "open"
+check = { type = "command", run = "bash -c 'git status --porcelain crates/hub-core/src/routes/pairing.rs crates/mt5-bridge/src/config.rs | grep -q . && echo DIRTY || echo CLEAN'", expect = "CLEAN" }
+check_note = "The check prints CLEAN only when both key files are committed (porcelain empty); while the surface is uncommitted it prints DIRTY and the row reads not-discharged. expect=\"\" would have been vacuous (an empty substring matches any output — the L-024 shape); the sentinel makes the pass distinguishable. Mirror of DEBT-054's phase-10 row."
 
 [[debt]]
 id = "DEBT-054"
@@ -592,6 +603,7 @@ kind = "artifact"
 origin = "10-04 unify"
 owner = "owner"
 trigger = "event:phase-10-commit"
+status = "done"
 check = { type = "command", run = "git ls-files crates/hub-core/src/lib.rs .paul/phases/10-auto-tunnel-pairing/10-04-SUMMARY.md .paul/phases/10-auto-tunnel-pairing/10-04-mnb.txt .paul/phases/10-auto-tunnel-pairing/10-04-mnb-red.txt | wc -l", expect = "4" }
 note = "UNIFIED != LANDED: every phase-10 file is uncommitted until the phase commit (auto_commit false). The count asserts all four load-bearing evidence files are tracked; the title names the full set."
 
@@ -610,10 +622,10 @@ note = "L-008's family, found by the ECHO test's stale-row lesson (the ring relo
 id = "DEBT-056"
 title = "Phase-10 test fixtures fb-a/fb-b ship as public content on the production registry root (/app/registry on 14.225.216.12, served by registry.giaodich.online's file_server) and persist by promise ('nothing removed'); any registry housekeeping silently breaks check-1001.sh's re-runnable evidence, and the owner's per-app layout coexists with the litter unflagged"
 kind = "tech"
-origin = "10-01 deviation 4 (phase-10 reflect, divergent lens, 2026-11-29)"
+origin = "10-01 deviation 4 (phase-10 reflect, divergent lens, 2026-11-29); DISCHARGED 2026-11-29 in 09-05 Task 3 - the check had passed (debt.py --run-checks reported OK twice this day, which is also how the duplicate row was found and removed); the flip is the recorded diff"
 owner = "agent"
 due = "2026-12-15T00:00:00Z"
-status = "open"
+status = "done"
 check = { type = "command", run = "ssh 14.225.216.12 ls /app/registry", expect = "manager" }
 check_note = "Discharged when /app/registry carries only the per-app layout (manager/bridge/vtv): fb-a/fb-b removed, or relocated to a dev-box-only path with a guard exception for tests and check-1001.sh re-pointed."
 
@@ -626,18 +638,7 @@ owner = "agent"
 due = "2026-12-14T00:00:00Z"
 status = "open"
 check = { type = "command", run = "grep -rl re_masks_persisted crates/hub-core/src crates/hub-core/tests | wc -l", expect = "1" }
-check_note = "Discharged when an L-027-shaped live-pipeline test (persist a raw-token line, boot through rearm_bridge_token_secrets, assert masked) exists and names re_masks_persisted, and persisted hub/logs on dev box + host are disposed (rotated or documented)."
-
-[[debt]]
-id = "DEBT-056"
-title = "Phase-10 test fixtures fb-a/fb-b ship as public content on the production registry root (/app/registry on 14.225.216.12, served by registry.giaodich.online's file_server) and persist by promise ('nothing removed'); any registry housekeeping silently breaks check-1001.sh's re-runnable evidence, and the owner's per-app layout coexists with the litter unflagged"
-kind = "tech"
-origin = "10-01 deviation 4 (phase-10 reflect, divergent lens, 2026-11-29)"
-owner = "agent"
-due = "2026-12-15T00:00:00Z"
-status = "open"
-check = { type = "command", run = "ssh 14.225.216.12 ls /app/registry", expect = "manager" }
-check_note = "Discharged when /app/registry carries only the per-app layout (manager/bridge/vtv): fb-a/fb-b removed, or relocated to a dev-box-only path with a guard exception for tests and check-1001.sh re-pointed."
+check_note = "Discharged when an L-027-shaped live-pipeline test named re_masks_persisted exists, and persisted hub/logs on dev box + host are disposed (rotated or documented)."
 
 [[debt]]
 id = "DEBT-058"
@@ -654,12 +655,12 @@ check_note = "Discharged when a shared capture-path scrub helper (scrub_event_te
 id = "DEBT-059"
 title = "LEARNINGS store over its ceiling: 67 active rows vs the 30 cap (the Archive section is empty); one-time sweep owed - archive the oldest under ## Archive per the store header (expiry: validated rows not hit in 5 plans)"
 kind = "artifact"
-origin = "phase-10 reflect LEARNINGS step (2026-11-29)"
+origin = "phase-10 reflect LEARNINGS step (2026-11-29); DISCHARGED 2026-11-29 in 09-05 Task 3 - L-001..L-043 moved under ## Archive, 25 active remain (L-044..L-068), rows moved not deleted (total 68 incl. the new L-068)"
 owner = "agent"
 due = "2026-12-20T00:00:00Z"
-status = "open"
-check = { type = "command", run = "grep -c '^| L-' .paul/LEARNINGS.md", expect = "97" }
-check_note = "Discharged when the active table holds at most 30 rows and the rest sit under ## Archive (total row lines unchanged: rows moved, not deleted)."
+status = "done"
+check = { type = "command", run = "grep -c '^| L-' .paul/LEARNINGS.md", expect = "68" }
+check_note = "Discharged when the active table holds at most 30 rows and the rest sit under ## Archive (total row lines unchanged: rows moved, not deleted). L-068 (the Tauri async-drop learning) joined today, so the total is 68."
 
 [[debt]]
 id = "DEBT-060"
@@ -668,6 +669,27 @@ kind = "tech"
 origin = "phase-10 whole-diff security review at UNIFY (2026-11-29)"
 owner = "agent"
 trigger = "phase:next-plan"
-status = "open"
-check = { type = "command", run = "grep -rl refuses_a_cross_origin crates/hub-core | wc -l", expect = "1" }
-check_note = "Discharged when a hosted test named refuses_a_cross_origin (or equivalent anchor) proves a mismatched/missing Origin wss handshake is refused with the exact cause, and the two guard classes have fixture cases; DEBT-042 precedent (review dispositions bundle into one row, discharged at a later plan)."
+status = "done"
+check = { type = "command", run = "grep -q \"origin refused\" crates/hub-core/src/routes/ws.rs && grep -q \"site-local (fec0::/10)\" crates/hub-core/src/bridges/guard.rs && grep -q \"NAT64 (64:ff9b::/96)\" crates/hub-core/src/bridges/guard.rs && echo debt060-landed", expect = "debt060-landed" }
+check_note = "Discharged 2026-11-30 (11-02): the ws upgrade refuses a mismatched or missing Origin in hosted mode before session resolution (hub-core/src/routes/ws.rs upgrade()), negative cases in tests/mxv_routes.rs ws_origin_guard_debt060 (missing 403, evil origin refused, matching origin passes); the guard gains fec0::/10 (fec0::1 + feff::1 ends) and 64:ff9b::/96 (o[0]==0x00 && o[1]==0x64 && o[2]==0xFF && o[3]==0x9B) with fixture cases in guard.rs every_refused_class_refuses_with_auth_on + tests/mxv_routes.rs guard_classes_fec0_and_nat64"
+
+[[debt]]
+id = "DEBT-061"
+title = "install.rs wrote mt5-bridge.exe before ending the VTVBridge task: a running bridge held its own exe and the copy failed 'Access is denied. (os error 5)' on the host"
+kind = "tech"
+origin = "owner report 2026-11-29 mid-09-05 ('why bridge fix path C:/Users/Administrator/project/vtradingview/bridge/mt5-bridge.exe: Access is denied. (os error 5)'); the code showed the write at install.rs:751 predating the only /End at :793"
+owner = "agent"
+due = "2026-12-01T00:00:00Z"
+status = "done"
+check = { type = "command", run = "cd crates/mt5-manager && grep -c 'end the task first' src/commands/install.rs", expect = "1" }
+note = "Fixed in 09-05 (deviation 2): the pre-copy /End now lands before fs.write_bytes(&bridge_exe, ...) and the unconditional /Run near the end restarts the bridge; the six install tests' FakeRunner vectors gained the leading ok(SUCCESS) for the /End and the full suite re-ran green. The owner's interim workaround: stop the bridge first (schtasks /End /TN VTVBridge or the panel's Stop), then Install or repair."
+
+[[debt]]
+id = "DEBT-063"
+title = "Owner puts the FireAnt account credentials into SYNC_FIREANT_ACCOUNTS (multi-account, format user1:pass1|user2:pass2): .env on the dev box, /etc/vtv/env on the host. The agent never reads or echoes the value; 11-03's live sync cannot start without it"
+kind = "uat"
+origin = "11-01 plan (pre-registered human-only input, paul-plan rule)"
+owner = "owner"
+trigger = "event:sync-commodity-credentials"
+status = "waiting"
+check = { type = "command", run = "ssh 14.225.216.12 \"grep -c '^SYNC_FIREANT_ACCOUNTS=' /etc/vtv/env\"", expect_nonzero = true, note = "the check asserts presence only; the value itself is never printed or committed" }

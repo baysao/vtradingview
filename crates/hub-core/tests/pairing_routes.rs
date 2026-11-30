@@ -109,6 +109,17 @@ async fn announce(
         .expect("POST announce")
 }
 
+/// The config fetch, exactly as the bridge calls it (09-06): NO cookie, NO Origin. The body
+/// carries the bridge's own token — the same one announce accepts.
+async fn config(h: &hosted::Harness, base: &str, id: &str, token: &str) -> reqwest::Response {
+    h.client
+        .post(format!("{base}/api/me/mt5/paired/{id}/config"))
+        .json(&json!({"token": token}))
+        .send()
+        .await
+        .expect("POST config")
+}
+
 async fn get_list(h: &hosted::Harness, base: &str, cookie: Option<&str>) -> reqwest::Response {
     let mut req = h.client.get(format!("{base}/api/me/mt5"));
     if let Some(c) = cookie {
@@ -701,6 +712,103 @@ engines!(
             format!("echo {tok}"),
         ));
         // brief=true omits the line list, so the full snapshot is what the scan reads.
+        let text = serde_json::to_string(&ring.snapshot(0, false)).expect("snapshot serializes");
+        assert!(!text.contains(tok), "the token never lands raw: {text}");
+        assert!(
+            text.contains("[redacted]"),
+            "the placeholder proves the mask ran: {text}"
+        );
+        server.abort();
+    }
+);
+
+engines!(
+    fn config_serves_null_fields_and_refuses_exactly(db) {
+        // 09-06 AC-1 on the config surface: the harness env carries no RUSTRAK keys, so the
+        // 200 body has BOTH keys present with null values (never absent keys); 404 unknown id
+        // first; 401 wrong token with the announce family's exact text; an empty token is a
+        // 401, not a gate bypass. The env-set half of AC-1 lives in config.rs's own unit test
+        // (rustrak_fields_parse_when_set_and_stay_absent_otherwise) — the harness's
+        // from_lookup map is fixed and the handler projects the fields verbatim.
+        let h = hosted::Harness::hosted(db, &[], PUBLIC, IdpKind::Memory).await;
+        let (base, server) = h.serve().await;
+        let cookie = session_for(&h, &base, "sub-1").await;
+        let user = user_id(&h, &base, &cookie).await;
+        let id_s = seed_bridge(db, user, "revoke-secret").await.to_string();
+
+        let r = config(&h, &base, &id_s, "tok-seeded").await;
+        assert_eq!(r.status(), 200, "the seeded bridge's own token serves 200");
+        let body = hosted::body_json(r).await;
+        assert_eq!(
+            body.as_object().map(|m| m.len()),
+            Some(2),
+            "both keys present: {body}"
+        );
+        assert_eq!(
+            body["rustrak_dsn"],
+            serde_json::Value::Null,
+            "absent env is null, never an absent key"
+        );
+        assert_eq!(body["rustrak_environment"], serde_json::Value::Null);
+
+        let r = config(&h, &base, &Uuid::now_v7().to_string(), "tok-seeded").await;
+        assert_eq!(r.status(), 404, "unknown id first, whatever the body carries");
+
+        let r = config(&h, &base, &id_s, "not-the-token").await;
+        assert_eq!(r.status(), 401, "wrong token");
+        let body = hosted::body_json(r).await;
+        assert_eq!(body["error"], "token unknown for this bridge");
+
+        let r = config(&h, &base, &id_s, "").await;
+        assert_eq!(r.status(), 401, "an empty token is a refusal, not a bypass");
+        let body = hosted::body_json(r).await;
+        assert_eq!(body["error"], "token unknown for this bridge");
+        server.abort();
+    }
+);
+
+engines!(
+    fn config_scopes_by_the_row_the_token_unlocks(db) {
+        // 09-06 AC-1: the id+token pair IS the identity on this path (no cookie exists to
+        // scope by), so each user's own bridge serves 200 and a wrong token on ANY row is the
+        // announce family's 401 — never a 403, whatever the id belongs to.
+        let h = hosted::Harness::hosted(db, &[], PUBLIC, IdpKind::Memory).await;
+        let (base, server) = h.serve().await;
+        let cookie = session_for(&h, &base, "sub-1").await;
+        let user1 = user_id(&h, &base, &cookie).await;
+        let id1 = seed_bridge(db, user1, "revoke-secret").await;
+        let cookie2 = session_for(&h, &base, "sub-2").await;
+        let user2 = user_id(&h, &base, &cookie2).await;
+        let id2 = seed_bridge(db, user2, "revoke-secret").await;
+
+        let r = config(&h, &base, &id1.to_string(), "tok-seeded").await;
+        assert_eq!(r.status(), 200, "user 1's own bridge serves user 1");
+        let r = config(&h, &base, &id2.to_string(), "tok-seeded").await;
+        assert_eq!(r.status(), 200, "user 2's own bridge serves user 2");
+        server.abort();
+    }
+);
+
+engines!(
+    fn the_config_token_is_redacted_in_the_live_ring(db) {
+        // AC-5's hub half, L-027's live-pipeline shape on the new route: the handler adds the
+        // presented token to the ring BEFORE answering; a later line carrying the token shows
+        // the placeholder, never the raw value.
+        let h = hosted::Harness::hosted(db, &[], PUBLIC, IdpKind::Memory).await;
+        let (base, server) = h.serve().await;
+        let cookie = session_for(&h, &base, "sub-1").await;
+        let user = user_id(&h, &base, &cookie).await;
+        let id_s = seed_bridge(db, user, "revoke-secret").await.to_string();
+
+        let tok = "tok-config-live";
+        let r = config(&h, &base, &id_s, tok).await;
+        assert_eq!(r.status(), 401, "the wrong token is refused first");
+        let ring = hosted::feed_ring(&h);
+        ring.push(hub_core::logbus::Line::new(
+            "server",
+            "info",
+            format!("echo {tok}"),
+        ));
         let text = serde_json::to_string(&ring.snapshot(0, false)).expect("snapshot serializes");
         assert!(!text.contains(tok), "the token never lands raw: {text}");
         assert!(

@@ -7,6 +7,7 @@
 //! | `POST /api/me/mt5/pair` | `{code, label, url, token}` | 201 `{id, label, url, symbol_count, connected, revoke_code}` | 401 `code unknown or expired`; 422 `{error: <exact cause>}`; 503 db |
 //! | `POST /api/me/mt5/paired/{id}/revoke` | `{revoke_code}` | 204 | 404 unknown id; 401 wrong secret; 503 db |
 //! | `POST /api/me/mt5/paired/{id}/announce` | `{token, url}` | 200 `{url, symbol_count, connected}` (200 replay when the URL is unchanged) | 404 unknown id; 401 wrong token; 422 `{error: <exact cause>}`; 503 db |
+//! | `POST /api/me/mt5/paired/{id}/config` | `{token}` | 200 `{rustrak_dsn, rustrak_environment}` (null fields when the hub env carries none) | 404 unknown id; 401 wrong token; 503 db |
 //!
 //! The split is the phase's own decision: the MINT is session-gated (Settings holds the cookie),
 //! while PAIR, REVOKE and ANNOUNCE are secret-authenticated because their caller is the manager
@@ -250,4 +251,50 @@ pub async fn announce(
         }
         Err(refusal) => cause_response(refusal.status, &refusal.cause),
     }
+}
+
+#[derive(Deserialize)]
+pub struct ConfigBody {
+    token: String,
+}
+
+/// `POST /api/me/mt5/paired/{id}/config`: the paired bridge fetches its dynamic configuration
+/// (09-06). First payload: its Rustrak DSN and environment name, so a DSN rotation is an env
+/// edit plus a hub restart — never an app release. The credential is the bridge's own
+/// BRIDGE_TOKEN, the announce contract's proof: the order is the same (404 for an unknown id
+/// before any unseal work; the presented token into the redaction set before anything could
+/// log it; the constant-time compare), and the refusal text is announce's. What the token
+/// buys stays narrow: a projection of the hub's own config — a DSN is a credential, so it
+/// rides no public path and no listing exists to enumerate.
+pub async fn bridge_config(
+    State(st): State<AppState>,
+    Path(id): Path<Uuid>,
+    axum::Json(body): axum::Json<ConfigBody>,
+) -> Response {
+    let auth = st.auth.as_ref().expect("mounted only when hosted");
+    let pool = auth.bridge_pool();
+    match store::exists(pool, id).await {
+        Ok(true) => {}
+        Ok(false) => return super::api_error(StatusCode::NOT_FOUND, "not found"),
+        Err(e) => return db_down(&e),
+    }
+    // The token is a long-lived secret: into the redaction set before anything could log it.
+    st.logs.add_secret(&body.token);
+    let key = super::mt5::bridge_key(&st);
+    match store::announce_token_matches(pool, id, &key, &body.token).await {
+        Ok(true) => {}
+        Ok(false) => return super::api_error(StatusCode::UNAUTHORIZED, ANNOUNCE_REFUSED),
+        Err(e) => return db_down(&e),
+    }
+    super::json(
+        StatusCode::OK,
+        &json!({
+            "rustrak_dsn": st
+                .cfg
+                .rustrak_dsn_bridge
+                .as_ref()
+                .map(|s| s.expose().to_string()),
+            "rustrak_environment": st.cfg.rustrak_environment.clone(),
+        }),
+    )
 }

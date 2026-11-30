@@ -633,3 +633,94 @@ action = "unify"
 phase = 10
 plan = "10-04"
 at = "2026-11-29T18:40:00+07:00"
+
+[[entry]]
+plan = "09-05"
+phase = 9
+action = "plan"
+date = "2026-11-29"
+result = "Created: inline code-only pair form (hub/label/url/token derive Rust-side from bridge.env + .bridge_tunnel); LEARNINGS sweep (DEBT-059) + DEBT-056 flip scheduled; owner decisions: code-only zero overrides, phase-09 scope home"
+
+[[entry]]
+plan = "09-06"
+phase = 9
+action = "plan"
+date = "2026-11-29"
+result = "Created: POST /api/me/mt5/paired/{id}/config serves the bridge's Rustrak DSN (RUSTRAK_DSN_MT5_BRIDGE); bridge boot-time fetch + sentry error-only init; DEBT-053 discharge via live event; gate exemption = one action literal + negative control"
+
+[[entry]]
+plan = "09-07"
+phase = 9
+action = "plan"
+date = "2026-11-29"
+result = "Created: tray Show+Quit + close-to-tray (crates/desktop precedent) + the single 0.3.17 release shipping 09-05 + 09-06; wave 2 depends_on both"
+
+[[entry]]
+plan = "09-05"
+phase = 9
+action = "unify"
+date = "2026-11-29"
+result = "UNIFIED: 3/3 tasks, AC-1..AC-5 pass; 4 recorded deviations (DEBT-051 discharged — the drive caught the response-loss hang, client creation moved inside the blocking() closures; DEBT-061 filed+done — the pre-copy /End precedes the exe write; bug-report toggle; updater UX routed to 09-07 Task 1b); gates bare-green (tests 100 pass non-gui + gui, clippy gui 0, fmt 0), mnb mutation red 101 -> green 0; LEARNINGS swept to 25+L-068/L-069 active, L-009 bumped; DEBT-052 re-baselined per R-15; duplicate DEBT-056 row removed; UNIFIED != LANDED (auto_commit false, the phase commit at phase close)"
+
+[[entry]]
+plan = "09-06"
+phase = 9
+action = "apply"
+date = "2026-11-29"
+result = "APPLIED: 3/3 tasks, AC-1..AC-5 pass; 6 recorded deviations (DSN as Secret; sentry reqwest transport not ureq — the workspace two-provider rustls graph; the pre-existing contract-test provider panic fixed in the test binaries + a rustls dev-dep; two stale gate tests re-baselined after the pairing revert; before_send closure as AC-5's proof; host env without restart); gates bare-green (fmt 0, clippy workspace + gui 0, justrust test --workspace 0, hub-core pairing/gate 24 green, mt5-bridge 57 green), mnb red 101 -> green 0, hosted health 200 / admin 404; DEBT-053 done with live proof VTRADINGVIEW-MT5-BRIDGE-1; UNIFIED != LANDED (auto_commit false, the phase commit at phase close)"
+
+[[entry]]
+plan = "09-06"
+phase = 9
+action = "unify"
+date = "2026-11-29"
+result = "UNIFIED: 3/3 tasks, AC-1..AC-5 pass; 6 deviations reconciled (SUMMARY carries the AC table + deviations + the reflect-deferred line); mnb graded from the files (red carries the negative-control failure, green exit 0 — PASS); reflect deferred to phase close (pstack; 09-06 is not the last plan); close-out: R-15 amended (enumeration half), learnings +2 (L-070 test-binary rustls provider / no ureq-family deps; L-071 a revert re-baselines its enumerating tests), L-065 bumped (hits 2), DEBT-062 filed (artifact: commit the phase-09 surface), DEBT-053 discharged; debt.py overdue=0; UNIFIED != LANDED (auto_commit false, DEBT-062's check holds until the phase-09 commit)"
+
+[[entry]]
+plan = "09-07"
+phase = 9
+action = "apply"
+date = "2026-11-29"
+result = "APPLIED: 3 tasks + 5 owner mid-apply additions (token-value restore; branding via %APPDATA%\vtradingview\manager.json — app_name VTradingView default, logo paths, data URLs to the panel; theme toggle ?theme= > localStorage > graphite; logo packs swap by background — dark theme -> white pack; pre-pair hub-origin warning). Tray: Rust-side only (conf trayIcon would build a second menu-less icon, tauri app.rs:2589); close-to-tray proven, tray icon UIA-proven in system-tray-overflow, left-click/menu gestures owner-side (headless policy-denied). Updater split: download_update auto + update_progress polled + apply_update click-gated; ACL 14->17 quad moved together. v0.3.17 shipped: setup 7.39 MiB sha 5ff0c0d6d2e7703b3ebe65f2b2b2d96d94d6d5939261ddce2790a6b5f0a5fe9d, inner exe sha 55144945d582a71edc80d0c7704015c392216ac108e8d87020848b8b3f05d868, endpoint manifest 0.3.17 sig 448B, bridge zips per-app + root, anonymous 200s, downloaded setup sha == local. NO-GUI-STUB CATCH: cargo tauri build without --features gui ships a 124KB dead installer (size check + 7z pre-upload; release.yml:144 always passes the flag). Gates bare-green (default 100 / gui 102 / fmt / clippy gui -D warnings), mnb red 101 -> green 0 (tray-icon removal is the planted defect); UNIFIED != LANDED (auto_commit false, DEBT-062 at phase close)"
+
+[[entry]]
+plan = "09-07"
+phase = 9
+action = "unify"
+date = "2026-11-30"
+result = "UNIFIED: 3/3 tasks + 14 recorded deviations (tray conf-block omission; the no-gui-stub catch — cargo tauri build needs --features gui, mnb-anchor candidate; the stale GitHub label; the pre-pair hub-origin warning; the debug-console-by-design; files drift; the HUB_ORIGIN deadlock fixed with DEFAULT_HUB_ORIGIN; the deploy-root discovery via the task's /TR; the 20s tunnel wait; the announce 422 bounded retry cap 8; the checker re-probe; the token auto-save save_mcp_token ACL 18; the periodic replay 30 min; the copy retry for os error 32). The UNIFY security review: the env-injection via save_mcp_token fixed with sanitize_env_value + test; the token IPC crossing owner-approved; no new file/net surface. Releases 0.3.17/0.3.18/0.3.19 shipped live-verified; the host's full chain verified (bridge -> MCP 200 -> tunnel 401-serving -> hub connected/358). UNIFIED != LANDED (auto_commit false, DEBT-062 at the phase commit)"
+
+[[entry]]
+plan = "11-01"
+phase = 11
+action = "plan"
+date = "2026-11-30"
+result = "CREATED: sync_commodity Rust service plan (crates/sync-commodity, 5th workspace member): FireAnt documented REST client (login+refresh, OHLC historical-quotes), pinned 44-code/29-chain mapping, Redis key contract mxv:bars/quote/meta, Rustrak error-only, multi-account SYNC_FIREANT_ACCOUNTS round-robin; AC-1..AC-5, mnb = mapping mutation"
+
+[[entry]]
+plan = "11-02"
+phase = 11
+action = "plan"
+date = "2026-11-30"
+result = "CREATED: hub source=mxv plan (Redis-only reads, symbols merge with collision test, ws subscribe + bars/wait, contract field-set diff, lab.js) carrying the DEBT-060 ws-Origin-guard discharge + fec0::/10 and 64:ff9b::/96 guard classes; wave 2, consumes 11-01's Redis key contract"
+
+[[entry]]
+plan = "11-03"
+phase = 11
+action = "plan"
+date = "2026-11-30"
+result = "CREATED: host deploy plan (Redis loopback-only mise unit + sync-commodity unit on 14.225.216.12, Rustrak project vtradingview:sync-commodity, public chain verify, DEBT-041+DEBT-049 sweep, checkpoint:human-verify owner dashboard check); DEBT-063 (owner SYNC_FIREANT_ACCOUNTS credentials) pre-registered in DEBT.toml"
+
+[[entry]]
+plan = "11-01"
+phase = 11
+action = "apply"
+date = "2026-11-30"
+result = "APPLIED: 3 tasks; 22 crate tests + 249 workspace tests green; fmt clean; clippy --workspace --all-targets -D warnings exit 0; mnb red (MQI silver->copper: 'alias MQI must belong to SI, found HG') -> green after restore; 4 deviations (count correction 44->57 tradable/28 aliases; boxed-future dyn traits; sentry template from mt5-bridge; test-only origin hooks); redis 0.27.6 pinned; docs/commodity-sync.md is the key contract for 11-02"
+
+[[entry]]
+plan = "11-02"
+phase = 11
+action = "apply"
+date = "2026-11-30"
+result = "APPLIED: 3 tasks; mxv side-channel landed (symbols merge every mode, bars branch, ws mxv_stream, REDIS_URL mount-or-fail-boot); DEBT-060 discharged (ws Origin guard hosted-mode 403 before session resolution + fec0::/10 + 64:ff9b::/96 guard classes with fixtures); lab.js zero changes (srcOf carries the merged source); gates fmt/clippy/workspace 252 green; mnb Origin-removal mutation red -> restored green; 4 deviations (side-channel not Source enum; reverted Deriv-alias draft; Redis halves skip without REDIS_TEST_URL; the mt5-bridge announce 422 flake passed alone, pre-existing)"

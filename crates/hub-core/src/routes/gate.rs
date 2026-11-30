@@ -74,10 +74,11 @@ fn declares_body(req: &Request<Body>) -> bool {
     declared > 0 || req.headers().contains_key(header::TRANSFER_ENCODING)
 }
 
-/// The three pairing routes the MT5 host calls, which authenticate by a presented SECRET rather
+/// The pairing routes the MT5 host calls, which authenticate by a presented SECRET rather
 /// than by the session cookie: `POST /api/me/mt5/pair` (a one-time pairing code) and
-/// `POST /api/me/mt5/paired/{id}/{revoke,announce}` — a per-bridge revoke secret, and the
-/// bridge's own token for the re-announce. 09-01; announce 10-01.
+/// `POST /api/me/mt5/paired/{id}/{revoke,announce,config}` — a per-bridge revoke secret, the
+/// bridge's own token for the re-announce, and the same token for the dynamic-config fetch
+/// (09-06). 09-01; announce 10-01; config 09-06.
 ///
 /// The Origin rule stops a hostile page from riding the user's cookie (D-010). These paths never
 /// read that cookie: their credential is the body secret, so a cross-site caller has nothing to
@@ -98,6 +99,10 @@ fn is_secret_authenticated(path: &str) -> bool {
         || matches!(
             p.as_slice(),
             ["", "api", "me", "mt5", "paired", id, "announce"] if !id.is_empty()
+        )
+        || matches!(
+            p.as_slice(),
+            ["", "api", "me", "mt5", "paired", id, "config"] if !id.is_empty()
         )
 }
 
@@ -218,16 +223,19 @@ mod tests {
         assert_eq!(area("/adminx"), None);
     }
 
-    /// The Origin exemption is exactly three paths, and it must never widen (09-01 AC-5; the
-    /// announce arm 10-01).
+    /// The Origin exemption is exactly four paths, and it must never widen (09-01 AC-5; the
+    /// announce arm 10-01; the config arm 09-06).
     #[test]
-    fn only_the_three_secret_authenticated_paths_skip_the_origin_rule() {
+    fn only_the_four_secret_authenticated_paths_skip_the_origin_rule() {
         assert!(is_secret_authenticated("/api/me/mt5/pair"));
         assert!(is_secret_authenticated(
             "/api/me/mt5/paired/0192f3a4-0000-7000-8000-000000000000/revoke"
         ));
         assert!(is_secret_authenticated(
             "/api/me/mt5/paired/0192f3a4-0000-7000-8000-000000000000/announce"
+        ));
+        assert!(is_secret_authenticated(
+            "/api/me/mt5/paired/0192f3a4-0000-7000-8000-000000000000/config"
         ));
         // The MINT is session-gated and must keep the rule: a prefix test here would lose it.
         assert!(!is_secret_authenticated("/api/me/mt5/pairing-code"));
@@ -238,11 +246,15 @@ mod tests {
         assert!(!is_secret_authenticated("/api/me/mt5/paired/x"));
         assert!(!is_secret_authenticated("/api/me/mt5/paired//revoke"));
         assert!(!is_secret_authenticated("/api/me/mt5/paired//announce"));
+        assert!(!is_secret_authenticated("/api/me/mt5/paired//config"));
         assert!(!is_secret_authenticated(
             "/api/me/mt5/paired/x/revoke/extra"
         ));
         assert!(!is_secret_authenticated(
             "/api/me/mt5/paired/x/announce/extra"
+        ));
+        assert!(!is_secret_authenticated(
+            "/api/me/mt5/paired/x/config/extra"
         ));
         assert!(!is_secret_authenticated("/api/me/mt5/paired/x/other"));
         assert!(!is_secret_authenticated("/api/me/state"));

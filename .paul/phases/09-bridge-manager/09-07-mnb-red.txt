@@ -1,0 +1,32 @@
+error[E0432]: unresolved import `tauri::tray`
+ --> src\tray.rs:9:12
+  |
+9 | use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
+  |            ^^^^ could not find `tray` in `tauri`
+  |
+note: found an item that was configured out
+ --> /justrust-cargo-home\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-2.12.7\src\lib.rs:121:19
+  |
+  = note: the item is gated behind the `tray-icon` feature
+
+For more information about this error, try `rustc --explain E0432`.
+error: could not compile `mt5-manager` (lib) due to 1 previous error
+
+
+justrust: FAILED to compile (1 error) [your code] in 38.9s
+  time    startup 5.30s | compile 32.08s | gaps 1.40s | after 0.09s
+  idle    gaps: shim 1.0s, cargo 0.4s | startup: shim 3.0s, cargo 2.3s | shim 8.2s of job time over 8 units (miss-prebuilt 2.9s, store 2.6s, key 2.4s)
+  units   8 compiled (1 local, 6 deps, 1 build scripts), 310 fresh, depcache 0 hit/7 miss, localcache 0 hit/1 miss
+  phases  compiler timings for 0/8 compiled units; missing phase data is not zero compiler work. `justrust show 20261129-192136197-5792` explains coverage
+          tauri                             17.50s  cpu  27.8s      9 MB
+          mt5_manager                        3.79s  cpu   3.8s      8 MB
+          build_script_build                 2.93s  cpu   2.4s      9 MB
+          tauri_plugin_updater               2.55s  cpu   6.9s      9 MB
+  cpu     1507.0s total (sampled process lower bound), avg 38.8/peak 8.0 of 8 cores; others used 0.2 cores
+  memory  peak 1274 MB build, 9 MB largest rustc, 0.8 GB free; stalls not measured (no PSI on this machine)
+  waste   4 issues (estimated cost each; they can overlap):
+          ~ 28.3s  rebuilt 6 registry dependencies and 1 build scripts (28.3s)
+          ~  8.8s  7 dependency units missed the shared dependency cache and compiled (61.8s of rustc); they are cached now, so other target dirs, slots, and checkouts reuse them. Why: 7 flags (62s) (`justrust cache --misses` lists them)
+          ~  4.8s  cargo took 5.3s before compiling anything (resolving, fingerprinting, lock file, registry)
+          ~  1.4s  1.4s inside the build with no compiler running (build scripts or scheduling)
+  more    `justrust log 20261129-192136197-5792` full output, `justrust show 20261129-192136197-5792` full profile

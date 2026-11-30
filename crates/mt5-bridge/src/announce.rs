@@ -113,11 +113,20 @@ pub struct AnnounceConfig {
     /// The `.bridge_tunnel` path: a 422 lands in the file's last_error. Interface deviation
     /// from the plan's sketch (which carried no path); without it AC-2's record is unsatisfiable.
     pub state_file: PathBuf,
+    /// The periodic replay interval in seconds: how often the current URL re-announces even when
+    /// unchanged, keeping the hub's row fresh and clearing a refusal a flaky dial left behind.
+    pub refresh_secs: u64,
 }
 
 /// Retry backoff: 5s, 15s, 60s, then the 300s cap. `attempt` is 1-based; a 2xx resets it (the
 /// next URL change starts fresh).
 const ANNOUNCE_BACKOFF_SECS: [u64; 4] = [5, 15, 60, 300];
+
+/// How often the current URL replays to the hub even when nothing changed: the replay keeps the
+/// hub's row fresh (a flaky dial can leave it stale) and clears a refusal the bounded retry gave
+/// up on (the owner's 2026-11-30 ask: "every message is fresh and clear"). The hub answers an
+/// unchanged URL with a 200 replay — no tunnel network call.
+pub const REFRESH_ANNOUNCE_SECS: u64 = 1800;
 
 fn backoff_secs(attempt: u64) -> u64 {
     ANNOUNCE_BACKOFF_SECS[(attempt.saturating_sub(1) as usize).min(ANNOUNCE_BACKOFF_SECS.len() - 1)]
@@ -169,10 +178,23 @@ async fn announce_with_retry<A: Announcer>(
                 return Outcome::Unpaired;
             }
             Ok(422) => {
+                // The hub's dial of a JUST-PUBLISHED quick-tunnel URL can land before the edge
+                // route is live — measured twice live (2026-11-29/30): the same URL announces
+                // 200 within a minute. Bounded retry with the same backoff; the refusal is
+                // recorded each attempt so the card shows the last cause. After the cap, the
+                // next URL change or a bridge restart retries again.
                 let cause = format!("hub refused the tunnel URL {url} (422)");
                 record(file, Some(cause.clone()));
-                log(format_args!("{cause}"));
-                return Outcome::Refused;
+                log(format_args!(
+                    "{cause}; attempt {attempt}, retrying in {} s",
+                    backoff_secs(attempt)
+                ));
+                // The cap is high because the failure is edge-routing flakiness, not a bad URL:
+                // the same URL answered 502 five times from the host vantage while serving 401
+                // from two others (2026-11-30). Eight attempts span ~16 minutes of backoff.
+                if attempt >= 8 {
+                    return Outcome::Refused;
+                }
             }
             // Anything unclassified (transport, 5xx, 503, a stray 4xx) is transient: capped
             // backoff, retry forever. The loop never spins hot.
@@ -188,7 +210,8 @@ async fn announce_with_retry<A: Announcer>(
 }
 
 /// The re-announce loop: once at startup with the last-known file URL, then on every watch
-/// change. Empty URLs (a dead tunnel) pass through unannounced. 401/404 ends the loop.
+/// change, plus a periodic replay of the current URL. Empty URLs (a dead tunnel) pass through
+/// unannounced. 401/404 ends the loop.
 pub async fn run<A: Announcer>(
     announcer: A,
     cfg: AnnounceConfig,
@@ -215,19 +238,48 @@ pub async fn run<A: Announcer>(
             }
         }
     };
+    // The periodic replay keeps every message fresh: the hub's row is re-pointed even when a
+    // flaky dial left it stale (the hub answers an unchanged URL with a 200 replay — no network
+    // call), and a successful replay clears the state file's last refusal (the owner's 2026-11-30
+    // ask: "every message is fresh and clear"). A stable tunnel stops announcing its URL;
+    // without this tick its record would age out and the stale refusal would sit forever.
+    let mut refresh = tokio::time::interval(Duration::from_secs(cfg.refresh_secs));
+    refresh.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    // Interval's first tick completes immediately: consume it, or the select below would
+    // announce the current URL again right after the seed (the ordering chaos the tests caught).
+    refresh.tick().await;
     loop {
-        if rx.changed().await.is_err() {
-            return; // the supervisor is gone: the bridge is shutting down
-        }
-        let url = rx.borrow_and_update().url.clone();
-        if url.is_empty() || last_announced.as_deref() == Some(url.as_str()) {
-            continue;
-        }
-        match announce_with_retry(&announcer, &hub, &id, token.expose(), &url, &cfg.state_file)
-            .await
-        {
-            Outcome::Unpaired => return,
-            _ => last_announced = Some(url),
+        tokio::select! {
+            changed = rx.changed() => {
+                if changed.is_err() {
+                    return; // the supervisor is gone: the bridge is shutting down
+                }
+                // borrow_and_update FIRST: without it the unchanged-url `continue` below leaves
+                // the change unseen, changed() fires again instantly, and the select spins —
+                // the periodic tick would starve (the tests caught exactly that).
+                let url = rx.borrow_and_update().url.clone();
+                if url.is_empty() || last_announced.as_deref() == Some(url.as_str()) {
+                    continue;
+                }
+                match announce_with_retry(&announcer, &hub, &id, token.expose(), &url, &cfg.state_file)
+                    .await
+                {
+                    Outcome::Unpaired => return,
+                    _ => last_announced = Some(url),
+                }
+            }
+            _ = refresh.tick() => {
+                let url = rx.borrow().url.clone();
+                if url.is_empty() {
+                    continue;
+                }
+                match announce_with_retry(&announcer, &hub, &id, token.expose(), &url, &cfg.state_file)
+                    .await
+                {
+                    Outcome::Unpaired => return,
+                    _ => last_announced = Some(url),
+                }
+            }
         }
     }
 }
@@ -283,6 +335,9 @@ mod tests {
             bridge_id: Some("bridge-1".to_string()),
             token: Some(Secret::new("tok")),
             state_file: file.to_path_buf(),
+            // Large enough that no clock advance in these tests fires a periodic tick: the
+            // announces under test come from the seed and the watch changes only.
+            refresh_secs: 3600,
         }
     }
 
@@ -412,14 +467,15 @@ mod tests {
         }
     }
 
-    /// AC-2: a 422 lands in the state file's last_error while serving continues; the next
-    /// successful announce clears it.
-    #[tokio::test]
-    async fn records_422_in_the_state_file_then_clears_on_success() {
+    /// A 422 on a JUST-PUBLISHED URL is usually the tunnel not edge-ready yet: bounded retry
+    /// with backoff, the refusal recorded per attempt, and the success clears it. Measured live
+    /// 2026-11-29/30: the same URL announced 422 then 200 within a minute.
+    #[tokio::test(start_paused = true)]
+    async fn a_422_retries_with_backoff_and_clears_on_success() {
         let file = temp_file("refused");
-        let fake = Fake::new(vec![Ok(422)]);
+        let fake = Fake::new(vec![Ok(422), Ok(200)]);
         let calls = fake.calls();
-        let (tx, rx) = watch_at("https://bad.trycloudflare.com");
+        let (_, rx) = watch_at("https://bad.trycloudflare.com");
         tokio::spawn(run(fake, cfg(&file), rx));
 
         wait_calls(&calls, 1).await;
@@ -430,13 +486,98 @@ mod tests {
         );
         assert_eq!(recorded.url, "", "the tunnel's fields stay untouched");
 
-        tx.send_modify(|s| s.url = "https://good.trycloudflare.com".to_string());
+        tokio::time::advance(Duration::from_secs(5)).await;
         wait_calls(&calls, 2).await;
+        // The record lands a beat after the call resolves: poll for it instead of racing.
+        for _ in 0..40 {
+            if load_tunnel(&file).last_error.is_none() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
         assert_eq!(
             load_tunnel(&file).last_error,
             None,
             "success clears the record"
         );
+    }
+
+    /// The periodic replay: a stable tunnel re-announces its current URL on the tick — the hub's
+    /// row stays fresh and a stale refusal clears even when no URL change ever arrives. Real
+    /// time: the paused clock's auto-advance fights the interval here, and one second is short
+    /// enough to run plainly.
+    #[tokio::test]
+    async fn the_periodic_replay_refreshes_a_stale_tunnel_record() {
+        let file = temp_file("stale");
+        std::fs::write(
+            &file,
+            r#"{"url":"https://stable.trycloudflare.com","updated_at":1,"respawns":0,"last_error":null}"#,
+        )
+        .unwrap();
+        let fake = Fake::new(vec![Ok(200), Ok(200)]);
+        let calls = fake.calls();
+        // Keep the sender alive: a dropped sender closes the watch, and the run loop exits on
+        // the closed watch before the periodic tick could ever fire.
+        let (_keep_tx, rx) = watch_at("https://stable.trycloudflare.com");
+        let mut test_cfg = cfg(&file);
+        test_cfg.refresh_secs = 1;
+        tokio::spawn(run(fake, test_cfg, rx));
+
+        wait_calls(&calls, 1).await; // the seed announce (its success clears the file)
+                                     // A flaky dial's leftover: the refusal sits in the file after the seed's record.
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        std::fs::write(
+            &file,
+            r#"{"url":"https://stable.trycloudflare.com","updated_at":2,"respawns":0,"last_error":"hub refused the tunnel URL https://stable.trycloudflare.com (422)"}"#,
+        )
+        .unwrap();
+        // The periodic replay (the 1 s tick) announces the unchanged URL: the hub's 200 replay
+        // clears the planted refusal — the message the panel shows is fresh again.
+        for _ in 0..60 {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            if load_tunnel(&file).last_error.is_none() {
+                break;
+            }
+        }
+        assert!(
+            calls.lock().unwrap().len() >= 2,
+            "the periodic replay announced"
+        );
+        assert_eq!(
+            load_tunnel(&file).last_error,
+            None,
+            "the replay cleared the stale refusal"
+        );
+        assert_eq!(
+            load_tunnel(&file).url,
+            "https://stable.trycloudflare.com",
+            "the tunnel's fields stay untouched"
+        );
+    }
+
+    /// Eight refused attempts exhaust the bounded retry: the refusal stands until the next URL
+    /// change or a bridge restart retries the seed.
+    #[tokio::test(start_paused = true)]
+    async fn a_422_gives_up_after_eight_attempts() {
+        let file = temp_file("refused");
+        let fake = Fake::new(vec![Ok(422); 8]);
+        let calls = fake.calls();
+        let (_, rx) = watch_at("https://bad.trycloudflare.com");
+        tokio::spawn(run(fake, cfg(&file), rx));
+
+        wait_calls(&calls, 1).await;
+        for (n, secs) in [5u64, 15, 60, 300, 300, 300, 300].into_iter().enumerate() {
+            tokio::time::advance(Duration::from_secs(secs)).await;
+            wait_calls(&calls, n + 2).await;
+        }
+        tokio::time::advance(Duration::from_secs(300)).await;
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert_eq!(calls.lock().unwrap().len(), 8, "the cap stops the retries");
+        assert!(load_tunnel(&file)
+            .last_error
+            .as_deref()
+            .unwrap()
+            .contains("(422)"));
     }
 
     /// AC-2: absent HUB_ORIGIN or BRIDGE_ID idles quietly — the loop returns, nothing is sent.

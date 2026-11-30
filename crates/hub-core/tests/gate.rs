@@ -59,20 +59,17 @@ engines!(
                 outside.push(s.path);
             }
             assert!(
-                in_area || s.path == THE_BEACON || s.path == "/mt5/pair",
+                in_area || s.path == THE_BEACON,
                 "{} {} lies outside every gate area",
                 s.method,
                 s.path
             );
         }
-        // Exactly two outside routes, in shared()'s order: the beacon and the courier page
-        // (10-01, anonymous by design — the fragment never reaches the server and GET never
-        // burns the code). A third ungated route fails here.
-        assert_eq!(
-            outside,
-            vec!["/mt5/pair", THE_BEACON],
-            "only the beacon and the courier page are ungated"
-        );
+        // Exactly one outside route: the beacon (04-02, anonymous by design — curl parity,
+        // and its own post_guard refuses a foreign Origin). The courier page left with the
+        // callback-link pairing's revert (owner decision 2026-11-29), and its /mt5/pair route
+        // with it. A second ungated route fails here.
+        assert_eq!(outside, vec![THE_BEACON], "only the beacon is ungated");
         // The area decision itself is unit-tested in `src/routes/gate.rs`; here the mounted
         // table is the contract.
     }
@@ -94,15 +91,17 @@ engines!(
                 continue;
             }
             let url = format!("{base}{}", sample_path(s.path));
-            // The three secret-authenticated pairing paths (09-01; announce 10-01) are exempt
-            // by design: their credential is the body secret, not the cookie, so the Origin
-            // rule would only refuse the Rust manager app or bridge that legitimately holds
-            // it. All three must still NOT be 403 on either Origin -- the reachability
-            // assertion below is the proof, and the exemption's exact shape is pinned in
-            // src/routes/gate.rs's own unit test.
+            // The secret-authenticated pairing paths (09-01; announce 10-01, config 09-06)
+            // are exempt by design: their credential is the body secret, not the cookie, so
+            // the Origin rule would only refuse the Rust manager app or bridge that
+            // legitimately holds it. All four must still NOT be 403 on either Origin -- the
+            // reachability assertion below is the proof, and the exemption's exact shape is
+            // pinned in src/routes/gate.rs's own unit test.
             let secret_auth = s.path == "/api/me/mt5/pair"
                 || (s.path.starts_with("/api/me/mt5/paired/")
-                    && (s.path.ends_with("/revoke") || s.path.ends_with("/announce")));
+                    && (s.path.ends_with("/revoke")
+                        || s.path.ends_with("/announce")
+                        || s.path.ends_with("/config")));
             if secret_auth {
                 // No Origin, empty body: the handler answers on the secret's merits (401 for a
                 // missing/unknown one), never 403.
@@ -468,8 +467,9 @@ async fn each_page_carries_its_own_csp_and_the_rest_carry_the_default() {
     );
 
     // index.html has no inline block, so its header is its own per-file policy — a policy that
-    // names no script hash. It is no longer identical to the default: the default now also
-    // carries the courier page's hash (10-01), the one route body that runs a script.
+    // names no script hash. It equals the default again: the courier page's hash (10-01) left
+    // with the callback-link pairing's revert (owner decision 2026-11-29), so the default
+    // carries no script hash either — hub.html's own per-file policy still does.
     let r = app.get(&base, "/index.html").await;
     assert_eq!(r.status(), 200, "index.html is served");
     let index = csp_of(&r);
@@ -477,9 +477,9 @@ async fn each_page_carries_its_own_csp_and_the_rest_carry_the_default() {
         !index.contains("sha256-"),
         "a script-free page names no script hash: {index}"
     );
-    assert_ne!(
+    assert_eq!(
         index, default_csp,
-        "the default carries the courier hash (10-01); a script-free page does not"
+        "no script-bearing route body remains: the default is hash-free too"
     );
 
     // `/` resolves to index.html: its own per-file policy, not a missing header.
@@ -487,10 +487,6 @@ async fn each_page_carries_its_own_csp_and_the_rest_carry_the_default() {
     assert_eq!(r.status(), 200);
     let root = csp_of(&r);
     assert_eq!(root, index, "the root maps to index.html's own policy");
-    assert_ne!(
-        root, default_csp,
-        "the default carries the courier hash (10-01); index.html does not"
-    );
 
     // An API response carries the strict default, never a page policy.
     let r = app.get(&base, "/api/health").await;

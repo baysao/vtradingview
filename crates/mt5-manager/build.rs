@@ -16,6 +16,15 @@ fn main() {
             "app_version",
             "installed_config",
             "bug_report",
+            // 09-07 Task 1b: the updater split generates its own allow- tomls now, instead of
+            // riding hand-committed ones.
+            "download_update",
+            "update_progress",
+            "apply_update",
+            // 09-07 branding (owner ask): the config-driven name + logos as data URLs.
+            "branding",
+            // 09-07 (owner ask): a verified MCP token saves itself to bridge.env without a repair.
+            "save_mcp_token",
         ]),
     ))
     .expect("failed to run tauri-build");

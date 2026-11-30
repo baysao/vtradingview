@@ -44,13 +44,20 @@ window.addEventListener("unhandledrejection", (ev) => {
   reportFrontend("promise", r && r.cause ? r.cause : String(r), r && r.stack);
 });
 
-// Theme: the hub's two presets, chosen by `?theme=light` (the panel defaults to graphite, the hub's
-// own default). A query parameter rather than localStorage so the design gates can measure both
-// themes against the same served file — a gate that cannot reach the light theme cannot clear it.
+// Theme: the panel's two presets. The ?theme= parameter wins so the design gates can measure both
+// themes against the same served file (a gate that cannot reach the light theme cannot clear it);
+// the toggle's saved choice comes next; the graphite default stands otherwise.
 {
   const wanted = new URLSearchParams(location.search).get("theme");
   if (wanted === "light" || wanted === "dark") {
     document.documentElement.dataset.theme = wanted;
+  } else {
+    try {
+      const saved = localStorage.getItem("v1-theme");
+      if (saved === "light" || saved === "dark") document.documentElement.dataset.theme = saved;
+    } catch {
+      /* storage refused: the default stands */
+    }
   }
 }
 
@@ -185,9 +192,10 @@ async function refreshStatus(button) {
   return run();
 }
 
-// ---------------------------------------------------------------- app updates (09-04)
+// ---------------------------------------------------------------- app updates (09-04, 09-07 split)
 
 let updateReady = null; // the UpdateView once a check found one; null = up to date / unknown
+let updateProgTimer = null;
 
 async function checkUpdate(button, quiet) {
   const run = async () => {
@@ -201,7 +209,6 @@ async function checkUpdate(button, quiet) {
         if (!quiet) showLine(host, "");
       } else {
         updateReady = upd;
-        $("update-install").hidden = false;
         paintUpdateState(`${upd.version} available`, "unknown");
         showLine(host, upd.notes || `Version ${upd.version} is ready to install.`);
         // One toast per discovery: the launch check runs once and the button is a gesture, so no
@@ -210,6 +217,8 @@ async function checkUpdate(button, quiet) {
           title: "BridgeManager update",
           body: `Version ${upd.version} is available.`,
         }).catch(() => {});
+        // 09-07 Task 1b: the download is automatic; only the restart waits for a click.
+        await downloadUpdate();
       }
     } catch (e) {
       // The quiet path (launch) stays silent: no secrets yet, no network, or a draft release are
@@ -222,20 +231,81 @@ async function checkUpdate(button, quiet) {
   return run();
 }
 
-async function installUpdate(button) {
-  await withBusy(button, async () => {
-    const host = $("update-result");
+// Pull-based download progress (no event bus, AC-2): the poller paints the same determinate bar
+// the install uses, one tick per 400 ms, and stops when the download command resolves.
+function mb(bytes) {
+  return Math.round((bytes / 1048576) * 10) / 10;
+}
+
+function paintUpdateProgress(p) {
+  const box = $("update-progress");
+  box.hidden = false;
+  if (p && p.total) {
+    const pct = Math.min(100, Math.round((p.downloaded / p.total) * 100));
+    $("upd-prog-fill").style.width = `${pct}%`;
+    box.querySelector(".bar").setAttribute("aria-valuenow", String(pct));
+    paintUpdateState(`downloading… ${mb(p.downloaded)} of ${mb(p.total)} MB`, "unknown");
+  } else {
+    paintUpdateState(`downloading… ${mb(p ? p.downloaded : 0)} MB`, "unknown");
+  }
+}
+
+function stopUpdateProgress() {
+  if (updateProgTimer !== null) {
+    clearInterval(updateProgTimer);
+    updateProgTimer = null;
+  }
+}
+
+async function downloadUpdate() {
+  const box = $("update-progress");
+  $("update-install").hidden = true;
+  box.hidden = false;
+  $("upd-prog-fill").style.width = "0%";
+  stopUpdateProgress();
+  const tick = async () => {
     try {
-      paintUpdateState("downloading and installing…", "unknown");
-      await invoke("install_update", {});
-      // Success normally never reaches this line: the relaunch replaces the process.
+      paintUpdateProgress(await invoke("update_progress", {}));
+    } catch {
+      // The app is closing or the invoke was refused; the download's own result decides next.
+      stopUpdateProgress();
+    }
+  };
+  tick();
+  updateProgTimer = setInterval(tick, 400);
+  try {
+    const view = await invoke("download_update", {});
+    stopUpdateProgress();
+    $("upd-prog-fill").style.width = "100%";
+    box.querySelector(".bar").setAttribute("aria-valuenow", "100");
+    updateReady = view;
+    paintUpdateState(`${view.version} downloaded — ready`, "ok");
+    // The click gate: the restart happens only here (owner decision 2026-11-29, no auto-restart).
+    $("update-install").hidden = false;
+  } catch (e) {
+    stopUpdateProgress();
+    box.hidden = true;
+    paintUpdateState(
+      updateReady ? `${updateReady.version} available` : "not checked yet",
+      updateReady ? "unknown" : undefined,
+    );
+    showError($("update-result"), e);
+  }
+}
+
+async function applyUpdate(button) {
+  await withBusy(button, async () => {
+    try {
       paintUpdateState("restarting…", "unknown");
+      await invoke("apply_update", {});
+      // Success normally never reaches this line on Windows: the plugin launches the installer
+      // and exits the process.
     } catch (e) {
       paintUpdateState(
-        updateReady ? `${updateReady.version} available` : "not checked yet",
-        updateReady ? "unknown" : undefined,
+        updateReady ? `${updateReady.version} downloaded — ready` : "not checked yet",
+        updateReady ? "ok" : undefined,
       );
-      showError(host, e);
+      showError($("update-result"), e);
     }
   });
 }
@@ -246,27 +316,14 @@ function paintUpdateState(text, cls) {
 
 // ---------------------------------------------------------------- pair
 
-function openPair() {
-  $("pair-dialog-result").replaceChildren();
-  const dlg = $("pair-dialog");
-  if (typeof dlg.showModal === "function") dlg.showModal();
-  $("f-code").focus();
-}
-
 async function submitPair(event) {
   event.preventDefault();
   const button = $("pair-submit");
-  const result = $("pair-dialog-result");
+  const result = $("pair-result");
   await withBusy(button, async () => {
     try {
-      const view = await invoke("pair", {
-        hubUrl: $("f-hub").value,
-        label: $("f-label").value,
-        bridgeUrl: $("f-bridge").value,
-        token: $("f-token").value,
-        code: $("f-code").value,
-      });
-      $("pair-dialog").close();
+      // The code is the whole input; hub, label, bridge URL and token derive on the Rust side.
+      const view = await invoke("pair", { code: $("f-code").value });
       setState($("pair-state"), `${view.label} — ${view.symbol_count} symbols`, "ok");
       // The revoke code gets exactly one screen. Copy is a gesture; nothing is stored.
       const box = document.createElement("div");
@@ -288,10 +345,8 @@ async function submitPair(event) {
       note.className = "note";
       note.textContent = "Revoke code — shown once. Keep it: it is the only way to unregister from here.";
       box.append(code, copy, note);
-      const host = $("pair-result");
-      host.replaceChildren(box);
-      // Clear the credential fields from the DOM: a form left filled is a secret left lying about.
-      $("f-token").value = "";
+      result.replaceChildren(box);
+      // Clear the code from the DOM: a form left filled is a secret left lying about.
       $("f-code").value = "";
       refreshStatus(null);
     } catch (e) {
@@ -410,6 +465,10 @@ async function install(button) {
         paintProgress(await invoke("install_progress", {}));
       } catch { /* the error path already told the operator what happened */ }
       stopProgressPolling();
+      // The repair may have replaced the stored token (and the field is cleared either way):
+      // the dots above held the startup verdict — re-probe so they answer for the file the
+      // install left behind (the owner's 2026-11-30 report: the checker kept the stale state).
+      runMcpCheck();
     }
   });
 }
@@ -444,6 +503,11 @@ async function runMcpCheck() {
       out.token_ok === null ? "not checked" : out.token_ok ? "valid" : "refused",
     );
     setState(host, out.token_detail, out.token_ok === false ? "bad" : out.token_ok ? "ok" : "unknown");
+    // 09-07 (owner ask): a green token probe with a value in the field saves it right away —
+    // the backend no-ops when bridge.env already holds this exact value, so re-checks are free.
+    if (out.token_ok === true && $("mcp-token").value) {
+      invoke("save_mcp_token", { token: $("mcp-token").value }).catch(() => {});
+    }
   } catch {
     // Preview mode or a refusing router: dots stay neutral, the fields stay editable.
     paintMcpProbe("probe-url", null, "not checked");
@@ -498,9 +562,7 @@ async function sendBugReport(button) {
 
 // ---------------------------------------------------------------- wiring
 
-$("pair-open").addEventListener("click", openPair);
 $("pair-form").addEventListener("submit", submitPair);
-$("pair-cancel").addEventListener("click", () => $("pair-dialog").close());
 $("status-refresh").addEventListener("click", (e) => refreshStatus(e.currentTarget));
 // The tunnel URL's copy affordance: the same gesture the revoke code uses, because a
 // trycloudflare.com URL is unreadable by hand (the copy-button guide rule).
@@ -534,6 +596,9 @@ if (hasApp) {
         return;
       }
       if (cfg.mcp_url) $("mcp-url").value = cfg.mcp_url;
+      // 09-07 (owner ask): the token value restores like the address does — the file is the
+      // source of truth, the field is the session's working copy.
+      if (cfg.mcp_token) $("mcp-token").value = cfg.mcp_token;
       paintMcpProbe(
         "probe-url",
         cfg.url_ok ? "ok" : "bad",
@@ -552,6 +617,16 @@ if (hasApp) {
       if (cfg.mcp_token_present) {
         $("mcp-token").placeholder = "already installed — leave empty to keep";
       }
+      if (!cfg.hub_origin) {
+        // An env from before the HUB_ORIGIN key (an older install): pair derives the hub from
+        // bridge.env, so it refuses until Install or repair lands the key. Say so up front
+        // instead of letting the first Pair click discover it (owner hit, 2026-11-29).
+        setState(
+          $("pair-state"),
+          "not paired — run Install or repair first: this env predates the hub-origin key",
+          "unknown",
+        );
+      }
       if (cfg.bridge_id) {
         setState(
           $("pair-state"),
@@ -569,16 +644,80 @@ if (hasApp) {
     .then((v) => { $("upd-current").textContent = v; })
     .catch(() => {});
 }
+// Branding (09-07, owner ask): the display name and logos are config-driven; the Rust side reads
+// the file and hands over data URLs, so the webview gains no file surface.
+let brandingView = null; // the BrandingView once loaded; the theme toggle repaints the logo
+
+function paintBrandLogo() {
+  const img = $("brand-logo");
+  if (!brandingView) return;
+  // The packs are named for their artwork colour, the swap keys on the background: the white
+  // artwork is the one visible on the graphite theme, the navy one on light (measured live:
+  // white-on-light all but vanished, 2026-11-29 drive).
+  const wanted =
+    document.documentElement.dataset.theme === "light"
+      ? brandingView.logo_dark
+      : brandingView.logo_white;
+  if (wanted) {
+    img.src = wanted;
+    img.hidden = false;
+  }
+}
+
+if (hasApp) {
+  invoke("branding", {})
+    .then((b) => {
+      brandingView = b;
+      if (b.app_name) {
+        document.title = b.app_name;
+        for (const el of document.querySelectorAll(".brand-name")) el.textContent = b.app_name;
+      }
+      paintBrandLogo();
+    })
+    .catch(() => {});
+}
+
+// The theme toggle (owner ask 2026-11-29): ?theme= still wins (the design gates measure both
+// themes by URL), then the saved choice, then the graphite default. The button names the mode it
+// will switch to; the brand mark repaints with the mode.
+function paintThemeToggle() {
+  const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+  $("theme-toggle").textContent = next === "light" ? "Light mode" : "Dark mode";
+}
+
+function setTheme(t) {
+  document.documentElement.dataset.theme = t;
+  try {
+    localStorage.setItem("v1-theme", t);
+  } catch {
+    /* storage refused: session-only then */
+  }
+  paintThemeToggle();
+  paintBrandLogo();
+}
+
+$("theme-toggle").addEventListener("click", () => {
+  setTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light");
+});
+paintThemeToggle();
 $("update-check").addEventListener("click", (e) => checkUpdate(e.currentTarget, false));
-$("update-install").addEventListener("click", (e) => installUpdate(e.currentTarget));
+$("update-install").addEventListener("click", (e) => applyUpdate(e.currentTarget));
 $("bugreport-send").addEventListener("click", (e) => sendBugReport(e.currentTarget));
+// The bug-report form hides by default (owner ask, 2026-11-29): the toggle announces its state
+// (aria-expanded/controls) and moves focus into the textarea when it opens.
+$("bugreport-toggle").addEventListener("click", () => {
+  const body = $("bugreport-body");
+  const opening = body.hidden;
+  body.hidden = !opening;
+  $("bugreport-toggle").setAttribute("aria-expanded", String(opening));
+  if (opening) $("bugreport-text").focus();
+});
 $("revoke-run").addEventListener("click", openRevoke);
 $("revoke-confirm").addEventListener("click", confirmRevoke);
 $("revoke-cancel").addEventListener("click", () => $("revoke-dialog").close());
 
 // The panel's own timer: never faster than REFRESH_MS, and it yields while a dialog is open so a
-// re-render cannot fight the operator's typing. The same tick re-peeks the pending pairing code,
-// so a warm replay lands even when the focus event never fires.
+// re-render cannot fight the operator's typing.
 setInterval(() => {
   if (document.querySelector("dialog[open]")) return;
   if (Date.now() - lastStatusAt < REFRESH_MS) return;

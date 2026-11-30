@@ -3,6 +3,7 @@
 
 pub mod bridge;
 pub mod hub;
+pub mod mxv;
 pub mod state;
 pub mod upstream;
 

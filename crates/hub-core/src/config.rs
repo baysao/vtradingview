@@ -128,6 +128,14 @@ pub struct Config {
     pub local_bridge: Option<LocalBridge>,
     /// The keys were set with auth on: dead config, warned about once at boot.
     pub local_bridge_ignored: bool,
+    /// The bridge's Rustrak DSN (`RUSTRAK_DSN_MT5_BRIDGE`, 09-06): served only to a paired
+    /// bridge that proves the announce token. A credential, so a [`Secret`]: `Debug` redacts.
+    pub rustrak_dsn_bridge: Option<Secret>,
+    /// `RUSTRAK_ENVIRONMENT`: the environment name every service's Rustrak events carry.
+    pub rustrak_environment: Option<String>,
+    /// `REDIS_URL` (11-02): present = the mxv commodity source mounts; absent = no mxv
+    /// symbols, no mxv subscribe, no mxv bars. Not a secret (a loopback address).
+    pub redis_url: Option<String>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -163,7 +171,9 @@ impl Config {
     /// `AUTH_ENABLED`, `FEED_MAX_SYMBOLS`, and with `AUTH_ENABLED=true` also `DATABASE_URL`,
     /// `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `VTV_SECRET_KEY`, `ADMIN_EMAILS`. With
     /// `AUTH_ENABLED=false` also the local bridge (D-033): `VTV_LOCAL_BRIDGE_URL` and
-    /// `VTV_LOCAL_BRIDGE_TOKEN`, both or neither; with auth on the two are ignored.
+    /// `VTV_LOCAL_BRIDGE_TOKEN`, both or neither; with auth on the two are ignored. Always
+    /// also the optional Rustrak pair (09-06): `RUSTRAK_DSN_MT5_BRIDGE` and
+    /// `RUSTRAK_ENVIRONMENT` (both modes; absent keys serve null to the bridge).
     /// Defaults: 8770, `hub`, `hub/logs`, `hub/.cache/orderflow`, `http://127.0.0.1:<port>`
     /// (local mode only), false, 400.
     pub fn from_env() -> Result<Config, ConfigError> {
@@ -276,6 +286,13 @@ impl Config {
                 false,
             )
         };
+        // Rustrak (09-06): optional in both modes — the parser is mode-blind; the config
+        // route is hosted-only but the fields belong to the process, not to a mode.
+        let rustrak_dsn_bridge = get("RUSTRAK_DSN_MT5_BRIDGE").map(|v| Secret::new(v.trim()));
+        let rustrak_environment = get("RUSTRAK_ENVIRONMENT").map(|v| v.trim().to_string());
+        // The MXV commodity source (11-02): REDIS_URL present = the source mounts (the hub
+        // reads what sync-commodity writes, docs/commodity-sync.md); absent = no mxv anywhere.
+        let redis_url = get("REDIS_URL").map(|v| v.trim().to_string());
         Ok(Config {
             http_port,
             static_dir: get("HUB_STATIC_DIR")
@@ -292,6 +309,9 @@ impl Config {
             feed_max_symbols,
             local_bridge,
             local_bridge_ignored,
+            rustrak_dsn_bridge,
+            rustrak_environment,
+            redis_url,
         })
     }
 
@@ -573,5 +593,50 @@ mod tests {
         ])
         .unwrap();
         assert!(c.local_bridge.is_none());
+    }
+
+    #[test]
+    fn rustrak_fields_parse_when_set_and_stay_absent_otherwise() {
+        // 09-06: the optional pair is read in both modes; empty counts as absent; trimming
+        // matches every other optional variable.
+        let c = cfg(&hosted(&[
+            ("RUSTRAK_DSN_MT5_BRIDGE", " https://ingest.example/11 "),
+            ("RUSTRAK_ENVIRONMENT", "  production "),
+        ]))
+        .unwrap();
+        assert_eq!(
+            c.rustrak_dsn_bridge.as_ref().unwrap().expose(),
+            "https://ingest.example/11"
+        );
+        assert_eq!(c.rustrak_environment.as_deref(), Some("production"));
+        let c = cfg(&hosted(&[])).unwrap();
+        assert!(c.rustrak_dsn_bridge.is_none());
+        assert!(c.rustrak_environment.is_none());
+        let c = cfg(&[
+            ("RUSTRAK_DSN_MT5_BRIDGE", "dsn-local"),
+            ("RUSTRAK_ENVIRONMENT", "local"),
+        ])
+        .unwrap();
+        assert_eq!(c.rustrak_dsn_bridge.as_ref().unwrap().expose(), "dsn-local");
+        assert_eq!(c.rustrak_environment.as_deref(), Some("local"));
+        let c = cfg(&hosted(&[
+            ("RUSTRAK_DSN_MT5_BRIDGE", "  "),
+            ("RUSTRAK_ENVIRONMENT", ""),
+        ]))
+        .unwrap();
+        assert!(c.rustrak_dsn_bridge.is_none());
+        assert!(c.rustrak_environment.is_none());
+    }
+
+    #[test]
+    fn debug_shows_no_rustrak_dsn() {
+        // The DSN is a credential: `Secret`'s Debug contract covers it like every other.
+        let c = cfg(&hosted(&[("RUSTRAK_DSN_MT5_BRIDGE", "secret-dsn-value")])).unwrap();
+        let text = format!("{c:?}");
+        assert!(
+            !text.contains("secret-dsn-value"),
+            "Debug leaks the DSN: {text}"
+        );
+        assert!(text.contains("<redacted>"));
     }
 }

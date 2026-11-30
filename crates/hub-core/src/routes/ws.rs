@@ -67,6 +67,7 @@ pub fn parse_subscribe(text: &str) -> Parsed {
         });
     };
     let source_raw = field("source", "binance");
+    let mxv = source_raw == crate::feeds::mxv::MXV_WIRE;
     // D-032a: the optional `bridge` field. Absent, null or empty is `None` — every pre-07-03
     // subscribe, bit for bit. A non-string value is malformed and closes the socket; the
     // string itself is validated at subscribe time, where the state can check it.
@@ -81,6 +82,7 @@ pub fn parse_subscribe(text: &str) -> Parsed {
         symbol: field("symbol", "XAUUSD"),
         tf,
         bridge,
+        mxv,
     })
 }
 
@@ -90,6 +92,28 @@ pub async fn upgrade(
     ws: WebSocketUpgrade,
     headers: axum::http::HeaderMap,
 ) -> Response {
+    // DEBT-060 (the phase-10 security review's Medium): the upgrade resolved the session
+    // cookie but performed NO Origin check, so a hostile page's wss:// handshake rode the
+    // victim's cookie and streamed the victim's own MT5 frames from outside the app.
+    // Browsers always send Origin on WS: hosted mode refuses a mismatched or missing one
+    // before any session resolution (the gate's 403 philosophy); local mode (no cookies to
+    // ride, loopback only) keeps accepting as before.
+    if !st.cfg.auth.is_local() {
+        let expected = st.cfg.public_origin.trim_end_matches('/');
+        let ok = headers
+            .get(axum::http::header::ORIGIN)
+            .and_then(|v| v.to_str().ok())
+            .map(|o| {
+                let o = o.trim_end_matches('/');
+                o == expected
+                    // The test-idp loopback origin is a valid served origin too.
+                    || o == format!("http://127.0.0.1:{}", st.cfg.http_port)
+            })
+            .unwrap_or(false);
+        if !ok {
+            return api_error(StatusCode::FORBIDDEN, "origin refused");
+        }
+    }
     let permit = match st.feeds.admit_socket(client.ip, client.peer_loopback) {
         Ok(p) => p,
         Err(_) => {
@@ -166,7 +190,33 @@ async fn serve_socket(socket: WebSocket, st: AppState, user: Option<Uuid>, _perm
                 if let Some(h) = current.take() {
                     h.abort();
                 }
-                if want.bridge.is_some() {
+                if want.mxv {
+                    // The mxv path (11-02): Redis-only polling on the resolved base chain;
+                    // an unmounted source or an unknown code sends the error frame and
+                    // closes, matching the bridge error style.
+                    match mxv_stream(&st, &want).await {
+                        Ok(sub) => {
+                            let out = out_tx.clone();
+                            current = Some(tokio::spawn(async move {
+                                let mut sub = sub;
+                                while let Some(f) = sub.next().await {
+                                    if out.send(Message::Text(f)).await.is_err() {
+                                        return;
+                                    }
+                                }
+                            }));
+                        }
+                        Err(msg) => {
+                            let _ = out_tx
+                                .send(Message::Text(crate::feeds::hub::frame(&ServerMsg::Error {
+                                    msg,
+                                    kind: None,
+                                })))
+                                .await;
+                            break;
+                        }
+                    }
+                } else if want.bridge.is_some() {
                     // The bridge path (07-03, D-032a/c): the owner check and the credential
                     // resolution run inline — a foreign, unknown or malformed id sends the
                     // error frame and closes the socket, matching the ws error style.
@@ -221,6 +271,90 @@ async fn serve_socket(socket: WebSocket, st: AppState, user: Option<Uuid>, _perm
     }
     drop(out_tx);
     let _ = writer.await;
+}
+
+/// The mxv subscription (11-02): the first frame is the stored history, then one frame
+/// per quote change, long-polling Redis on a short interval. Unmounted source or unknown
+/// code = `Err` (the error frame text; the caller closes).
+async fn mxv_stream(
+    st: &AppState,
+    want: &Wanted,
+) -> Result<futures_util::stream::BoxStream<'static, crate::feeds::state::Frame>, String> {
+    use futures_util::StreamExt;
+    let source = st
+        .mxv
+        .as_ref()
+        .ok_or_else(|| "mxv is not mounted (no REDIS_URL)".to_string())?;
+    if !crate::feeds::mxv::MxvSource::has(&want.symbol) {
+        return Err(format!("unknown mxv code '{}'", want.symbol));
+    }
+    let code = want.symbol.clone();
+    let tf = want.tf.as_str().to_string();
+    let source = source.clone();
+    let (hist_source, hist_code) = (source.clone(), code.clone());
+    let poll_every = Duration::from_secs(2);
+    Ok(futures_util::stream::once(async move {
+        let (source, code) = (hist_source, hist_code);
+        // The history frame: the stored ring, newest last, as the chart's seed.
+        match source.bars(&code, 500).await {
+            Ok(bars) => crate::feeds::hub::frame(&ServerMsg::History {
+                source: crate::feeds::mxv::MXV_WIRE.to_string(),
+                symbol: code.clone(),
+                tf,
+                bars: bars
+                    .into_iter()
+                    .map(|b| hub_types::market::Bar {
+                        time: b.time,
+                        open: b.open,
+                        high: b.high,
+                        low: b.low,
+                        close: b.close,
+                        volume: b.volume,
+                    })
+                    .collect(),
+            }),
+            Err(e) => crate::feeds::hub::frame(&ServerMsg::Error { msg: e, kind: None }),
+        }
+    })
+    .chain(futures_util::stream::unfold(
+        (
+            source,
+            code,
+            Option::<i64>::None,
+            tokio::time::interval(poll_every),
+        ),
+        |(source, code, mut seen, mut tick)| async move {
+            tick.tick().await; // first tick completes immediately
+            loop {
+                match source.quote(&code).await {
+                    Ok(q) if Some(q.ts) != seen => {
+                        seen = Some(q.ts);
+                        let frame = crate::feeds::hub::frame(&ServerMsg::Bar {
+                            bar: hub_types::market::Bar {
+                                time: q.ts,
+                                open: q.last,
+                                high: q.last,
+                                low: q.last,
+                                close: q.last,
+                                volume: 0.0,
+                            },
+                            sent: chrono::Utc::now().timestamp_millis(),
+                            trade_ms: None,
+                            lag_ms: None,
+                        });
+                        return Some((frame, (source, code, seen, tick)));
+                    }
+                    Ok(_) => continue, // unchanged; keep ticking
+                    Err(e) => {
+                        let frame =
+                            crate::feeds::hub::frame(&ServerMsg::Error { msg: e, kind: None });
+                        return Some((frame, (source, code, seen, tick)));
+                    }
+                }
+            }
+        },
+    ))
+    .boxed())
 }
 
 /// The bridge subscription (07-03, D-032a/c): resolve the want once — the owner check at
@@ -314,7 +448,8 @@ mod tests {
                 source: Source::Binance,
                 symbol: "XAUUSD".into(),
                 tf: Tf::M1,
-                bridge: None
+                bridge: None,
+                mxv: false
             })
         );
         // D-009 parity: source=mt5 without a bridge keeps the Binance fallback.
@@ -324,7 +459,8 @@ mod tests {
                 source: Source::Binance,
                 symbol: "BTCUSD".into(),
                 tf: Tf::H1,
-                bridge: None
+                bridge: None,
+                mxv: false
             })
         );
     }
@@ -345,7 +481,8 @@ mod tests {
                 source: Source::Binance,
                 symbol: "X".into(),
                 tf: Tf::H1,
-                bridge: Some(id.to_string())
+                bridge: Some(id.to_string()),
+                mxv: false
             })
         );
         assert_eq!(
@@ -354,7 +491,8 @@ mod tests {
                 source: Source::Binance,
                 symbol: "X".into(),
                 tf: Tf::H1,
-                bridge: None
+                bridge: None,
+                mxv: false
             })
         );
         assert_eq!(
@@ -363,7 +501,8 @@ mod tests {
                 source: Source::Binance,
                 symbol: "X".into(),
                 tf: Tf::H1,
-                bridge: None
+                bridge: None,
+                mxv: false
             })
         );
         assert_eq!(with("5"), Parsed::Close);

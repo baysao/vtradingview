@@ -136,6 +136,15 @@ fn refused_v6(ip: Ipv6Addr, auth_enabled: bool) -> Option<&'static str> {
     if o[..12].iter().all(|&b| b == 0) {
         return Some("ipv4-compatible (::/96) address");
     }
+    // The phase-10 review's adjacent classes (DEBT-060): fec0::/10 deprecated site-local
+    // (unique-local's fc00::/7 mask stops one short of it) and 64:ff9b::/96 NAT64 — a
+    // synthesized address that routes through a translator, never a public peer.
+    if o[0] == 0xFE && o[1] & 0xC0 == 0xC0 {
+        return Some("site-local (fec0::/10) address");
+    }
+    if o[0] == 0x00 && o[1] == 0x64 && o[2] == 0xFF && o[3] == 0x9B {
+        return Some("NAT64 (64:ff9b::/96) address");
+    }
     None
 }
 
@@ -252,6 +261,15 @@ mod tests {
             (
                 "https://[::10.0.0.1]:8443",
                 "ipv4-compatible (::/96) address",
+            ),
+            // DEBT-060's two classes: deprecated site-local fec0::/10 (the mask's ends:
+            // fec0::1 and feff::1 — febf sits inside the earlier link-local /10) and
+            // NAT64 64:ff9b::/96.
+            ("https://[fec0::1]:8443", "site-local (fec0::/10) address"),
+            ("https://[feff::1]:8443", "site-local (fec0::/10) address"),
+            (
+                "https://[64:ff9b::10.0.0.1]:8443",
+                "NAT64 (64:ff9b::/96) address",
             ),
             // The IPv4-mapped forms take the v4 verdict.
             (

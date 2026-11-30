@@ -305,6 +305,13 @@ pub fn validate_deploy_root(root: &str) -> Result<(), Failure> {
 /// address on both sides of the pipe.
 pub const DEFAULT_MCP_URL: &str = "http://127.0.0.1:22346/mcp";
 
+/// The hub the bridge announces to when the operator names none. The panel carries no hub field
+/// (the code-only pair form, 09-05), so `None` used to mean "leave the key out" — and an env
+/// predating the key could then never gain it: pair refuses until install lands it, and install
+/// landed nothing (the owner's deadlock, measured live 2026-11-29). Same rule as
+/// `DEFAULT_MCP_URL`: unset means the compiled default.
+pub const DEFAULT_HUB_ORIGIN: &str = "https://vtradingview.com";
+
 /// Writes `bridge.env`, keeping any token already there. Returns the outcome and the token that is
 /// now in force, so the caller can poll /health with the same value the bridge will read.
 ///
@@ -329,7 +336,9 @@ pub fn ensure_env<F: Fs>(
     // would announce to whatever the file says, so install validates it exactly like pair does.
     let hub = match hub_origin.map(str::trim).filter(|h| !h.is_empty()) {
         Some(h) => Some(super::pair::hub_origin(h)?),
-        None => None,
+        // Unset means the compiled default, not "leave the key out": every install and repair
+        // must land HUB_ORIGIN, or an env predating the key deadlocks pair (see the const).
+        None => Some(DEFAULT_HUB_ORIGIN.to_string()),
     };
     let path = paths.env_file();
     if let Some(existing) = fs.read(&path) {
@@ -449,6 +458,53 @@ fn read_env_token<F: Fs>(fs: &F, paths: &InstallPaths) -> Option<Secret> {
     env_value(&body, "MT5_MCP_TOKEN").map(Secret::new)
 }
 
+/// Refuses control characters in a `bridge.env` VALUE: a newline would inject extra env lines —
+/// `save_mcp_token` writes an operator-supplied string, and a hostile page could POST a
+/// multi-line "token" to smuggle `HUB_ORIGIN=...` past the ACL's one-key write (the 09-07
+/// UNIFY security review's finding, fixed before the loop closed). Returns the trimmed value.
+pub fn sanitize_env_value(value: &str) -> Result<String, Failure> {
+    let trimmed = value.trim();
+    if trimmed.chars().any(|c| c.is_control()) {
+        return Err(Failure::Input(
+            "the value contains control characters".to_string(),
+        ));
+    }
+    Ok(trimmed.to_string())
+}
+
+/// The deploy root the VTVBridge task actually runs from, when the task exists: the task's /TR is
+/// the bare bundled bridge exe (the installer's own shape, see `register_task`), so the exe's
+/// directory is `<root>\bridge` and its parent is the root. An install whose root predates the
+/// compiled default — the owner's host, 2026-11-29: the live task points at a non-default root
+/// while the app guessed the default, so token reads came back stale, pair refused on a missing
+/// HUB_ORIGIN, and the tunnel URL never appeared — is adopted instead of guessed. `None` when the
+/// task is absent or its XML names no bridge path: the caller falls back to the default.
+pub fn discover_deploy_root(runner: &impl CommandRunner) -> Option<String> {
+    let res = runner.run(&crate::runner::CmdSpec::new(
+        "schtasks",
+        &["/Query", "/TN", "VTVBridge", "/XML"],
+    ));
+    if !res.ok() {
+        return None;
+    }
+    let cmd = xml_tag(&res.stdout, "Command")?;
+    let exe = cmd.trim().trim_matches('"');
+    let idx = exe.rfind("\\bridge\\")?;
+    let root = exe[..idx].to_string();
+    validate_deploy_root(&root).ok()?;
+    Some(root)
+}
+
+/// The first `<Tag>` element's text, verbatim. The task XML is machine-written and one action
+/// wide; a full XML dependency would be a crate for one field.
+fn xml_tag(xml: &str, tag: &str) -> Option<String> {
+    let open = format!("<{tag}>");
+    let close = format!("</{tag}>");
+    let start = xml.find(&open)? + open.len();
+    let end = xml[start..].find(&close)? + start;
+    Some(xml[start..end].to_string())
+}
+
 /// What the last install left behind, for the panel's startup restore (the owner's 2026-11-29
 /// report: after every upgrade the panel came up blank and read as if the MCP token were owed
 /// again — `bridge.env` was never the problem, the in-memory state was). The token is carried
@@ -457,6 +513,10 @@ pub struct InstalledSummary {
     pub deploy_root: String,
     pub mcp_url: Option<String>,
     pub mcp_token_present: bool,
+    /// The token's value (09-07, owner decision 2026-11-29: "anything user config must save and
+    /// restore in later open" — the panel field fills from the file like the address does). For
+    /// the view's serialization only; nothing writes it back to disk.
+    pub mcp_token: Option<Secret>,
     pub hub_origin: Option<String>,
     pub bridge_id: Option<String>,
     pub bridge_token: Option<Secret>,
@@ -467,10 +527,12 @@ pub struct InstalledSummary {
 pub fn installed_summary<F: Fs>(fs: &F, paths: &InstallPaths) -> Option<InstalledSummary> {
     let body = fs.read(&paths.env_file())?;
     let get = |k: &str| env_value(&body, k);
+    let mcp_token = get("MT5_MCP_TOKEN");
     Some(InstalledSummary {
         deploy_root: paths.deploy_root.clone(),
         mcp_url: get("MT5_MCP_URL"),
-        mcp_token_present: get("MT5_MCP_TOKEN").map(|t| !t.is_empty()).unwrap_or(false),
+        mcp_token_present: mcp_token.as_ref().map(|t| !t.is_empty()).unwrap_or(false),
+        mcp_token: mcp_token.filter(|t| !t.is_empty()).map(Secret::new),
         hub_origin: get("HUB_ORIGIN"),
         bridge_id: get("BRIDGE_ID"),
         bridge_token: get("BRIDGE_TOKEN").map(Secret::new),
@@ -747,8 +809,40 @@ pub fn install_stack_reporting<R: CommandRunner, F: Fs, H: Http, D: Delay, P: Pr
         "install the bridge",
         "copying the bundled binary",
     ));
+    // A bridge left running by an earlier install holds its own exe, and the copy below fails
+    // with os error 5 ("Access is denied") or 32 ("being used by another process"). End the task
+    // first — non-fatal when it was not running — and let the unconditional /Run near the end
+    // start it again. /End is graceful: the process can hold its exe a beat longer after the
+    // task reports stopped (the owner's host, 2026-11-30: os error 32 on the write), so the
+    // write retries with a force-kill between attempts.
+    let _ = runner.run(&crate::runner::CmdSpec::new(
+        "schtasks",
+        &["/End", "/TN", "VTVBridge"],
+    ));
     let bridge = bridge_bytes(http, env!("CARGO_PKG_VERSION"))?;
-    fs.write_bytes(&bridge_exe, &bridge)?;
+    let mut wrote = false;
+    for attempt in 1..=5 {
+        match fs.write_bytes(&bridge_exe, &bridge) {
+            Ok(()) => {
+                wrote = true;
+                break;
+            }
+            Err(e) if attempt < 5 => {
+                let _ = runner.run(&crate::runner::CmdSpec::new(
+                    "taskkill",
+                    &["/IM", "mt5-bridge.exe", "/F"],
+                ));
+                std::thread::sleep(std::time::Duration::from_secs(2));
+                let _ = e;
+            }
+            Err(e) => {
+                return Err(Failure::File(format!(
+                    "{bridge_exe}: {e}; the running bridge still holds its exe — stop it (Start or Stop the service) and run the repair again"
+                )));
+            }
+        }
+    }
+    let _ = wrote;
     steps.push(Step {
         name: "install the bridge",
         outcome: StepOutcome::Installed,
@@ -1094,6 +1188,7 @@ mod tests {
     #[test]
     fn a_first_install_writes_the_env_and_registers_the_bridge_task() {
         let runner = FakeRunner::new(vec![
+            ok("SUCCESS"), // the pre-copy /End of VTVBridge (09-05: end before the exe write)
             ok("cloudflared version 2026.11.2"), // the download's integrity check
             CmdResult::failure(1, "ERROR: The system cannot find the file specified.\r\n"), // VTVTunnel?
             CmdResult::failure(1, "ERROR: The system cannot find the file specified.\r\n"), // VTVBridge?
@@ -1184,6 +1279,7 @@ mod tests {
         );
         let fs = FakeFs::with_file(&paths().env_file(), &existing);
         let runner = FakeRunner::new(vec![
+            ok("SUCCESS"), // the pre-copy /End of VTVBridge (09-05: end before the exe write)
             ok("cloudflared version 2026.11.2"),
             CmdResult::failure(1, "ERROR: The system cannot find the file specified.\r\n"), // VTVTunnel gone
             ok("TaskName: \\VTVBridge\r\n"), // exists
@@ -1244,6 +1340,7 @@ mod tests {
         // registration — only the query and the delete — and a host without the legacy task is a
         // quiet Kept.
         let runner = FakeRunner::new(vec![
+            ok("SUCCESS"), // the pre-copy /End of VTVBridge (09-05: end before the exe write)
             ok("cloudflared version 2026.11.2"),
             ok("TaskName:      \\VTVTunnel\r\nStatus:        Ready\r\n"), // the v0.3.5-era task
             ok("SUCCESS"), // /Delete /TN VTVTunnel /F
@@ -1291,6 +1388,7 @@ mod tests {
         // And its absence: the same pass on a clean host answers Kept without a delete. A fresh
         // Http fake: the downloads above were consumed by the first pass.
         let runner = FakeRunner::new(vec![
+            ok("SUCCESS"), // the pre-copy /End of VTVBridge (09-05: end before the exe write)
             ok("cloudflared version 2026.11.2"),
             CmdResult::failure(1, "ERROR: The system cannot find the file specified.\r\n"), // VTVTunnel?
             CmdResult::failure(1, "ERROR: The system cannot find the file specified.\r\n"), // VTVBridge?
@@ -1385,6 +1483,7 @@ mod tests {
         // settings call, and the task name travels in the environment, never in the script text
         // (the S1 lesson: trailing -Command tokens are concatenated into the script).
         let runner = FakeRunner::new(vec![
+            ok("SUCCESS"), // the pre-copy /End of VTVBridge (09-05: end before the exe write)
             ok("cloudflared version 2026.11.2"),
             CmdResult::failure(1, "not found\r\n"), // VTVTunnel?
             CmdResult::failure(1, "not found\r\n"), // VTVBridge?
@@ -1451,6 +1550,7 @@ mod tests {
         // this test pins that convergence: one file, written once, and the task's /TR pointing at
         // the bundled exe.
         let runner = FakeRunner::new(vec![
+            ok("SUCCESS"), // the pre-copy /End of VTVBridge (09-05: end before the exe write)
             ok("cloudflared version 2026.11.2"),
             CmdResult::failure(1, "not found\r\n"), // VTVTunnel?
             CmdResult::failure(1, "not found\r\n"), // VTVBridge?
@@ -1559,6 +1659,64 @@ mod tests {
             env.contains(&format!("CLOUDFLARED_EXE={}", paths().cloudflared_exe())),
             "{env}"
         );
+        assert_eq!(env.matches("HUB_ORIGIN=").count(), 1, "{env}");
+    }
+
+    #[test]
+    fn sanitize_env_value_refuses_control_characters() {
+        // The negative control first: a clean value passes through trimmed.
+        assert_eq!(sanitize_env_value("  clean-key  ").unwrap(), "clean-key");
+        // The injection: a newline would smuggle a second env line past the one-key write.
+        assert!(sanitize_env_value("good\nHUB_ORIGIN=https://evil.example").is_err());
+        assert!(sanitize_env_value("good\rX").is_err());
+    }
+
+    #[test]
+    fn the_task_command_line_yields_the_deploy_root() {
+        // The installer's own /TR shape is the bare bundled exe inside <root>\bridge, so the task
+        // XML's Command names the root. The owner's host runs the live task at a NON-default root;
+        // the app adopts it instead of guessing the compiled default.
+        let runner = FakeRunner::new(vec![CmdResult::success(
+            r#"<Task><Actions><Exec><Command>C:\Users\real\project\vtradingview\bridge\mt5-bridge.exe</Command><Arguments></Arguments></Exec></Actions></Task>"#,
+        )]);
+        assert_eq!(
+            discover_deploy_root(&runner).as_deref(),
+            Some(r"C:\Users\real\project\vtradingview")
+        );
+    }
+
+    #[test]
+    fn an_absent_or_foreign_task_yields_no_root() {
+        // Task absent: the caller falls back to the compiled default.
+        let runner = FakeRunner::new(vec![CmdResult::failure(
+            1,
+            "ERROR: The system cannot find the file specified.",
+        )]);
+        assert_eq!(discover_deploy_root(&runner), None);
+        // A Command that is not a bundled bridge path names no root.
+        let runner = FakeRunner::new(vec![CmdResult::success(
+            "<Task><Actions><Exec><Command>notepad.exe</Command></Exec></Actions></Task>",
+        )]);
+        assert_eq!(discover_deploy_root(&runner), None);
+    }
+
+    #[test]
+    fn a_repair_lands_the_default_hub_origin_when_none_is_given() {
+        // The deadlock's negative→positive control: the panel sends no hub field, so the real
+        // caller passes None. An env predating HUB_ORIGIN must come out of the repair WITH the
+        // key — pair refuses until it is there, and pair cannot write it itself (it refuses
+        // first). The pre-state proves the check can fail: this env has no HUB_ORIGIN line.
+        let existing = "BRIDGE_TOKEN=keep-me\nMT5_MCP_TOKEN=keep-mcp\nMT5_MCP_URL=http://127.0.0.1:22346/mcp\nBRIDGE_BIND=127.0.0.1\nBRIDGE_PORT=8797\n";
+        assert!(!existing.contains("HUB_ORIGIN"));
+        let fs = FakeFs::with_file(&paths().env_file(), existing);
+        ensure_env(&fs, &paths(), None, None, None).expect("repair");
+        let env = fs.read(&paths().env_file()).expect("updated");
+        assert!(
+            env.contains(&format!("HUB_ORIGIN={DEFAULT_HUB_ORIGIN}")),
+            "{env}"
+        );
+        assert!(env.contains("BRIDGE_TOKEN=keep-me"), "{env}");
+        assert!(env.contains("MT5_MCP_TOKEN=keep-mcp"), "{env}");
         assert_eq!(env.matches("HUB_ORIGIN=").count(), 1, "{env}");
     }
 
@@ -1681,6 +1839,7 @@ MT5_MCP_URL=http://127.0.0.1:22346/mcp
 BRIDGE_BIND=127.0.0.1
 BRIDGE_PORT=8797
 CLOUDFLARED_EXE={}
+HUB_ORIGIN=https://vtradingview.com
 ",
             paths().cloudflared_exe()
         );
@@ -1842,6 +2001,7 @@ CLOUDFLARED_EXE={}
     #[test]
     fn install_reports_the_mcp_endpoint_as_its_own_step() {
         let runner = FakeRunner::new(vec![
+            ok("SUCCESS"), // the pre-copy /End of VTVBridge (09-05: end before the exe write)
             ok("cloudflared version 2026.11.2"),
             CmdResult::failure(1, "not found\r\n"), // VTVTunnel?
             CmdResult::failure(1, "not found\r\n"), // VTVBridge?

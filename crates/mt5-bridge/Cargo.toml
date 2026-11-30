@@ -17,8 +17,27 @@ chrono.workspace = true
 tower.workspace = true
 subtle.workspace = true
 dotenvy.workspace = true
+# Error tracking (Rustrak, 09-06): the manager's trimmed feature set minus the ureq
+# transport — sentry rides the repo's reqwest+rustls(ring) stack so the workspace keeps ONE
+# rustls crypto provider (a ureq dep would add aws-lc-rs and break rustls' auto-choice for
+# every workspace test binary that dials TLS, measured: hub-core's contract suite panicked).
+# No logs/metrics tracing bridge — error-only by construction.
+sentry = { version = "0.49", default-features = false, features = [
+  "backtrace",
+  "contexts",
+  "debug-images",
+  "panic",
+  "release-health",
+  "reqwest",
+  "rustls",
+] }
+# Pins the rustls crypto provider (ring) explicitly, installed once at boot: provider
+# auto-choice must never depend on which TLS features a dependency carries.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 
 [dev-dependencies]
 # Paused-clock tests: the backoff sleeps take no real time under #[tokio::test(start_paused)].
 tokio = { workspace = true, features = ["test-util"] }
+# The capture test needs the in-memory pipeline (sentry::test) on top of the release features.
+sentry = { version = "0.49", features = ["test"] }
 

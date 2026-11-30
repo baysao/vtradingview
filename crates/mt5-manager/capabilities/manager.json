@@ -14,9 +14,13 @@
     "allow-install-progress",
     "allow-notify",
     "allow-check-update",
-    "allow-install-update",
+    "allow-download-update",
+    "allow-update-progress",
+    "allow-apply-update",
     "allow-report-event",
     "allow-app-version",
+    "allow-branding",
+    "allow-save-mcp-token",
     "allow-installed-config",
     "allow-bug-report"
   ]

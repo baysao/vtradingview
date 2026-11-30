@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-save-mcp-token"
+description = "Enables the save_mcp_token command without any pre-configured scope."
+commands.allow = ["save_mcp_token"]
+
+[[permission]]
+identifier = "deny-save-mcp-token"
+description = "Denies the save_mcp_token command without any pre-configured scope."
+commands.deny = ["save_mcp_token"]

@@ -8,6 +8,10 @@ publish.workspace = true
 
 [dependencies]
 hub-types.workspace = true
+# The MXV mapping (11-02): one table, the sync service's crate re-exported. The redis
+# client rides here too (the hub reads what sync-commodity writes; docs/commodity-sync.md).
+sync-commodity = { path = "../sync-commodity" }
+redis = { version = "0.27", default-features = false, features = ["tokio-comp", "connection-manager"] }
 axum.workspace = true
 tokio.workspace = true
 tower.workspace = true
@@ -49,6 +53,10 @@ serde_json = { workspace = true, features = ["preserve_order"] }
 tokio = { workspace = true, features = ["test-util"] }
 toml.workspace = true
 tempfile.workspace = true
+# The contract test dials upstream TLS: it installs the ring provider itself (a test binary
+# has no main() — the AGENTS.md rustls gotcha applies to test binaries too; measured: under
+# a --workspace run the two-provider graph panicked rustls' auto-choice).
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 
 [[test]]
 name = "db_engines"
@@ -80,6 +88,10 @@ required-features = ["test-idp"]
 
 [[test]]
 name = "bridge_routes"
+required-features = ["test-idp"]
+
+[[test]]
+name = "mxv_routes"
 required-features = ["test-idp"]
 
 

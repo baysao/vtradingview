@@ -20,27 +20,82 @@ after v0.3.
 
 ## Current Position
 
-Milestone: v0.3 Bridge platform - phases 08/09/10 (10 of 10 phases registered)
-Phase: 10 (auto tunnel + callback pairing) — ALL FOUR PLANS APPLIED AND UNIFIED (10-04
-unified 2026-11-29; the pstack reflect AND the deferred whole-diff /security-review ran)
-Plan: loop CLOSED; next: owner yes (R-14/R-15 + the paul-handoff clause + the L-055/L-031
-rule extensions) → debt gate → the phase commit (DEBT-054) → Route B (the milestone choice;
-09 still held on DEBT-047 until 2026-12-04)
-Status: the phase-10 reflect is DONE — 3-lens panel + synthesizer (16 findings) over
-10-01..10-04, close-out written: LEARNINGS 8 bumps + L-063..L-067 new candidates; DEBT-056
-(fb-a/fb-b on the production registry root), 057 (the reload no-re-mask defect, CONFIRMED by
-the review), 058 (Rustrak scrub + the sentry ErrorLayer bypass), 059 (LEARNINGS ceiling
-sweep), 060 (the security-review dispositions: /ws Origin + 2 guard classes) filed;
-DEBT-052's checkpoint re-baselined to the typed-code flow the owner shipped; DEBT-053
-widened to name hub-server; DEBT-055 DISCHARGED (hosted_cfg points HUB_LOG_DIR at a temp
-dir, crates/hub-core/hub deleted, bridge+pairing suites green exit 0, the two stray nul
-files deleted, dist-mirror//dist-registry/ gitignored). Debt pile-up 22 non-discharged vs
-the 12 budget — the next PLAN schedules a discharge.
-Last activity: 2026-11-29T18:40+07:00 - 10-04 unified + the phase-10 reflect (loop closed;
-paused at the owner-yes gate).
-Earlier activity: 2026-11-29 late afternoon - 10-04's UNIFY reconcile (SUMMARY complete,
-DEBT-054/055 filed); 2026-11-28T21:58+07:00 - 10-02 unified; 2026-11-28T21:05+07:00 -
-10-01 applied.
+Milestone: v0.4 Commodity feed (phase 11) — Planning; v0.3 (08/09/10) complete except the
+phase-09 close-out (DEBT-062 commit, DEBT-047 owner gate)
+Phase: 11 (MXV commodity feed) — Planning (all 3 plans created 2026-11-30)
+Plan: 11-01 created, awaiting approval; 11-02 + 11-03 also written (session_reset=plan)
+Status: PLAN created, ready for APPLY (11-01 first: lowest wave, lowest number)
+Last activity: 2026-11-30 — CONTEXT.md + DISCOVERY.md + 11-01..11-03 PLAN.md created
+
+Progress:
+- Milestone v0.4: [░░░░░░░░░░] 0%
+- Phase 11: [░░░░░░░░░░] 0%
+
+## Loop Position
+
+Current loop state:
+```
+PLAN ──▶ APPLY ──▶ UNIFY
+  ✓        ✓        ○     [11-01 + 11-02 APPLIED 2026-11-30 (11-02: the mxv side-channel
+                            + DEBT-060 discharged, workspace 252 green, mnb Origin-removal
+                            red→green). Next: /paul:unify 11-01 + 11-02 → APPLY 11-03
+                            (host deploy; DEBT-041+049 sweep; DEBT-063 owner creds)]
+```
+
+## Session Continuity
+
+Last session: 2026-11-30 (planned AND applied 11-01 + 11-02 in one session; owner paused before 11-03)
+Stopped at: 11-01 + 11-02 fully applied (SUMMARYs written, gates green, mnb red→green both,
+DEBT-060 discharged); loop HOLDS before 11-03 — the host deploy needs the owner's
+FireAnt credentials (DEBT-063) and is a production-host session.
+Next action: /paul:apply .paul/phases/11-mxv-commodity-feed/11-03-PLAN.md
+  (owner first: put SYNC_FIREANT_ACCOUNTS="user1:pass1|user2:pass2" into .env locally
+  and /etc/vtv/env on the host; never paste the value into chat)
+Resume file: .paul/HANDOFF-2026-11-30-phase11-mxv.md
+Resume context:
+- The count correction: the table's "44" counts the attached-codes cells as written; the
+  tradable set is 57 codes = 29 base chains + 28 distinct aliases. CHAIN_TABLE pins 57/28.
+- 11-02's mxv half skips without a live Redis: run the mounted halves with
+  REDIS_TEST_URL=redis://127.0.0.1:6379 once the dev-box Redis is up, before the host run.
+- The mt5-bridge announce 422 retry test flaked once under parallel load (passed alone;
+  pre-existing timing flake, recorded in 11-02-SUMMARY deviation 4).
+- 11-03's debt sweep: DEBT-041 (debt.py negative control) + DEBT-049 (weekend beacon
+  fallback); re-run mutate-mt5c.sh after any check-file edit (R-10).
+- Both applied plans still await their UNIFY (deviation reconciliation) — run
+  /paul:unify for 11-01 and 11-02 before or after 11-03.
+Resume context:
+- Discovery measured (DISCOVERY.md): api.fireant.vn documented REST API — login +
+  refresh-token endpoints, OHLC historical-quotes, MXV contract catalog; restv2 401s
+  anonymous; firecrawl rejected by the owner; websocket undocumented.
+- Owner decisions 2026-11-30: Rust runtime; Redis + sync as mise services on the host;
+  full feed source (not a dashboard page); multi-account credentials in one env var
+  SYNC_FIREANT_ACCOUNTS = "user1:pass1|user2:pass2".
+- DEBT-063 pre-registered (owner credentials); 11-02 carries DEBT-060; 11-03 carries
+  DEBT-041 + DEBT-049.
+
+## Prior position (v0.3 close-out, unchanged)
+
+Milestone: v0.3 Bridge platform - phases 08/09/10
+Phase: 09 (Bridge manager app) — UNIFY (09-07 unified 2026-11-30 morning; ALL phase-09 plans unified)
+Plan: 09-07 UNIFIED (2026-11-30; 0.3.17→0.3.19 shipped live-verified + the host fixes); next:
+the phase commit (DEBT-062) → the phase-09 exit gate (DEBT-047)
+Status: 09-07 landed — the Windows tray (Show+Quit, close-to-tray; Rust-side only, a conf
+trayIcon would build a second menu-less icon per tauri app.rs:2589), the updater split
+(download_update auto + update_progress polled + apply_update click-gated; ACL 14→17, quad
+moved together), branding via %APPDATA%\vtradingview\manager.json (app_name default
+VTradingView; logo paths; data URLs to the panel, AC-2 sealed), the theme toggle (?theme= >
+localStorage v1-theme > graphite; logo packs swap by BACKGROUND — dark theme → white pack),
+token-value restore (InstalledView.mcp_token; owner rule: every input + check saves and
+restores), and v0.3.17 shipped (setup 7.39 MiB sha 5ff0c0d6…; latest.json endpoint 0.3.17
+sig 448B; bridge zips per-app + root; anonymous 200s; downloaded setup sha == local; inner
+exe sha 55144945…). The no-gui-stub catch: cargo tauri build without --features gui ships a
+124KB dead installer (size check + 7z pre-upload; deviation 2 in 09-07-SUMMARY.md). Gates:
+default 100 / gui 102 / fmt / clippy gui -D warnings all 0; mnb red 101 → green 0 (tray-icon
+removal is the planted defect). Dev preview slot registry.giaodich.online/dev/ carries the
+owner's debug build. Phase 10 stays COMPLETE (6870567, unpushed per R-12).
+Last activity: 2026-11-29T19:45+07:00 - 09-07 applied end to end (0.3.17 verified live).
+Earlier activity: 2026-11-29T17:50+07:00 - 09-06 applied end to end; 2026-11-29 late
+afternoon - 10-04's UNIFY reconcile.
 
 Earlier activity: 2026-11-28T00:30+07:00 (evening session) - the updater "could not fetch" error was
 root-caused to repo PRIVACY (not egress; gotcha-4 corrected): created the public mirror
@@ -149,10 +204,16 @@ config + ingress preserved for instant restore.
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [phase-10 loop CLOSED 2026-11-29: 10-04 unified, the pstack
-                            reflect + the whole-diff /security-review ran; the phase
-                            commit (DEBT-054) pending the owner's yes on R-14/R-15;
-                            09-03 held on DEBT-047 until 2026-12-04]
+  ✓        ✓        ✓     [09-07 UNIFIED 2026-11-30 morning (SUMMARY carries 12 deviations
+                            + the security review: the env-injection fix via sanitize_env_value,
+                            the token IPC crossing owner-approved, no new file/net surface; the
+                            releases 0.3.17/0.3.18/0.3.19 shipped + live-verified; the host's
+                            full chain verified live: bridge → MCP 200 → tunnel 401-serving →
+                            hub connected/358 symbols). Next: the phase commit (DEBT-062) →
+                            the phase-09 exit gate (DEBT-047, the owner host run — mostly done
+                            tonight, the reboot durability check remains). Phase-10 loop
+                            CLOSED (6870567, unpushed). The debt pile-up 19 vs 12: the next
+                            PLAN schedules a discharge (DEBT-045/046 cheapest)]
 ```
 
 ## Accumulated Context
@@ -199,6 +260,10 @@ PLAN ──▶ APPLY ──▶ UNIFY
   ROADMAP.md, not applied to the spec.
 
 ### Deferred
+- DEBT-053 done 2026-11-29 (09-06: the bridge reports errors — sentry 0.49 error-only +
+  boot-time config fetch; live proof VTRADINGVIEW-MT5-BRIDGE-1 in project
+  vtradingview:mt5-bridge (4), resolved as the proof; the widened hub-server half stays
+  DEBT-058).
 - DEBT-001 done 2026-11-23 (commit 7f0b46f).
 - DEBT-007 done 2026-11-23 (commit 6ae3ea1).
 - DEBT-011 open (blocking phase-03-exit): dev db binds 0.0.0.0; needs pgsqlite with --host (see .paul/DEBT.toml).
@@ -287,12 +352,10 @@ PLAN ──▶ APPLY ──▶ UNIFY
 | /rsi | yes | no candidate; DEBT-016/017 carry the two that need building |
 
 ### Git State
-Last commit: 58c86dc chore(paul): state refresh after v0.3.6 - all manager downloads ride the self-hosted registry
-Branch: main, remote baysao/vtradingview, pushed through 58c86dc; no tag on this commit
-Uncommitted: the 10-01 + 10-02 applies (crates/hub-core + crates/mt5-bridge's tunnel.rs,
-announce.rs, main.rs, Cargo.toml dev-dep + hub/settings.{js,html} + .paul bookkeeping incl.
-check-1001.sh, the 10-01/10-02 SUMMARYs and the 10-02 mnb outputs; CI-unproven on this tree —
-auto_commit false, the phase commit lands at phase close per the loop)
+Last commit: 6870567 feat(10): auto tunnel and typed-code pairing - the phase commit
+Branch: main, remote baysao/vtradingview; NOT pushed (CI-unproven on this tree per R-12; push deferred)
+Uncommitted: post-commit bookkeeping only (the session-reset handoff + marker, the DEBT-054/055
+status flips, STATE continuity); the phase-10 surface is fully committed
 
 ### Blockers/Concerns
 - Design doc Blockers still in the spec: C1, C2, R1 to R7 (see ROADMAP.md gates and
@@ -300,6 +363,146 @@ auto_commit false, the phase commit lands at phase close per the loop)
 - Public launch blocked on Q2 (data terms), Q3 (trademark), Q9 (privacy text).
 
 ## Session Continuity
+
+Last session: 2026-11-30 morning (09-07 UNIFIED after the live host-debug marathon; the
+owner steered via RustDesk MCP the whole way and confirmed the flow works)
+Stopped at: 09-07 UNIFIED — the loop closed. The host's full chain verified live: bridge →
+MCP 200 → tunnel serving → hub connected/358 symbols. The releases 0.3.17/0.3.18/0.3.19
+shipped; the host runs the dev build with ALL fixes (the token auto-save, the checker
+re-probe, the copy retry, the tunnel argv, the announce retry cap 8, the periodic replay).
+Next action: the phase commit (DEBT-062 — the ENTIRE phase-09 surface 09-01..09-07 is
+uncommitted) → the phase-09 exit gate (DEBT-047: the owner confirms the checkpoints —
+tonight covered install/pair/tunnel; the reboot durability check remains) → the 0.3.20
+release packaging everything for fresh installs.
+Resume file: .paul/phases/09-bridge-manager/09-07-SUMMARY.md (14 deviations, all fixed)
+Handoff: .paul/HANDOFF-2026-11-30-phase09-close.md (the session-reset marker staged; the
+next session auto-continues into the phase commit per session_reset=plan)
+Resume context:
+- The announce 502s were THE BRIDGE'S OWN /health BAD_GATEWAY while its MCP token was
+  stale — the announce 422s mapped one-to-one to the MCP-token era; the token works now
+  (200 verified) and the announce succeeds.
+- The MT5 terminal's MCP server rejected probes WHILE ITS OPTIONS DIALOG WAS OPEN — the
+  owner's displayed key works fine with the dialog closed. Probing through a live dialog
+  gives false 401s.
+- Quick tunnels churn every ~30-60 min; the bridge's announce retry (8 attempts, ~16 min)
+  plus the 30-min periodic replay self-heal the hub record through it. A NAMED tunnel
+  (DEBT-043, owner-dropped) would eliminate the churn — tonight's evidence may justify
+  re-raising it as an owner option.
+- The bridge died silently once at 19:47 (no Rustrak event, no graceful exit, an orphaned
+  cloudflared survived). Cause unknown; if it recurs, the bridge gains file logging.
+- The 19:47 death aside: the tunnel spawn argv fix (deviation 10) and the copy retry
+  (deviation 12's sibling) are mnb-anchor candidates for future release plans.
+
+Last session: 2026-11-29 evening (/paul:apply 09-07 via the resume yes; the owner steered live
+through five mid-apply additions and is testing the dev exe on the MT5 host)
+Stopped at: 09-07 fully applied — tray + updater split (ACL 17) + branding config
+(%APPDATA%\vtradingview\manager.json; app_name default VTradingView; logo packs swap by
+background) + theme toggle + token-value restore + the 0.3.17 release shipped and verified
+(registry manager/v0.3.17 + endpoint manifest 0.3.17 sig 448B + bridge zips per-app and root;
+anonymous 200s; downloaded setup sha == local 5ff0c0d6…; inner exe sha 55144945…).
+SUMMARY: 09-07-SUMMARY.md (6 deviations; the no-gui-stub catch is deviation 2).
+Next action: /paul:unify .paul/phases/09-bridge-manager/09-07-PLAN.md → the phase commit
+(DEBT-062) → the phase-09 reflect (pstack).
+Resume file: .paul/phases/09-bridge-manager/09-07-SUMMARY.md
+Resume context:
+- The tray's left-click-raise and menu Show/Quit are NOT drivable headless (shell-surface
+  clicks policy-denied); the tray icon + tooltip are UIA-proven in system-tray-overflow, and
+  close-to-tray is proven (window gone, process alive). The owner exercises the two gestures in
+  normal host use; DEBT-047's host run closes them.
+- cargo tauri build needs --features gui for this crate: default features are the no-gui stub
+  (124KB exe; NSIS packs it + an empty resource entry; setup 2.57 vs 7.39 MiB) — caught
+  pre-upload by the size check + 7z listing. release.yml:144 always passes the flag.
+- The hub's config route (09-06) goes live with the next vtv release deploy — surface at the
+  phase close.
+- The pair-refusal path on old envs: the pre-pair warning ("this env predates the hub-origin
+  key") is in the re-uploaded dev exe; the operator answer stays Install-or-repair (empty token
+  field keeps the stored token, AC-5) then Pair.
+- Debt pile-up 19 vs 12 budget stands: the NEXT PLAN schedules a discharge (DEBT-045/046
+  cheapest).
+
+Last session: 2026-11-29 evening (09-06 applied AND unified in this session; auto-continued
+from the session-reset marker per the resume workflow; session_reset=plan fires at this
+UNIFY — the fresh session starts APPLY 09-07)
+Stopped at: 09-06 UNIFIED — the config route + gate literal + env fields, the bridge fetch +
+sentry error-only + before_send scrubber, the Rustrak project/DSN/live event/docs/DEBT-053
+flip. Six deviations recorded in 09-06-SUMMARY.md; mnb red/green receipts beside the plan;
+DEBT-062 filed for the phase-09 commit; R-15 amended (the enumeration half); learnings +2
+(L-070/L-071), L-065 bumped. Gates green (fmt/clippy/workspace-test/24+57 suites/mnb/hosted).
+Next action: /paul:apply .paul/phases/09-bridge-manager/09-07-PLAN.md (tray Show+Quit +
+close-to-tray + updater UX Task 1b + the single 0.3.17 release), then the phase commit
+(DEBT-062) → the phase-09 reflect (pstack).
+Resume file: .paul/phases/09-bridge-manager/09-06-SUMMARY.md (+ the 09-07 plan)
+Resume context:
+- The two-provider rustls graph is PRE-EXISTING (aws-lc-rs at HEAD via hub-server's sentry →
+  reqwest 0.13 → rustls-platform-verifier; proven by a HEAD worktree cargo tree). Test
+  binaries that dial TLS install the ring provider themselves now (contract.rs:488/:627);
+  do not "simplify" that away and do not add a ureq-family dep anywhere in the root
+  workspace — it hardens the split (L-070).
+- mt5-manager and crates/desktop are their OWN workspaces: feature-flag clippy/test run FROM
+  their directories (`cd crates/mt5-manager && justrust clippy --features gui ...`), not
+  from the root with -p (cargo refuses: "cannot specify features for packages outside of
+  workspace") (L-065).
+- The host env edit (/etc/vtv/env) landed without a hub restart on purpose: the running
+  vtv 0.3.2 binary ignores RUSTRAK_DSN_MT5_BRIDGE; the config route goes live with the next
+  vtv release deploy, and that deploy's restart picks the var up.
+- DEBT-053's discharge evidence: issue VTRADINGVIEW-MT5-BRIDGE-1 (id
+  10fa2fbc-7a92-4219-a8b7-b7a3d1460363), resolved as the proof; the row's check_note
+  carries it.
+- 09-07 Task 1b (updater UX) is UNIMPLEMENTED; the 0.3.17 release ships the manager (pair
+  form + tray) AND the bridge (config fetch). The hub's config route needs a vtv release
+  deploy — not 09-07's scope; surface it at the phase close.
+
+Last session: 2026-11-29 late afternoon (UNIFY 09-05 in the same session; session_reset=plan
+fired — the fresh session applied 09-06)
+Stopped at: 09-05 UNIFIED — SUMMARY carries Reflect/RSI + Landed State; DEBT-052's checkpoint
+steps re-baselined to the inline pair surface (R-15); L-009 bumped (the non-landing mutation),
+L-069 added (the gui-gated app.rs gate leg); DEBT store parser-verified (61 rows, 41 done,
+18 open, overdue=0); a duplicated DEBT-056 row removed.
+Next action: /paul:apply .paul/phases/09-bridge-manager/09-06-PLAN.md (wave-1 sibling; then
+09-07 with its new Task 1b updater UX)
+Resume file: .paul/phases/09-bridge-manager/09-05-SUMMARY.md (+ the 09-06/09-07 plans)
+Resume context:
+- The 09-06 config route joins gate.rs's is_secret_authenticated action set (one literal) —
+  read the announce handler (pairing.rs:200) as the auth template; 10 negative cases.
+- 09-07 Task 1b (updater UX): auto-check exists at startup; add auto-download with the
+  .progress bar + a click-gated "Restart & update" — NO auto-restart (owner decision).
+- The two sync commands keep real_http (check_mcp, installed_config); DEBT-051's check counts
+  exactly 2 — a new async site makes it 3 and fails.
+
+Last session: 2026-11-29 late afternoon (09-05 applied end to end in this session; the
+"start a fresh session" handoff was overridden by the owner's go)
+Stopped at: 09-05 fully applied — pair form inline (code-only IPC), DEBT-051 fixed after the
+drive caught the response-loss hang, DEBT-061 (the exe-lock os error 5) fixed with the
+pre-copy /End, bug-report toggle shipped, updater UX routed to 09-07 Task 1b. LEARNINGS
+swept to 25 active; DEBT-059/056/051 done + DEBT-061 filed; gates green; mnb red/green.
+Next action: /paul:unify .paul/phases/09-bridge-manager/09-05-PLAN.md (reconciles the four
+deviations, re-baselines DEBT-052's steps to the inline surface per R-15), then
+/paul:apply .paul/phases/09-bridge-manager/09-06-PLAN.md → 09-07.
+Resume file: .paul/phases/09-bridge-manager/09-05-SUMMARY.md (+ 09-06/09-07 plans)
+Resume context:
+- The DEBT-051 fix shape: client creation inside the blocking() closures of the async
+  pair/status/revoke only; the two sync commands keep real_http (count=2 is the row's check).
+- The DEBT-061 fix: the pre-copy /End precedes the exe write; the six install test vectors
+  gained a leading ok(SUCCESS); the owner's host workaround: stop the bridge, re-run Install.
+- The updater UX (auto-check + progress + click-gated restart) is 09-07 Task 1b, unimplemented.
+- The drive evidence lives in this session's transcript + SUMMARY (UIA refs offscreen state).
+
+Last session: 2026-11-29 afternoon (Route B answered by scope: three owner asks became plans 09-05..09-07)
+Stopped at: three plans created and written — 09-05 (inline code-only pair form, Rust-side
+derivation, DEBT-059 + DEBT-056 discharge), 09-06 (paired/{id}/config API + bridge Rustrak,
+DEBT-053), 09-07 (tray Show+Quit + close-to-tray + the 0.3.17 release, wave 2, depends on
+both). session_reset=plan fires: the fresh session starts APPLY at 09-05.
+Next action: /paul:apply .paul/phases/09-bridge-manager/09-05-PLAN.md (then 09-06, same
+wave; then 09-07)
+Resume file: .paul/HANDOFF-2026-11-29-0907.md (planning brief; CONTEXT.md carries the
+pair-UX discussion; the plans carry their own measured facts)
+Resume context:
+- Owner decisions 2026-11-29: pair form = code only (zero overrides), 09-05 rides phase 09,
+  tray = Show+Quit with close-to-tray, config API = the paired/{id} body-secret family.
+- Recorded-but-owner-unmade defaults (visible in each plan for approval): fixed label
+  "mt5-host", bridge-only config payload, phase-09 scope home for the hub+bridge config work.
+- The reflect-session handoff (HANDOFF-2026-11-29.md) was archived to
+  .paul/handoffs/archive/ when work proceeded.
 
 Last session: 2026-11-29 evening (resumed from the session-reset marker: the phase-10
 reflect (pstack) + the deferred whole-diff /security-review ran; the loop closed; paused at
@@ -310,12 +513,13 @@ DEBT-056..060 filed; DEBT-052 re-baselined; DEBT-053 widened; DEBT-055 DISCHARGE
 green exit 0, the nul files deleted, dist-mirror//dist-registry/ gitignored);
 10-04-SUMMARY's Reflect and RSI section carries the full record. The phase-10 surface is
 security-reviewed (no Critical/High; the two Mediums live as DEBT-060 + DEBT-057).
-Next action: OWNER YES on the reflect's four gated items — R-14 + R-15 (SPECIAL-FLOWS ##
-Session Rules), the paul-handoff built/deploy-proof clause, the L-055/L-031 rule-text
-extensions. On yes: apply them → debt gate → evolve PROJECT/ROADMAP → the phase commit
-(DEBT-054's subject — everything 10-01..10-04 + this session's files) → state consistency →
-Route B (the milestone choice; phase 09 still held on DEBT-047 until 2026-12-04).
-Resume file: none (10-04-SUMMARY's Reflect and RSI section + this block carry everything)
+Next action: the owner's yes landed; the gates ran (phase-10-exit clear), PROJECT/ROADMAP
+evolved, and the phase commit landed (6870567, 64 files, not pushed). Present Route B — the
+milestone choice is the user's: next milestone, review, or stop. Phase 09 still held on
+DEBT-047 until 2026-12-04; the debt pile-up (22 vs 12) means the next PLAN schedules a
+discharge.
+Resume file: .paul/HANDOFF-2026-11-29.md (the session-reset brief; the reflect's full record
+lives in 10-04-SUMMARY's Reflect and RSI section + this block)
 Resume context:
 - Debt pile-up now 22 non-discharged vs the 12 budget — the next PLAN schedules at least
   one discharge (DEBT-059's sweep is the cheapest; 056/057/058/060 are the fresh ones).

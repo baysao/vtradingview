@@ -1,0 +1,32 @@
+justrust: reflink probe failed; isolated build slots cannot be seeded or refreshed (no artifact copies)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\hub_core-172a5061624151e6.exe (pid 21360)
+test routes::gate::tests::only_the_four_secret_authenticated_paths_skip_the_origin_rule ... FAILED <0.004s>
+
+failures:
+
+---- routes::gate::tests::only_the_four_secret_authenticated_paths_skip_the_origin_rule stdout ----
+
+thread 'routes::gate::tests::only_the_four_secret_authenticated_paths_skip_the_origin_rule' (38580) panicked at crates\hub-core\src\routes\gate.rs:259:9:
+assertion failed: !is_secret_authenticated("/api/me/mt5/paired/x/other")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+failures:
+    routes::gate::tests::only_the_four_secret_authenticated_paths_skip_the_origin_rule
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 153 filtered out; finished in 0.01s
+
+error: test failed: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\hub_core-172a5061624151e6.exe exited with code 101 (justrust ran test binaries in parallel; JUSTRUST_TEST_PARALLEL=0 runs them one at a time)
+
+justrust: FAILED: 1 of 1 tests failed [your code] in 48.3s
+  time    startup 1.91s | compile 43.85s | gaps 2.33s | tests 0.06s | after 0.19s
+  idle    gaps: cargo 2.2s, shim 0.2s | startup: cargo 1.6s, shim 0.3s
+  units   1 compiled (1 local, 0 deps, 0 build scripts), 244 fresh, localcache 0 hit/1 miss
+  phases  compiler timings for 0/1 compiled units; missing phase data is not zero compiler work. `justrust show 20261129-173616800-16320` explains coverage
+          hub_core (test)                   43.85s  cpu  78.3s      9 MB
+  tests   0 passed, 1 failed, 0 ignored, 153 filtered out, 1 binary in 0.06s
+  cpu     3707.9s total (sampled process lower bound), avg 76.7/peak 8.0 of 8 cores; others used 0.2 cores (1 other rustc)
+  memory  peak 792 MB build, 9 MB largest rustc, 0.8 GB free; stalls not measured (no PSI on this machine)
+  waste   2 issues (estimated cost each; they can overlap):
+          ~  2.3s  2.3s inside the build with no compiler running (build scripts or scheduling)
+          ~  1.4s  cargo took 1.9s before compiling anything (resolving, fingerprinting, lock file, registry)
+  more    `justrust log 20261129-173616800-16320` full output, `justrust show 20261129-173616800-16320` full profile
