@@ -98,6 +98,22 @@ owner's MONITOR showed both keys). Fixed: all three sites call
 AppState::cache_instrument; live-proven — one request → exactly one LRANGE
 on bars:shared:D1:BTCUSDT. Committed with this phase.
 
+## Post-deploy fixes (the owner's MONITOR drive, 2026-12-01)
+
+1. The route's three instrument computations ignored HUB_SYMBOL_MAP (an
+   inline match) — BYBIT_BTCUSDT read the raw shared ring. Fixed: all three
+   call AppState::cache_instrument (d491076).
+2. THE ROOT CAUSE of the whole MONITOR saga: symbol_map_parse stored the
+   pattern with trim_end_matches('*') — destroying the star that marks the
+   rule type, so every glob rule became a dead exact rule. The parse now
+   keeps the pattern's star(s) (240eed1); apply_symbol_map's split_once('*')
+   chain works as designed. Live: one BYBIT_BTCUSDT D1 request → exactly one
+   LRANGE on the mapped shared ring; real BTC candles served.
+3. The dot-strip compression (frx*=, *m=) was REJECTED with collision
+   evidence (XBRUSD→XBR, XAUUSD.S→XAU): reverted to the exact-pairs map
+   (2,290 rules + BYBIT_*=*).
+4. lab.js: the sync-XHR fallback + the URL ?source= passthrough (3ac2551).
+
 ## Gotchas worth keeping
 
 - A stored bar's ts is its OPEN: freshness windows must be bar-period
