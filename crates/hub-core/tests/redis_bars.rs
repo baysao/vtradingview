@@ -237,3 +237,16 @@ async fn shared_ring_joins_sources_and_normalizes_deriv() {
         .await
         .ok();
 }
+
+// 12-03: the owner's pinned deriv mappings.
+#[test]
+fn pinned_deriv_mappings_normalize() {
+    assert_eq!(
+        hub_core::market::instruments::deriv_symbol_base("cryBTCUSD"),
+        "BTCUSD"
+    );
+    assert_eq!(
+        hub_core::market::instruments::deriv_symbol_base("frxXAUUSD"),
+        "XAUUSD"
+    );
+}

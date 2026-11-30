@@ -18,6 +18,15 @@ use serde::Deserialize;
 pub const SYMBOLS_CSV_URL: &str =
     "https://raw.githubusercontent.com/metatraderVPS/metatrader-broker-symbols/refs/heads/main/data/symbols.csv";
 
+/// Owner-pinned deriv mappings (2026-12-01): the CSV lacks Deriv MT5's crypto
+/// names (cryBTCUSD, cryETHUSD — no cry* rows contributed), and the frx/cry
+/// prefix strip lives in instruments.rs; these explicit pairs survive a CSV
+/// refresh and cover the owner's two live charts by name.
+pub const PINNED_MAPPINGS: &[(&str, &str, &str)] = &[
+    ("deriv", "cryBTCUSD", "BTCUSD"),
+    ("deriv", "frxXAUUSD", "XAUUSD"),
+];
+
 /// One CSV row (only the columns the map uses).
 #[derive(Debug, Deserialize)]
 struct SymbolRow {
@@ -72,6 +81,14 @@ pub async fn refresh(db: &Db, http: &reqwest::Client) -> Result<usize, String> {
 /// The canonical instrument for a broker symbol: the map's answer, else the symbol
 /// unchanged (a miss never invents a name).
 pub async fn canonical(db: &Db, broker_slug: &str, symbol: &str) -> Option<String> {
+    // The pinned pairs win first: they cover rows the CSV lacks (Deriv's crypto
+    // family) and survive every refresh.
+    if let Some((_, _, canonical)) = PINNED_MAPPINGS
+        .iter()
+        .find(|(b, s, _)| *b == broker_slug && *s == symbol)
+    {
+        return Some(canonical.to_string());
+    }
     sqlx::query_scalar::<_, String>(
         "SELECT canonical FROM mt_symbols WHERE broker_slug = $1 AND symbol = $2",
     )
