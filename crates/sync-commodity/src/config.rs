@@ -46,6 +46,11 @@ pub fn parse_accounts(spec: &str) -> Result<Vec<Account>, AccountsError> {
                 reason: "missing ':' between username and password",
             });
         };
+        // Trim: systemd's EnvironmentFile delivered the host value with a trailing
+        // newline inside the last line's value (11-03), so the password reached
+        // FireAnt as "…\n" and every login failed. Whitespace is never meaningful.
+        let username = username.trim();
+        let password = password.trim();
         if username.is_empty() || password.is_empty() {
             return Err(AccountsError {
                 index,

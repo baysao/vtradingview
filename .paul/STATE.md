@@ -20,12 +20,11 @@ after v0.3.
 
 ## Current Position
 
-Milestone: v0.4 Commodity feed (phase 11) — Planning; v0.3 (08/09/10) complete except the
-phase-09 close-out (DEBT-062 commit, DEBT-047 owner gate)
-Phase: 11 (MXV commodity feed) — Planning (all 3 plans created 2026-11-30)
-Plan: 11-01 created, awaiting approval; 11-02 + 11-03 also written (session_reset=plan)
-Status: PLAN created, ready for APPLY (11-01 first: lowest wave, lowest number)
-Last activity: 2026-11-30 — CONTEXT.md + DISCOVERY.md + 11-01..11-03 PLAN.md created
+Milestone: v0.4 Commodity feed (phase 11) — COMPLETE pending the phase commit
+Phase: 11 (MXV commodity feed) — all 3 plans applied + unified (2026-11-30)
+Plan: 11-03 UNIFIED (checkpoint APPROVED by the owner; 9 deviations)
+Status: the phase commit is next → then Route B (next milestone / review / stop)
+Last activity: 2026-11-30 — 11-03 applied+unified end to end (chain live)
 
 Progress:
 - Milestone v0.4: [░░░░░░░░░░] 0%
@@ -36,33 +35,73 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ○     [11-01 + 11-02 APPLIED 2026-11-30 (11-02: the mxv side-channel
-                            + DEBT-060 discharged, workspace 252 green, mnb Origin-removal
-                            red→green). Next: /paul:unify 11-01 + 11-02 → APPLY 11-03
-                            (host deploy; DEBT-041+049 sweep; DEBT-063 owner creds)]
-```
+  ✓        ✓        ✓     [11-03 UNIFIED 2026-11-30: the owner APPROVED the
+                            checkpoint (SSC charted live at vtradingview.com);
+                            9 deviations reconciled; the post-plan deployments
+                            (picker v0.3.6, accumulate v0.1.2, ws cadence
+                            v0.3.7) are this plan's surface. PHASE 11 COMPLETE
+                            pending the phase commit → then Route B / next
+                            milestone; v0.3 close-out (DEBT-062 commit,
+                            DEBT-047 gate) still stands]```
 
 ## Session Continuity
 
-Last session: 2026-11-30 (planned AND applied 11-01 + 11-02 in one session; owner paused before 11-03)
-Stopped at: 11-01 + 11-02 fully applied (SUMMARYs written, gates green, mnb red→green both,
-DEBT-060 discharged); loop HOLDS before 11-03 — the host deploy needs the owner's
-FireAnt credentials (DEBT-063) and is a production-host session.
-Next action: /paul:apply .paul/phases/11-mxv-commodity-feed/11-03-PLAN.md
-  (owner first: put SYNC_FIREANT_ACCOUNTS="user1:pass1|user2:pass2" into .env locally
-  and /etc/vtv/env on the host; never paste the value into chat)
-Resume file: .paul/HANDOFF-2026-11-30-phase11-mxv.md
+Last session: 2026-11-30 (11-03 applied → diagnosed live → checkpoint APPROVED → unified)
+Stopped at: PHASE 11 COMPLETE pending the phase commit. The chain is live:
+sync v0.1.2 (accumulating), hub v0.3.7 (picker + ws cadence), 57 mxv
+instruments public, SSC/LHC chartable (LME Sunday data; CBOT fills Monday).
+Next action: the phase-11 close — the phase commit (the whole 11 surface +
+.paul bookkeeping, ~130 files), then Route B (next milestone / review / stop).
+Resume file: .paul/phases/11-mxv-commodity-feed/11-03-SUMMARY.md
+Last session: 2026-11-30 (resumed → UNIFY 11-01/11-02 → APPLY 11-03 through Task 4;
+paused at the DEBT-063 owner gate before the sync start + checkpoint)
+Stopped at: 11-03's host deploy complete except the credential-gated final leg —
+Redis 6.0.16 live loopback-only (apt; external probe refused); sync-commodity
+v0.1.0 (musl, zigbuild, sha b8ab94fb…) in the registry + mise tool + systemd unit
+STAGED (starts and exits with the exact "SYNC_FIREANT_ACCOUNTS is not set" error,
+then disabled); hub v0.3.5 deployed (sha e6d3dfb2…, commit f6ab962, mxv 57 in
+/api/symbols local AND public, /bars ZL D1 200 empty, SOURCE.txt v0.3.5);
+RUSTRAK_DSN_SYNC_COMMODITY (Rustrak project id 5) + REDIS_URL in /etc/vtv/env;
+DEBT-041/049/062 discharged (done=46, waiting=14, validate-creation 0 vacuous);
+11-03-SUMMARY.md written with 5 deviations.
+Stopped at (final): 11-03's APPLY is COMPLETE — the chain is live end to end.
+  The login failure's REAL root cause (found after the earlier wrong "creds
+  rejected" read): LoginResponse lacked serde's camelCase rename, so every
+  SUCCESSFUL FireAnt login read accessToken as null; plus totalVolume arrives
+  as 0.0 (float) on some chains, and parse_accounts now trims. v0.1.1 (sha
+  158fc7ff) is in the registry + mise + the active unit. Evidence: 57 mxv:meta
+  keys (all chains); SSC/LHC bars+quotes in Redis; /api/bars?symbol=SSC&tf=D1
+  returns candles local AND public; a public ws history frame carries the
+  contract field set. It is SUNDAY: CBOT/ICE/NYMEX chains fill after Monday's
+  open; LME chains are chartable now.
+Next action: the blocking human-verify checkpoint (the owner opens a chart for
+  SSC or LHC and sees candles; alias MZL mirrors ZS after Monday's open) →
+  "approved" → /paul:unify 11-03 → the phase-11 close (the phase commit carries
+  the whole 11 surface). Owner follow-up: rotate the FireAnt password (the
+  value crossed a diagnostic output once; see 11-03-SUMMARY's incident note).
+  History semantics (owner decision): the bars ring ACCUMULATES — write_bars
+  dedupes by last ts and appends (v0.1.2 live); 500-candle cap fills over ~2
+  years of trading days.
+Resume file: .paul/phases/11-mxv-commodity-feed/11-03-SUMMARY.md
+Git strategy: main (WIP commit f6ab962, 2026-11-30, 126 files; not pushed per R-12;
+the phase commit lands at phase close per the loop)
 Resume context:
-- The count correction: the table's "44" counts the attached-codes cells as written; the
-  tradable set is 57 codes = 29 base chains + 28 distinct aliases. CHAIN_TABLE pins 57/28.
-- 11-02's mxv half skips without a live Redis: run the mounted halves with
-  REDIS_TEST_URL=redis://127.0.0.1:6379 once the dev-box Redis is up, before the host run.
-- The mt5-bridge announce 422 retry test flaked once under parallel load (passed alone;
-  pre-existing timing flake, recorded in 11-02-SUMMARY deviation 4).
-- 11-03's debt sweep: DEBT-041 (debt.py negative control) + DEBT-049 (weekend beacon
-  fallback); re-run mutate-mt5c.sh after any check-file edit (R-10).
-- Both applied plans still await their UNIFY (deviation reconciliation) — run
-  /paul:unify for 11-01 and 11-02 before or after 11-03.
+- The count correction: 57 tradable codes = 29 base chains + 28 aliases; CHAIN_TABLE
+  pins 57/28; CONTEXT.md reads 57/28.
+- The host deploy gotchas (11-03-SUMMARY deviations 2-4): zig via mise installs to
+  AppData\Local\mise (prepend to PATH in-session); hub-server builds gnu (musl was
+  sync-commodity only); /app/.mise.toml's vtv url template is the FLAT registry
+  layout (the tarball also lands at the registry root); vtv.service's ExecStart pins
+  a literal versioned path — bumping the version needs the unit sed + daemon-reload.
+- /api/bars mxv route names timeframes D1/M1, not 1D (502 "error":"'1D'").
+- DEBT-062 was flipped done (not re-anchored): its obligation is met by f6ab962
+  (deviation 5); DEBT-041's --validate-creation found it vacuous-green, which was
+  the honest signal the row was already satisfied.
+- The must-not-break's planted defect (redis bind 0.0.0.0) was deliberately NOT run
+  against the live host; the proof is the bind config + external-refused probe pair
+  (11-03-SUMMARY must-not-break section).
+- 11-01 + 11-02 UNIFYs are complete (both SUMMARYs carry UNIFY sections); 11-03's
+  UNIFY runs after the checkpoint.
 Resume context:
 - Discovery measured (DISCOVERY.md): api.fireant.vn documented REST API — login +
   refresh-token endpoints, OHLC historical-quotes, MXV contract catalog; restv2 401s

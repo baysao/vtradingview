@@ -80,3 +80,30 @@ during this apply precisely to make the mnb bite (recorded as a lesson).
   tests/{mapping,client,poller}.rs)
 - Cargo.toml (workspace members +1), Cargo.lock (redis 0.27.6 pinned)
 - docs/commodity-sync.md
+
+## UNIFY (2026-11-30)
+
+Reconciliation of the four deviations, plus the re-run evidence:
+
+- **Deviation 1 (44→57) ACCEPTED.** The count correction is now propagated to
+  CONTEXT.md (Vision + mapping + goals read 57 tradable / 28 aliases, with the
+  arithmetic explained); the owner's table itself is untouched (cells as written).
+  CHAIN_TABLE pins 57/28 with the strict per-alias EXPECTED table. Nothing left owed.
+- **Deviation 2 (dyn-compatible boxed futures) ACCEPTED.** `Vec<Arc<dyn FireAnt>>`
+  matches mt5-bridge's tunnel.rs precedent; D-036's seam pattern (test-injectable
+  fakes) is preserved — the plan's RPITIT sketch was unbuildable as written, and the
+  landed shape is the contract.
+- **Deviation 3 (sentry template) ACCEPTED.** mt5-bridge's proven 09-06 shape over the
+  plan's tracing-layer sketch; the scrubber needles feed from the raw account parts.
+- **Deviation 4 (test-only hooks) ACCEPTED.** Documented in doc comments; no
+  production code path reads them.
+
+Gates re-run at UNIFY (this session, bare exit codes):
+`justrust test --workspace` → **252 passed, 0 failed, 2 ignored** (exit 0);
+`cargo fmt --all --check` → clean; `justrust clippy --workspace --all-targets --
+-D warnings` → exit 0. The mnb mutation was run at APPLY (MQI silver→copper red on
+the strict EXPECTED table, restore green); no check file changed since, so no re-run
+is owed (R-10).
+
+Unmapped-scope check: no row in DEBT.toml owes this plan; DEBT-063 (owner creds)
+unchanged and still gating 11-03.

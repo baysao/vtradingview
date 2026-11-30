@@ -27,6 +27,9 @@ struct Inner {
 struct Lists {
     deriv: Arc<Vec<SymbolEntry>>,
     bybit: Arc<Vec<SymbolEntry>>,
+    /// The mxv rows (11-03): static from the mapping, but held here so the
+    /// instruments rebuild sees the same snapshot the symbol merge serves.
+    mxv: Arc<Vec<instruments::MxvInstrument>>,
     instruments: Arc<InstrumentsResponse>,
 }
 
@@ -35,7 +38,7 @@ impl Catalog {
     /// they do, as Python did: early calls see empty lists and `ok: false`).
     pub fn new(ws_port: u16) -> Catalog {
         let binance = binance::crypto_symbols();
-        let instruments = Arc::new(instruments::build(&[], &[], &binance));
+        let instruments = Arc::new(instruments::build(&[], &[], &binance, &[]));
         Catalog {
             inner: Arc::new(Inner {
                 ws_port,
@@ -43,10 +46,17 @@ impl Catalog {
                 lists: RwLock::new(Lists {
                     deriv: Arc::new(Vec::new()),
                     bybit: Arc::new(Vec::new()),
+                    mxv: Arc::new(Vec::new()),
                     instruments,
                 }),
             }),
         }
+    }
+
+    /// The mxv rows (11-03): set once at boot when REDIS_URL is set. Static — the
+    /// mapping is pinned code — so unlike deriv/bybit there is no refresh loop.
+    pub fn set_mxv(&self, rows: Vec<instruments::MxvInstrument>) {
+        self.replace_lists(|l| l.mxv = Arc::new(rows));
     }
 
     fn lists(
@@ -123,10 +133,21 @@ impl Catalog {
         self.replace(|l| l.bybit = Arc::new(list));
     }
 
+    /// `set_deriv`/`set_bybit`'s helper: rebuild the instruments against the
+    /// current lists (mxv included).
+    fn replace_lists(&self, f: impl FnOnce(&mut Lists)) {
+        self.replace(f);
+    }
+
     fn replace(&self, f: impl FnOnce(&mut Lists)) {
         let mut l = self.inner.lists.write().unwrap_or_else(|p| p.into_inner());
         f(&mut l);
-        l.instruments = Arc::new(instruments::build(&l.deriv, &l.bybit, &self.inner.binance));
+        l.instruments = Arc::new(instruments::build(
+            &l.deriv,
+            &l.bybit,
+            &self.inner.binance,
+            &l.mxv,
+        ));
     }
 
     /// The two refresh loops: Bybit every 3,600 s (60 s after a failure); Deriv every 60 s until

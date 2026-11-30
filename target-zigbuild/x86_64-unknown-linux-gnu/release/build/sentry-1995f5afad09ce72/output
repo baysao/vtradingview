@@ -1,0 +1,3 @@
+cargo:rustc-check-cfg=cfg(sentry_embedded_svc_http)
+cargo:rustc-check-cfg=cfg(sentry_any_http_transport)
+cargo:rustc-cfg=sentry_any_http_transport

@@ -232,9 +232,13 @@ for (const file of PAGES) {
 }
 
 // ---------- (d) the other two engine pages send their own one beacon; hub.html sends none
+// DEBT-049: every page load that asserts a beacon pins a live symbol (?symbol=BTCUSD).
+// Without it the default falls back to deriv's frxXAUUSD, whose market closes on weekends,
+// so no candle ever arrives, HubTTFC.send() never runs, and the assertion fails on a
+// calendar, not on the code.
 for (const [file, engine] of [["lightweight.html", "lightweight"], ["klinechart.html", "klinechart"], ["hub.html", null]]) {
   const page = await newPage(browser);
-  await page.goto(`${HOSTED}/${file}`, { waitUntil: "networkidle" });
+  await page.goto(`${HOSTED}/${file}?symbol=BTCUSD`, { waitUntil: "networkidle" });
   // hub.html frames vela: the beacon arrives from the frame, never from the wrapper.
   const arrived = await waitBeacons(page, { frame: !engine, n: 1 });
   // A wrapper that does send one would already be in ttfc, so give that a beat too.
@@ -333,7 +337,8 @@ if (LOCAL) {
   await page.context().close();
 
   const vela = await newPage(browser);
-  await vela.goto(`${LOCAL}/vela.html`, { waitUntil: "networkidle" });
+  // DEBT-049: same live-symbol pin as the hosted half (the weekend-closed fallback trap).
+  await vela.goto(`${LOCAL}/vela.html?symbol=BTCUSD`, { waitUntil: "networkidle" });
   const drew = await vela.waitForFunction(() => {
     const c = document.querySelector("#chart canvas");
     return !!c && c.width > 100;

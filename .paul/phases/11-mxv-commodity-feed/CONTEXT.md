@@ -5,16 +5,20 @@
 ## Vision
 
 vtradingview gains MXV commodity contracts as a first-class feed source. A background
-`sync_commodity` service polls FireAnt's MXV dashboard (fireant.vn/b/dashboard), syncs all
-44 MXV codes into Redis, and the hub reads prices from Redis so users chart commodity
+`sync_commodity` service polls FireAnt's documented REST API (api.fireant.vn — see
+DISCOVERY.md), syncs the **57 tradable MXV codes** (29 base chains + 28 aliases) into
+Redis, and the hub reads prices from Redis so users chart commodity
 contracts (corn, soybean, coffee, metals, rubber, LME steel …) alongside
-deriv/bybit/binance/mt5.
+deriv/bybit/binance/mt5. *Count correction at 11-01 UNIFY: the owner's table's "44"
+counts the alias cells as written; 16 single-code chains name their own base code, so
+the tradable set is 57 codes (29 chains + 28 distinct aliases). The table below is
+unchanged; only the arithmetic reads 57/28, not 44/15.*
 
 ## The mapping (owner-supplied, pinned as static config)
 
-44 MXV codes collapse onto **29 base price chains**: micro/mini/nano contracts (ZLE, MZL,
+57 MXV codes collapse onto **29 base price chains**: micro/mini/nano contracts (ZLE, MZL,
 XB, XW, MQI, CP2CO, …) share the base contract's price, so only 29 real streams are
-synced; the other 15 codes alias their base. Micro/mini prices may drift slightly from
+synced; the other 28 codes alias their base. Micro/mini prices may drift slightly from
 the base — reconcile against the MXV table before accepting the alias.
 
 | # | Base chain | Codes | Exchange |
@@ -52,15 +56,16 @@ the base — reconcile against the MXV table before accepting the alias.
 ## Goals
 
 1. **`sync_commodity` background service** (Rust, new crate in the workspace): polls
-   FireAnt's dashboard endpoints (no public API — reverse-used XHR endpoints, shape
-   auto-discovered best-effort at plan time), writes all 44 codes into Redis using the
-   44→29 mapping (29 streams, 15 aliases).
-2. **Redis as the intermediate store** — hub never calls FireAnt. Suggested layout
-   (plan confirms): `mxv:bars:{code}` ring of recent candles + `mxv:quote:{code}` last
-   snapshot with timestamp.
-3. **MXV as a full feed source** in the hub pipeline: `/api/symbols` gains the 44 codes
+   FireAnt's documented REST API (api.fireant.vn — DISCOVERY.md replaced the dashboard
+   scrape), writes all 57 tradable codes into Redis using the 57→29 mapping
+   (29 streams, 28 aliases).
+2. **Redis as the intermediate store** — hub never calls FireAnt. Layout (pinned by
+   11-01's docs/commodity-sync.md): `mxv:bars:{code}` ring of 500 recent candles +
+   `mxv:quote:{code}` last snapshot with timestamp + `mxv:meta:{code}` base-chain provenance.
+3. **MXV as a full feed source** in the hub pipeline: `/api/symbols` gains the 57 codes
    as `source=mxv`, ws subscribe gains an `mxv` branch, codes are chartable in the
-   existing engines (live candles end to end).
+   existing engines (live candles end to end). Shipped by 11-02 as a side-channel
+   following the bridge-field pattern (not a `Source` enum member).
 4. **Bar shape best-effort auto-discover**: if FireAnt exposes OHLC candles, store them;
    else store quotes and synthesize bars from tick-synced quotes (D-004 closed-bar
    precedent: publish once on roll-over).
@@ -82,8 +87,8 @@ the base — reconcile against the MXV table before accepting the alias.
   discovery.
 - New Rustrak project `vtradingview:sync-commodity` with its own DSN env var
   (`RUSTRAK_DSN_SYNC_COMMODITY`), error-only layer, rustls ring provider installed once.
-- The 44→29 mapping ships as static config + a test pinning all 44 codes; no runtime scrape
-  of the mapping.
+- The 57→29 mapping ships as static config + a test pinning all 57 codes; no runtime scrape
+  of the mapping. *(Resolved: mapping.rs + tests/mapping.rs, strict per-alias EXPECTED table.)*
 - Failure posture: FireAnt endpoint changes degrade honestly — a parse failure logs a
   Rustrak error with the verbatim cause; hub serves stale Redis data with its age visible.
 
@@ -95,9 +100,14 @@ next PLAN schedules at least one discharge; candidates DEBT-041/049/060).
 
 ## Open questions for /paul:plan
 
-1. Exact FireAnt endpoints and payload shape (first plan task: probe + record).
-2. Redis version/deploy unit on the host; auth (local-only bind vs password).
-3. Does MXV need OHLCV history on chart load (backfill from FireAnt or quotes-only
-   from service start)?
-4. Symbol naming for the 44 codes in /api/symbols (bare `ZL` vs `mxv:ZL` vs suffixed).
-5. Rate limits: does the new source share D-007's per-IP bucket or need its own?
+*(All resolved by DISCOVERY.md + plans 11-01..11-03, 2026-11-30:)*
+
+1. Exact FireAnt endpoints and payload shape → **RESOLVED**: documented REST at
+   api.fireant.vn (login + refresh-token, historical-quotes OHLC, MXV catalog).
+2. Redis version/deploy unit on the host; auth → **RESOLVED**: Redis loopback-only unit
+   as a mise service (11-03); no password needed on loopback bind.
+3. MXV OHLCV history on chart load → **RESOLVED**: full OHLC from
+   /symbols/{code}/historical-quotes; the 500-candle ring is the dataset (no extra backfill).
+4. Symbol naming → **RESOLVED**: bare MXV codes ("ZL", "MQC") with `source:"mxv"`;
+   collision-free asserted in tests.
+5. Rate limits → **RESOLVED**: mxv rides the existing D-007 per-IP bucket (no new bucket).

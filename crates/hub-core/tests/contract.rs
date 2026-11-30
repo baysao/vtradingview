@@ -669,6 +669,7 @@ async fn instruments_match_python_exactly() {
         &by(Source::Deriv),
         &by(Source::Bybit),
         &by(Source::Binance),
+        &[], // no mxv mounted in the contract fixture (11-03)
     );
     let got = serde_json::to_value(&built).unwrap();
     if got != want {

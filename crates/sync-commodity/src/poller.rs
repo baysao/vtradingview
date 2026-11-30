@@ -19,7 +19,11 @@ impl ErrorSink for SentryErrorSink {
     fn capture(&self, error: &FireAntError, context: &str) {
         // Credentials never ride the message: FireAntError texts carry statuses and
         // snippets only; the context names the chain/account index.
-        crate::sentry::capture_error(&format!("sync-commodity [{context}]: {error}"));
+        let message = format!("sync-commodity [{context}]: {error}");
+        // stderr mirrors the capture so journctl shows the failure without a Rustrak
+        // round-trip (the 11-03 diagnosis needed exactly this).
+        eprintln!("{message}");
+        crate::sentry::capture_error(&message);
     }
 }
 

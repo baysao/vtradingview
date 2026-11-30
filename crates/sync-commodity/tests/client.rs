@@ -20,16 +20,16 @@ async fn spawn_fake() -> (String, Arc<AtomicUsize>, Arc<AtomicUsize>) {
     async fn login() -> Json<serde_json::Value> {
         Json(json!({
             "succeeded": true,
-            "access_token": "access-1",
-            "refresh_token": "refresh-1",
+            "accessToken": "access-1",
+            "refreshToken": "refresh-1",
         }))
     }
 
     async fn refresh() -> Json<serde_json::Value> {
         Json(json!({
             "succeeded": true,
-            "access_token": "access-2",
-            "refresh_token": "refresh-2",
+            "accessToken": "access-2",
+            "refreshToken": "refresh-2",
         }))
     }
 
@@ -134,4 +134,90 @@ fn parser_error_never_leaks_credentials() {
     let msg = err.to_string();
     assert!(!msg.contains("hunter2"));
     assert!(!msg.contains("john@example.com"));
+}
+
+// 11-03 host incident: systemd's EnvironmentFile delivered the last value with a
+// trailing newline; FireAnt then rejected every login. Whitespace is never part of
+// a credential.
+#[test]
+fn trailing_newline_in_the_spec_is_trimmed() {
+    let accounts = parse_accounts("user@example.test:pass\n").expect("parses");
+    assert_eq!(accounts.len(), 1);
+    assert_eq!(accounts[0].username, "user@example.test");
+    assert_eq!(accounts[0].password, "pass");
+    let accounts = parse_accounts(" a:b \n| c:d\n").expect("parses");
+    assert_eq!(accounts[0].username, "a");
+    assert_eq!(accounts[0].password, "b");
+    assert_eq!(accounts[1].username, "c");
+    assert_eq!(accounts[1].password, "d");
+}
+
+// Manual, opt-in (runs only with --ignored): one real login against the live
+// api.fireant.vn. Separates a FireAnt-side rejection from a rustls/reqwest issue.
+#[tokio::test]
+#[ignore = "hits the real api.fireant.vn; run by hand with SYNC_FIREANT_ACCOUNTS set"]
+async fn real_login_against_fireant() {
+    let spec = std::env::var("SYNC_FIREANT_ACCOUNTS").expect("SYNC_FIREANT_ACCOUNTS");
+    let accounts = parse_accounts(&spec).expect("parses");
+    let client = FireAntApi::new(accounts[0].username.clone(), accounts[0].password.clone());
+    client.login_for_tests().await.expect("real login");
+}
+
+// Manual: print the RAW login response body (redacted by inspection only).
+#[tokio::test]
+#[ignore = "hits the real api.fireant.vn; prints the raw response shape"]
+async fn real_login_dump_body() {
+    let spec = std::env::var("SYNC_FIREANT_ACCOUNTS").expect("SYNC_FIREANT_ACCOUNTS");
+    let accounts = parse_accounts(&spec).expect("parses");
+    let _client = FireAntApi::new(accounts[0].username.clone(), accounts[0].password.clone());
+    // login() stores the token; to see the raw body we re-issue the same POST
+    // through a client built the same way (same TLS stack, same headers).
+    let http = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(30))
+        .user_agent(concat!("sync-commodity/", env!("CARGO_PKG_VERSION")))
+        .build()
+        .expect("reqwest client");
+    let resp = http
+        .post("https://api.fireant.vn/authentication/login")
+        .json(&serde_json::json!({
+            "email": accounts[0].username,
+            "password": accounts[0].password,
+            "rememberMe": true,
+        }))
+        .send()
+        .await
+        .expect("send");
+    let status = resp.status();
+    let body = resp.text().await.unwrap_or_default();
+    let redacted: String = body.chars().take(300).collect();
+    println!("status={} body[:300]={}", status, redacted);
+}
+
+// Manual: print credential LENGTHS (never values) as parse_accounts delivers them.
+#[test]
+fn credential_lengths_from_env() {
+    let Ok(spec) = std::env::var("SYNC_FIREANT_ACCOUNTS") else {
+        return;
+    };
+    if spec.is_empty() {
+        return;
+    }
+    let accounts = parse_accounts(&spec).expect("parses");
+    let a = &accounts[0];
+    println!(
+        "username_len={} password_len={} password_last_is_alnum={}",
+        a.username.len(),
+        a.password.len(),
+        a.password
+            .chars()
+            .last()
+            .map(|c| c.is_alphanumeric())
+            .unwrap_or(false)
+    );
+    println!(
+        "spec_len={} spec_has_cr={} spec_has_lf={}",
+        spec.len(),
+        spec.contains('\r'),
+        spec.contains('\n')
+    );
 }

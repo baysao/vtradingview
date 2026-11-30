@@ -56,7 +56,7 @@ pub trait Sink: Send + Sync {
 
 /// The production sink over a reconnecting connection manager.
 pub struct RedisSink {
-    conn: ConnectionManager,
+    pub conn: ConnectionManager,
 }
 
 impl RedisSink {
@@ -86,15 +86,35 @@ impl Sink for RedisSink {
                 .iter()
                 .map(|c| serde_json::to_string(c).unwrap_or_default())
                 .collect();
+            // Accumulate, never replace (11-03 owner decision): FireAnt serves only
+            // ~20 trading days per contract, so the ring's value is what it keeps.
+            // The poll re-sends the trailing 7 days every cycle; dedupe by the last
+            // stored ts, then trim to the cap. A DEL here would erase history.
             let key = format!("mxv:bars:{code}");
             let mut conn = self.conn.clone();
-            redis::pipe()
-                .cmd("DEL")
+            let last_ts: Option<i64> = redis::cmd("LINDEX")
                 .arg(&key)
-                .ignore()
+                .arg(-1)
+                .query_async::<Option<String>>(&mut conn)
+                .await
+                .ok()
+                .flatten()
+                .and_then(|j| {
+                    serde_json::from_str::<serde_json::Value>(&j)
+                        .ok()
+                        .and_then(|v| v.get("ts").and_then(|t| t.as_i64()))
+                });
+            let skip = match last_ts {
+                Some(ts) => candles.iter().take_while(|c| c.ts <= ts).count(),
+                None => 0,
+            };
+            if skip >= jsons.len() {
+                return Ok(());
+            }
+            redis::pipe()
                 .cmd("RPUSH")
                 .arg(&key)
-                .arg(&jsons)
+                .arg(&jsons[skip..])
                 .ignore()
                 .cmd("LTRIM")
                 .arg(&key)

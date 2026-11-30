@@ -260,3 +260,58 @@ async fn empty_bars_still_write_meta_only() {
         "meta written for every code"
     );
 }
+
+// 11-03 owner decision: the ring ACCUMULATES. The sink must not DEL; a re-poll of
+// already-stored days adds nothing, and only genuinely new candles append.
+// This exercises the real sink against a loopback redis when REDIS_TEST_URL is set
+// (the same skip contract as the mounted halves in tests/poller.rs).
+#[tokio::test]
+async fn redis_sink_accumulates_and_dedupes_by_ts() {
+    let Ok(url) = std::env::var("REDIS_TEST_URL") else {
+        return;
+    };
+    if url.is_empty() {
+        return;
+    }
+    let sink = sync_commodity::redis_sink::RedisSink::connect(&url)
+        .await
+        .expect("connect");
+    let candle = |ts: i64| sync_commodity::redis_sink::Candle {
+        ts,
+        o: 1.0,
+        h: 2.0,
+        l: 0.5,
+        c: 1.5,
+        v: 3,
+    };
+    sink.write_bars("TESTACC", &[candle(100), candle(200)])
+        .await
+        .expect("write 1");
+    sink.write_bars("TESTACC", &[candle(200), candle(300)])
+        .await
+        .expect("write 2");
+    let mut conn = sink.conn.clone();
+    let len: i64 = redis::cmd("LLEN")
+        .arg("mxv:bars:TESTACC")
+        .query_async(&mut conn)
+        .await
+        .expect("llen");
+    assert_eq!(
+        len, 3,
+        "dedupe: overlapping ts=200 stored once, ts=300 appended"
+    );
+    sink.write_bars("TESTACC", &[candle(100), candle(200), candle(300)])
+        .await
+        .expect("write 3");
+    let len: i64 = redis::cmd("LLEN")
+        .arg("mxv:bars:TESTACC")
+        .query_async(&mut conn)
+        .await
+        .expect("llen 2");
+    assert_eq!(len, 3, "full overlap adds nothing");
+    redis::cmd("DEL")
+        .arg("mxv:bars:TESTACC")
+        .query_async::<()>(&mut conn)
+        .await
+        .ok();
+}

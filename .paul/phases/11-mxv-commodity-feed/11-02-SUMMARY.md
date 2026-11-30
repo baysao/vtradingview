@@ -86,3 +86,37 @@ Planted: the Origin check removed from `upgrade()` → `ws_origin_guard_debt060`
 - crates/hub-core/tests/mxv_routes.rs (new suite, 5 tests)
 - crates/hub-core/Cargo.toml (sync-commodity + redis deps, the mxv_routes test target)
 - Cargo.lock (sync-commodity as a hub-core dependency)
+
+## UNIFY (2026-11-30)
+
+Reconciliation of the four deviations, plus the re-run evidence:
+
+- **Deviation 1 (side-channel, not a Source member) ACCEPTED as the landed contract.**
+  `Wanted.mxv` + the mxv_stream branch carry the subscription shape with zero ripple
+  into `Source::ALL`/`from_wire`/parity tests (D-009 untouched). Future plans code
+  against this shape, not the plan's enum sketch.
+- **Deviation 2 (MXV_SOURCE_TAG revert) CLOSED.** The draft alias existed only inside
+  the apply session and was reverted before any commit; the tree never carried it.
+  No residue.
+- **Deviation 3 (Redis halves skip without REDIS_TEST_URL) ACCEPTED with the
+  compensating-check rule.** The negative halves (Origin guard, guard classes,
+  unmounted source) run everywhere and are the must-not-break's actual surface; the
+  mounted halves exercise on the dev box once Redis is up (run with
+  `REDIS_TEST_URL=redis://127.0.0.1:6379`) and again live on the host in 11-03's
+  public-chain verify — same failure class (Redis read/write path), same layer
+  (hub-core Redis client logic), so the skip is compensated, not vacuous.
+- **Deviation 4 (announce 422 flake) ACCEPTED as a pre-existing record, not this
+  plan's surface.** It passed alone in the APPLY session and again in the 252-test
+  workspace run at this UNIFY. No row filed: one observed instance, load-ordering,
+  self-healing; if it recurs it becomes an mnb-candidate note per the DEBT-051-class
+  precedent.
+
+DEBT-060's discharge re-verified at UNIFY: row status=done in .paul/DEBT.toml, its
+check (the "origin refused" + fec0/NAT64 guard strings + fixtures) still passes
+(`debt.py --run-checks`: overdue=0, done=43), and the negative cases are pinned in
+tests/mxv_routes.rs (`ws_origin_guard_debt060`, `ws_origin_local_mode_unaffected`,
+`guard_classes_fec0_and_nat64`). The mnb mutation (Origin branch removed → the guard
+tests red) ran at APPLY; no check file changed since, no re-run owed (R-10).
+
+Gates re-run at UNIFY (this session, bare exit codes): workspace tests **252 passed,
+0 failed** (exit 0); fmt clean; clippy `--workspace --all-targets -D warnings` exit 0.

@@ -126,11 +126,21 @@ fn group_rank(group: &str) -> u32 {
     }
 }
 
-/// Builds the response from the symbols in Python's order: Deriv, Bybit, Binance.
+/// One mxv row for the instrument join: the mapping's {code, name} per chain
+/// (each alias code joins its base's instrument by sharing the base key).
+pub struct MxvInstrument {
+    pub code: String,
+    pub name: String,
+}
+
+/// Builds the response from the symbols in Python's order: Deriv, Bybit, Binance,
+/// then the mxv catalog (11-03: the picker reads /api/instruments, so a feed absent
+/// here is invisible no matter what /api/symbols carries).
 pub fn build(
     deriv: &[SymbolEntry],
     bybit: &[SymbolEntry],
     binance: &[SymbolEntry],
+    mxv: &[MxvInstrument],
 ) -> InstrumentsResponse {
     struct Draft {
         inst: Instrument,
@@ -166,6 +176,30 @@ pub fn build(
             draft.inst.name = name.split(" (").next().unwrap_or("").to_string();
         }
     }
+    // The mxv leg (11-03): each tradable code is its own instrument with one
+    // "mxv" broker; aliases carry their base's code in the name (as in /api/symbols).
+    for m in mxv {
+        map.entry(m.code.clone()).or_insert_with(|| Draft {
+            inst: Instrument {
+                key: m.code.clone(),
+                name: m.name.clone(),
+                group: "commodity".to_string(),
+                brokers: IndexMap::new(),
+            },
+            ranks: IndexMap::new(),
+        });
+        let draft = map.get_mut(&m.code).expect("just inserted");
+        draft
+            .inst
+            .brokers
+            .entry("mxv".to_string())
+            .or_default()
+            .push(Variant {
+                ticker: m.code.clone(),
+                label: String::new(),
+            });
+        draft.ranks.entry("mxv".to_string()).or_default().push(0);
+    }
     let mut out: Vec<Instrument> = map
         .into_values()
         .map(|mut d| {
@@ -186,14 +220,21 @@ pub fn build(
             .then_with(|| group_rank(&a.group).cmp(&group_rank(&b.group)))
             .then_with(|| a.key.cmp(&b.key))
     });
+    let mut brokers: Vec<Broker> = Source::ALL
+        .iter()
+        .map(|s| Broker {
+            id: s.as_str().to_string(),
+            name: s.display().to_string(),
+        })
+        .collect();
+    // mxv rides after the enum sources (11-03): the picker's chips and the
+    // per-instrument broker buttons both read this list.
+    brokers.push(Broker {
+        id: "mxv".to_string(),
+        name: "MXV".to_string(),
+    });
     InstrumentsResponse {
-        brokers: Source::ALL
-            .iter()
-            .map(|s| Broker {
-                id: s.as_str().to_string(),
-                name: s.display().to_string(),
-            })
-            .collect(),
+        brokers,
         instruments: out,
     }
 }

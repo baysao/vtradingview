@@ -324,8 +324,12 @@ async fn mxv_stream(
             tokio::time::interval(poll_every),
         ),
         |(source, code, mut seen, mut tick)| async move {
-            tick.tick().await; // first tick completes immediately
+            // The tick waits INSIDE the loop: the closure runs once per emitted frame,
+            // and an unchanged quote must come back around through the interval — a
+            // `loop` with only `continue` here busy-spins GET mxv:quote (the 11-03
+            // checkpoint's infinite-GET storm).
             loop {
+                tick.tick().await;
                 match source.quote(&code).await {
                     Ok(q) if Some(q.ts) != seen => {
                         seen = Some(q.ts);

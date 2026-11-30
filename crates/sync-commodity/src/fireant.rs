@@ -66,6 +66,7 @@ pub trait FireAnt: Send + Sync {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct LoginResponse {
     #[serde(default)]
     #[allow(dead_code)]
@@ -92,8 +93,34 @@ struct HistoricalQuote {
     price_low: f64,
     #[serde(rename = "priceClose")]
     price_close: f64,
-    #[serde(rename = "totalVolume", default)]
+    // FireAnt sends whole numbers as `0.0` on some chains (SSC/LHC on 11-03), so
+    // the volume accepts any number and truncates like the broker feeds do.
+    #[serde(rename = "totalVolume", default, deserialize_with = "f64_to_i64")]
     total_volume: i64,
+}
+
+/// Accepts `0` or `0.0` for the volume: FireAnt emits floats even for integral
+/// volumes on some chains.
+fn f64_to_i64<'de, D>(deserializer: D) -> Result<i64, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let v = serde_json::Value::deserialize(deserializer)?;
+    match v {
+        serde_json::Value::Number(n) => {
+            if let Some(i) = n.as_i64() {
+                Ok(i)
+            } else {
+                n.as_f64()
+                    .map(|f| f as i64)
+                    .ok_or_else(|| serde::de::Error::custom("volume not a finite number"))
+            }
+        }
+        serde_json::Value::Null => Ok(0),
+        other => Err(serde::de::Error::custom(format!(
+            "volume not a number: {other}"
+        ))),
+    }
 }
 
 /// The production client. One instance per FireAnt account.
@@ -261,7 +288,7 @@ impl FireAnt for FireAntApi {
             let body = self.get_json(&path).await?;
             let rows: Vec<HistoricalQuote> = match serde_json::from_str(&body) {
                 Ok(v) => v,
-                Err(_) => {
+                Err(e) => {
                     // Fallback: the companion gate serves the same route for some symbols.
                     let fb_path = path.replacen(
                         self.primary_origin.as_str(),
@@ -269,7 +296,13 @@ impl FireAnt for FireAntApi {
                         1,
                     );
                     let _ = fb_path;
-                    return Err(FireAntError::Parse(snippet(&body)));
+                    // The serde message names the failing field and row — keep it
+                    // beside the body snippet (11-03: NULL price fields on the LME
+                    // chains were invisible until this said so).
+                    return Err(FireAntError::Parse(format!(
+                        "{e}; body: {}",
+                        snippet(&body)
+                    )));
                 }
             };
             Ok(rows

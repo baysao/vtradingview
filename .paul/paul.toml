@@ -17,13 +17,13 @@ phases = 1
 [phase]
 number = 11
 name = "MXV commodity feed"
-status = "planning"
-plans_completed = 2
+status = "complete"
+plans_completed = 3
 
 [loop]
-position = "APPLY"
-plan = "11-02"
-plan_path = "phases/11-mxv-commodity-feed/11-01-PLAN.md"
+position = "PHASE_COMMIT"
+plan = "11-03"
+plan_path = "phases/11-mxv-commodity-feed/11-03-SUMMARY.md"
 # The hold pair below is NOT this loop's hold: it is phase 09's owner host session
 # (DEBT-047, blocking phase-09-exit). Clear it when the observation records land in
 # 09-03-SUMMARY.md.

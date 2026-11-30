@@ -368,6 +368,30 @@ impl AppState {
     ) -> AppState {
         let sources = Arc::new(Sources::new(endpoints));
         let catalog = Catalog::new(cfg.http_port);
+        // The mxv instrument rows (11-03): the picker reads /api/instruments, so a
+        // feed absent there is invisible. Set once when the source is mounted —
+        // the mapping is pinned code, no refresh loop. Aliases join their base's
+        // instrument? No: each code is its own instrument (the picker selects a
+        // code, not a chain), with the base named in the alias's name.
+        if mxv.is_some() {
+            catalog.set_mxv(
+                sync_commodity::mapping::CHAIN_TABLE
+                    .iter()
+                    .flat_map(|c| {
+                        std::iter::once(market::instruments::MxvInstrument {
+                            code: c.code.to_string(),
+                            name: c.name.to_string(),
+                        })
+                        .chain(c.aliases.iter().map(|a| {
+                            market::instruments::MxvInstrument {
+                                code: a.to_string(),
+                                name: format!("{} ({})", c.name, c.code),
+                            }
+                        }))
+                    })
+                    .collect(),
+            );
+        }
         let bars = BarsCache::new(sources.clone());
         let clock = Clock::default();
         let limits = Limits {
