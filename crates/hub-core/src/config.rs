@@ -139,10 +139,7 @@ pub fn symbol_map_parse(spec: Option<&str>) -> Result<Vec<(String, String)>, Con
                         value: pair.to_string(),
                     });
                 }
-                Ok((
-                    pattern.trim().trim_end_matches('*').to_string(),
-                    result.trim().to_string(),
-                ))
+                Ok((pattern.trim().to_string(), result.trim().to_string()))
             })
             .collect(),
         _ => Ok(Vec::new()),
@@ -175,13 +172,13 @@ pub struct Config {
     /// symbols, no mxv subscribe, no mxv bars. Not a secret (a loopback address).
     pub redis_url: Option<String>,
     /// The symbol map rules (12-03, `HUB_SYMBOL_MAP`): comma-separated rules
-    /// `PATTERN=RESULT`. `*` in PATTERN matches any middle (one or two stars, at
-    /// the ends); `*` in RESULT substitutes the captured middle (`cry*=` would
-    /// strip the prefix, `*m=*` the suffix, `cryBTCUSD=BTCUSD` renames exactly).
-    /// Rules chain in order, each on the previous result; a non-match passes
-    /// through. Consulted before the structural rules when normalizing a
-    /// bars-cache key. Owner-editable in /etc/vtv/env — a rule never needs a
-    /// rebuild.
+    /// `PATTERN=RESULT` — the star's position in PATTERN picks the rule: a
+    /// trailing `*` strips the prefix (`frx*=`), a leading `*` the suffix
+    /// (`*m=`), no star renames exactly. RESULT may carry `*` to keep the
+    /// captured middle (`*m=*`). Rules chain in order, each on the previous
+    /// result; a non-match passes through. Consulted before the structural
+    /// rules when normalizing a bars-cache key. Owner-editable in /etc/vtv/env
+    /// — a rule never needs a rebuild.
     pub symbol_map: Vec<(String, String)>,
 }
 
