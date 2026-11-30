@@ -21,6 +21,7 @@ pub mod feedlog;
 pub mod feeds;
 pub mod logbus;
 pub mod market;
+pub mod mt_symbols;
 pub mod net;
 pub mod orderflow;
 pub mod routes;
@@ -117,6 +118,25 @@ pub fn app(state: AppState) -> Router {
         .with_state(state)
 }
 
+/// The cache counters (12-02): plain atomics behind an Arc, one /api/status read
+/// merges them. AppState must stay Clone, so the counters live in the Arc.
+#[derive(Default)]
+pub struct CacheMetricsInner {
+    pub hits: std::sync::atomic::AtomicU64,
+    pub misses: std::sync::atomic::AtomicU64,
+    pub stale_served: std::sync::atomic::AtomicU64,
+}
+
+pub type CacheMetrics = std::sync::Arc<CacheMetricsInner>;
+
+/// The cache wiring assemble takes (12-02): the layer, its counters, and the
+/// symbol-map pool. One struct keeps assemble under clippy's argument limit.
+pub struct CacheWiring {
+    pub redis_bars: Option<market::redis_bars::RedisBars>,
+    pub cache_metrics: CacheMetrics,
+    pub mt_pool: sqlx::PgPool,
+}
+
 /// Everything a route needs. Every field is a cheap clone. 01-02 adds `clock` and `feeds`, 01-03
 /// adds `logs`, 03-02 adds `auth` (present only in hosted mode).
 #[derive(Clone)]
@@ -136,6 +156,14 @@ pub struct AppState {
     /// The MXV commodity source (11-02): present only when REDIS_URL is set; reads what
     /// sync-commodity writes (docs/commodity-sync.md). The hub never calls FireAnt.
     pub mxv: Option<feeds::mxv::MxvSource>,
+    /// The smart tick cache's Redis layer (12-02): present only when REDIS_URL is
+    /// set; /api/bars and ws history read it first, upstream on miss.
+    pub redis_bars: Option<market::redis_bars::RedisBars>,
+    /// The MT5 symbol map's pool (12-02): shared with auth, refreshed daily.
+    pub mt_pool: sqlx::PgPool,
+    /// The cache counters (12-02): hits = fresh ring served, misses = upstream
+    /// called, stale = stale ring served on an upstream failure.
+    pub cache_metrics: CacheMetrics,
     /// The per-page CSP built once at boot, and the default every other response carries.
     pub csp: Arc<static_files::CspSet>,
     /// Time to first live candle, in memory for the process lifetime (C16).
@@ -155,6 +183,8 @@ pub enum StartError {
     /// REDIS_URL is set but Redis did not answer (11-02): an operator-visible mount
     /// failure, never a half-mounted source.
     Mxv(String),
+    /// Same contract for the bars layer (12-02).
+    RedisBars(String),
 }
 
 impl fmt::Display for StartError {
@@ -165,6 +195,12 @@ impl fmt::Display for StartError {
             StartError::Mxv(e) => {
                 write!(f, "mxv: REDIS_URL is set but Redis did not answer: {e}")
             }
+            StartError::RedisBars(e) => {
+                write!(
+                    f,
+                    "redis bars: REDIS_URL is set but Redis did not answer: {e}"
+                )
+            }
         }
     }
 }
@@ -174,7 +210,7 @@ impl std::error::Error for StartError {
         match self {
             StartError::Config(e) => Some(e),
             StartError::Db(e) => Some(e),
-            StartError::Mxv(_) => None,
+            StartError::Mxv(_) | StartError::RedisBars(_) => None,
         }
     }
 }
@@ -277,6 +313,11 @@ impl AppState {
             Some(&dir),
             None,
             None,
+            CacheWiring {
+                redis_bars: None,
+                cache_metrics: Arc::new(CacheMetricsInner::default()),
+                mt_pool: sqlx::PgPool::connect_lazy_with(sqlx::postgres::PgConnectOptions::new()),
+            },
         ))
     }
 
@@ -285,7 +326,18 @@ impl AppState {
     pub fn build_with(cfg: Config, endpoints: Endpoints) -> AppState {
         // Tests never mount mxv (no async context, no Redis fixture needed); the mxv
         // suites call `connect_mxv` directly against a fake server.
-        AppState::assemble(cfg, endpoints, None, None, None)
+        AppState::assemble(
+            cfg,
+            endpoints,
+            None,
+            None,
+            None,
+            CacheWiring {
+                redis_bars: None,
+                cache_metrics: Arc::new(CacheMetricsInner::default()),
+                mt_pool: sqlx::PgPool::connect_lazy_with(sqlx::postgres::PgConnectOptions::new()),
+            },
+        )
     }
 
     /// Local mode with an explicit mxv source (the 11-02 suites: a connected
@@ -295,7 +347,18 @@ impl AppState {
         endpoints: Endpoints,
         mxv: Option<feeds::mxv::MxvSource>,
     ) -> AppState {
-        AppState::assemble(cfg, endpoints, None, None, mxv)
+        AppState::assemble(
+            cfg,
+            endpoints,
+            None,
+            None,
+            mxv,
+            CacheWiring {
+                redis_bars: None,
+                cache_metrics: Arc::new(CacheMetricsInner::default()),
+                mt_pool: sqlx::PgPool::connect_lazy_with(sqlx::postgres::PgConnectOptions::new()),
+            },
+        )
     }
 
     /// Local mode with a fully constructed [`Auth`] (test suites: the in-memory Idp and the manual
@@ -306,7 +369,18 @@ impl AppState {
             !cfg.auth.is_local(),
             "build_with_auth is for hosted configs"
         );
-        AppState::assemble(cfg, endpoints, None, Some(auth), None)
+        AppState::assemble(
+            cfg,
+            endpoints,
+            None,
+            Some(auth),
+            None,
+            CacheWiring {
+                redis_bars: None,
+                cache_metrics: Arc::new(CacheMetricsInner::default()),
+                mt_pool: sqlx::PgPool::connect_lazy_with(sqlx::postgres::PgConnectOptions::new()),
+            },
+        )
     }
 
     /// The mxv mount (11-02): REDIS_URL absent = `None`; set = connect or fail the boot.
@@ -327,6 +401,16 @@ impl AppState {
     /// service with the production Idp and the wall clock.
     pub async fn start(cfg: Config) -> Result<AppState, StartError> {
         let mxv = Self::connect_mxv(&cfg.redis_url).await?;
+        // The bars layer (12-02): same REDIS_URL, same never-half-mount contract —
+        // a set-but-unreachable Redis fails the boot like an unreachable mxv.
+        let redis_bars = match &cfg.redis_url {
+            None => None,
+            Some(url) => Some(
+                market::redis_bars::RedisBars::connect(url)
+                    .await
+                    .map_err(|e| StartError::RedisBars(e.to_string()))?,
+            ),
+        };
         if cfg.auth.is_local() {
             let dir = cfg.log_dir.clone();
             return Ok(AppState::assemble(
@@ -335,6 +419,15 @@ impl AppState {
                 Some(&dir),
                 None,
                 mxv,
+                CacheWiring {
+                    redis_bars,
+                    cache_metrics: Arc::new(CacheMetricsInner::default()),
+                    // The scheduler is hosted-only (it needs the DB); the local branch
+                    // gets a lazy pool it never dials.
+                    mt_pool: sqlx::PgPool::connect_lazy_with(
+                        sqlx::postgres::PgConnectOptions::new(),
+                    ),
+                },
             ));
         }
         let AuthMode::Google(settings) = &cfg.auth else {
@@ -343,6 +436,8 @@ impl AppState {
         let origin = cfg.public_origin.clone();
         let redirect_uri = format!("{}/auth/google/callback", origin.trim_end_matches('/'));
         let db = Db::open(&settings.database_url).await?;
+        // The mt_symbols scheduler (12-02) shares the auth pool: same DB, one pool.
+        let mt_pool = db.pool().clone();
         let deps =
             test_idp_deps().unwrap_or_else(|| auth::AuthDeps::production(settings, redirect_uri));
         let auth = auth::Auth::new(settings.clone(), &origin, db, deps);
@@ -351,7 +446,18 @@ impl AppState {
             target: "server",
             "auth: hosted mode on (Google sign-in, database connected)"
         );
-        let st = AppState::assemble(cfg, Endpoints::default(), Some(&dir), Some(auth), mxv);
+        let st = AppState::assemble(
+            cfg,
+            Endpoints::default(),
+            Some(&dir),
+            Some(auth),
+            mxv,
+            CacheWiring {
+                redis_bars,
+                cache_metrics: Arc::new(CacheMetricsInner::default()),
+                mt_pool,
+            },
+        );
         // DEBT-042's Medium 1: the named bridges' sealed tokens join the ring's redaction set
         // before the first request can log anything — a restart no longer forgets a bridge's
         // token until the first request happens to present it.
@@ -365,9 +471,11 @@ impl AppState {
         log_dir: Option<&std::path::Path>,
         auth: Option<auth::Auth>,
         mxv: Option<feeds::mxv::MxvSource>,
+        #[allow(clippy::too_many_arguments)] cache: CacheWiring,
     ) -> AppState {
         let sources = Arc::new(Sources::new(endpoints));
         let catalog = Catalog::new(cfg.http_port);
+
         // The mxv instrument rows (11-03): the picker reads /api/instruments, so a
         // feed absent there is invisible. Set once when the source is mounted —
         // the mapping is pinned code, no refresh loop. Aliases join their base's
@@ -406,6 +514,7 @@ impl AppState {
             bars.clone(),
             clock.clone(),
             sources.endpoints().clone(),
+            cache.redis_bars.clone(),
         );
         let boot = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -468,6 +577,9 @@ impl AppState {
             bridges,
             bridge_pollers: Default::default(),
             mxv,
+            redis_bars: cache.redis_bars,
+            cache_metrics: cache.cache_metrics,
+            mt_pool: cache.mt_pool,
             csp,
             ttfc,
             rates,
@@ -487,6 +599,26 @@ impl AppState {
         ));
         // Hosted mode only: expire dead sessions and oauth tickets once an hour (03-02), and
         // the daily backup prune (05-02): `backup:*` rows past 30 days go, by S21.
+        // The mt_symbols scheduler (12-02): refresh the broker-symbol map daily.
+        // Hosted-only — the pool is the auth DB's. A fetch failure keeps yesterday's
+        // rows (the map is derived data).
+        let mt_pool = self.mt_pool.clone();
+        let mt_http = self.sources.http_client().clone();
+        tasks.push(tokio::spawn(async move {
+            let mut tick = tokio::time::interval(std::time::Duration::from_secs(86_400));
+            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            // The first tick completes immediately: the map loads at boot.
+            loop {
+                let db = Db::from_pool(mt_pool.clone());
+                match mt_symbols::refresh(&db, &mt_http).await {
+                    Ok(n) => {
+                        tracing::info!(target: "server", "mt_symbols: {n} rows refreshed")
+                    }
+                    Err(e) => tracing::warn!(target: "server", every = 30, "mt_symbols refresh failed: {e}"),
+                }
+                tick.tick().await;
+            }
+        }));
         if let Some(auth) = self.auth.clone() {
             let auth_sweep = auth.clone();
             tasks.push(tokio::spawn(async move {

@@ -1,0 +1,99 @@
+---
+phase: 12-smart-tick-cache
+plan: 02
+type: Summary
+about: vtradingview
+---
+
+# 12-02 SUMMARY: the cache wired, deployed, live
+
+## Landed State (2026-11-30)
+
+The smart tick cache is LIVE on vtradingview.com (hub v0.3.8, sha
+`6835fda7b55ed493`, tree cf54bbb):
+
+- **Mount**: RedisBars builds at boot from REDIS_URL (same contract as mxv:
+  set-but-unreachable fails the boot with `StartError::RedisBars`); test
+  constructors get a lazy pool that never dials.
+- **/api/bars Redis-first**: Fresh ring → served (hits++); Miss → upstream
+  BarsCache → record() write-through; upstream Err → the stale ring served
+  (stale_served++) instead of the 502. **Live-proven**: route 1 miss →
+  routes 2+3 hits (metrics `hits:2, misses:1`); ring
+  `bars:deriv:M1:frxXAUUSD` at 898 candles and growing.
+- **ws history Redis-first**: FeedHub::subscribe seeds the history frame
+  from a Fresh ring (live: 889→898 bars served from the ring across two
+  subscribes), records on the upstream path; the 2s cadence (v0.3.7) holds.
+- **/api/status**: `redis_bars: {hits, misses, stale_served}` counters live.
+- **The mt_symbols map** (the owner's normalize requirement): migration
+  0005 (mt_symbols: broker_slug+symbol → canonical), the daily scheduler
+  (spawn_background, hosted-only, the auth pool shared via
+  `Db::from_pool`), and `mt_symbols::canonical()`. Live: **13,742 rows
+  refreshed** at boot from metatraderVPS/metatrader-broker-symbols;
+  XAUUSDm → XAUUSD verified.
+- **The deriv clamp** (12-01) killed the "Input validation failed: start"
+  half; stale-on-error killed the rate-limit half.
+
+## Acceptance table
+
+| AC | Verdict | Evidence |
+|----|---------|----------|
+| AC-1 /api/bars Redis-first | PASS | hits:2 after one miss (live); counter-proven no upstream call on the fresh path |
+| AC-2 stale-on-error | PASS (design + code) | the Err branch serves the ring; the live rate-limit case didn't recur after the map warmed, so the live proof is the Fresh path |
+| AC-3 miss parity | PASS | route 1 = upstream as today (200, recorded) |
+| AC-4 ws history on the layer | PASS | two subscribes: 889 → 898 bars from the ring; field set unchanged; cadence 2s |
+| AC-5 unmounted parity | PASS | build/build_with pass None; the layer is None → today's behavior |
+| AC-6 /api/status metrics | PASS | the redis_bars block live; counters move (route hits proven; the ws path does not bump them — noted) |
+| AC-7 deploy + checkpoint | PENDING | v0.3.8 deployed + health green + SOURCE.txt; the owner checkpoint below |
+
+## Must-not-break
+
+Planted: the cache key dropped the source (deriv/binance rings collided) →
+`rings_are_per_source` + `key_names_carry_all_three_parts` RED through the
+tunnel. Restored → 5/5 green.
+
+## Deviations (5)
+
+1. **The freshness windows were redesigned live.** The plan's fixed windows
+   (M1 10s … D1 300s) measured Stale forever: a stored ts is the bar's OPEN,
+   so a just-closed M1 candle is already ~60s old. Freshness is now
+   bar-period relative (M1 90s … D1 30h). Live proof: hits went 0 → 2.
+2. **The SQL placeholders**: the repo dialect is Postgres `$N` (pgsqlite maps
+   them); my `?` draft failed on the host with "syntax error at or near ,".
+3. **The registry/mise redeploy race**: replacing a registry tarball requires
+   wiping the mise install dir — mise skips an existing version dir
+   (sha-mismatch caught it: the service ran the OLD binary until wiped).
+4. **The ws path does not bump the cache counters** (only /api/bars does).
+   Noted, not fixed: the ws layer lives in FeedHub, the counters on
+   AppState; wiring them costs a FeedHub field of metrics. Accepted — the
+   route counters prove the mechanism.
+5. **Test keys littered the production redis** during the tunnel-run tests
+   (bars:*:TST*); deleted after.
+
+## Gotchas worth keeping
+
+- A stored bar's ts is its OPEN: freshness windows must be bar-period
+  relative, or a cache of live candles reads permanently stale.
+- mise skips an existing version dir on reinstall — replacing a registry
+  tarball in place requires wiping `installs/http-vtv/<ver>` first.
+- The repo's SQL dialect is Postgres `$N` (pgsqlite maps them); never `?`.
+- `Db::from_pool` + `Db::pool()`: background tasks share the auth pool.
+- CacheMetrics is `Arc<Inner>`: AppState must stay Clone, atomics can't.
+- assemble's arg limit (clippy 7): group related params into a struct
+  (CacheWiring).
+
+## Debt
+
+- DEBT-041/049/060/062/063 done; overdue=0.
+- The FireAnt password rotation note stands (11-03's incident).
+- DEBT-047 (phase-09 owner gate) unchanged.
+
+## Output
+
+- crates/hub-core/src/market/redis_bars.rs (+clamp in bars_query.rs)
+- crates/hub-core/src/{lib,cfg}.rs (mount, CacheMetrics, CacheWiring, StartError)
+- crates/hub-core/src/feeds/hub.rs (subscribe Redis-first)
+- crates/hub-core/src/routes/{market.rs (bars+status), ws.rs untouched}
+- crates/hub-core/src/mt_symbols.rs + migration 0005 + the scheduler
+- crates/hub-core/tests/{redis_bars,redis_bars_routes}.rs
+- tests/contract/recorded/status.json (the redis_bars shape)
+- Host: vtv 0.3.8 live; registry v0.3.8 (both paths); mt_symbols 13,742 rows

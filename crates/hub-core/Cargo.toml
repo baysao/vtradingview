@@ -12,6 +12,7 @@ hub-types.workspace = true
 # client rides here too (the hub reads what sync-commodity writes; docs/commodity-sync.md).
 sync-commodity = { path = "../sync-commodity" }
 redis = { version = "0.27", default-features = false, features = ["tokio-comp", "connection-manager"] }
+csv = "1.3"
 axum.workspace = true
 tokio.workspace = true
 tower.workspace = true

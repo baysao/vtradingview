@@ -17,13 +17,13 @@ phases = 1
 [phase]
 number = 12
 name = "Smart tick cache"
-status = "planning"
-plans_completed = 0
+status = "applying"
+plans_completed = 2
 
 [loop]
-position = "PLAN"
-plan = "12-01"
-plan_path = "phases/12-smart-tick-cache/12-01-PLAN.md"
+position = "UNIFY"
+plan = "12-02"
+plan_path = "phases/12-smart-tick-cache/12-02-SUMMARY.md"
 # The hold pair below is NOT this loop's hold: it is phase 09's owner host session
 # (DEBT-047, blocking phase-09-exit). Clear it when the observation records land in
 # 09-03-SUMMARY.md.
@@ -35,4 +35,4 @@ groom = true
 
 [stats]
 total_plans = 35
-last_activity = "2026-11-30T20:30:00+07:00"
+last_activity = "2026-12-01T00:55:00+07:00"

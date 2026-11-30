@@ -53,10 +53,10 @@ impl BarsQuery {
         limit: i64,
         to_ms: Option<i64>,
     ) -> BarsQuery {
-        let limit = match source {
-            Source::Binance | Source::Bybit => limit.min(1000),
-            Source::Deriv => limit,
-        };
+        // Every source clamps at 1,000: Deriv's ticks_history rejects larger
+        // counts with "Input validation failed: start" (the cryETHUSD 502 class,
+        // 12-01), and the other two APIs return at most 1,000 rows anyway.
+        let limit = limit.min(1000);
         BarsQuery {
             source,
             symbol,
@@ -96,13 +96,15 @@ mod tests {
         let a = q(&[("symbol", "BTCUSD"), ("limit", "5000")]).unwrap();
         let b = q(&[("symbol", "btcusdt"), ("limit", "1000")]).unwrap();
         assert_eq!(a, b);
+        // 12-01: deriv clamps like the others (the "Input validation failed:
+        // start" 502 class).
         let deriv = q(&[
             ("source", "deriv"),
             ("symbol", "frxXAUUSD"),
             ("limit", "5000"),
         ])
         .unwrap();
-        assert_eq!(deriv.limit, 5000);
+        assert_eq!(deriv.limit, 1000);
     }
 
     #[test]
@@ -113,5 +115,23 @@ mod tests {
         );
         assert_eq!(q(&[("to", "")]).unwrap().to_ms, None);
         assert!(q(&[("limit", "abc")]).is_err());
+    }
+}
+
+#[cfg(test)]
+mod clamp_tests {
+    use super::*;
+    use hub_types::market::Source;
+
+    #[test]
+    fn deriv_limit_clamps_at_1000() {
+        let mut p = std::collections::HashMap::new();
+        p.insert("symbol".to_string(), "cryETHUSD".to_string());
+        p.insert("tf".to_string(), "D1".to_string());
+        p.insert("limit".to_string(), "10000".to_string());
+        p.insert("source".to_string(), "deriv".to_string());
+        let q = BarsQuery::from_params(&p).expect("parses");
+        assert_eq!(q.source, Source::Deriv);
+        assert_eq!(q.limit, 1000, "the raw 10000 never reaches Deriv");
     }
 }

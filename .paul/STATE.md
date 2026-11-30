@@ -48,11 +48,22 @@ PLAN ──▶ APPLY ──▶ UNIFY
 
 ## Session Continuity
 
-Last session: 2026-11-30 (phase-12 planning: CONTEXT.md + 12-01 + 12-02 PLANs)
-Stopped at: both phase-12 plans written; session_reset=plan fires
-Next action: /paul:apply .paul/phases/12-smart-tick-cache/12-01-PLAN.md
-  (the Redis bars layer; 12-02 wires + deploys + checkpoints)
-Resume file: .paul/phases/12-smart-tick-cache/12-01-PLAN.md
+Last session: 2026-11-30/12-01 (phase-12 applied end to end: 12-01 + 12-02,
+deployed v0.3.8, live-verified)
+Stopped at: 12-02 applied + deployed + live-verified (cache hits proven:
+hits:2/misses:1 after one miss; ws ring 889→898; mt_symbols 13,742 rows);
+12-02-SUMMARY written (5 deviations). The owner checkpoint is next.
+Next action: the owner opens https://vtradingview.com, charts frxXAUUSD or
+  SSC (candles from the ring; redis MONITOR calm) → "approved" →
+  /paul:unify 12-01 + 12-02 → the phase-12 close (the phase commit).
+Resume file: .paul/phases/12-smart-tick-cache/12-02-SUMMARY.md
+Resume context:
+- The freshness windows are bar-period relative (a stored ts is the bar's
+  OPEN): M1 90s … D1 30h. The plan's fixed windows read Stale forever.
+- mise skips an existing version dir: replacing a registry tarball needs the
+  install dir wiped (sha-mismatch caught the service running the old binary).
+- The ws path does not bump the cache counters (only /api/bars does); noted.
+- Test keys bars:*:TST* were cleaned from the production redis.
 Resume context:
 - The owner's three decisions: all sources cached; Redis-first reads (upstream
   on miss/expiry only); per-key caps sized by tf. Plus stale-on-error,

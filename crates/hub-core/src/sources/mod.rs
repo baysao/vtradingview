@@ -58,6 +58,11 @@ pub struct Sources {
 }
 
 impl Sources {
+    /// The shared client, for background fetches (the mt_symbols scheduler).
+    pub fn http_client(&self) -> &reqwest::Client {
+        &self.http
+    }
+
     pub fn new(endpoints: Endpoints) -> Sources {
         let http = reqwest::Client::builder()
             .timeout(Duration::from_secs(15))

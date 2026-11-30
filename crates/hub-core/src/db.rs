@@ -51,6 +51,12 @@ pub const MIGRATIONS: &[Migration] = &[
         up: include_str!("../migrations/0004_pairing.up.sql"),
         down: include_str!("../migrations/0004_pairing.down.sql"),
     },
+    Migration {
+        version: 5,
+        name: "mt_symbols",
+        up: include_str!("../migrations/0005_mt_symbols.up.sql"),
+        down: include_str!("../migrations/0005_mt_symbols.down.sql"),
+    },
 ];
 
 /// M1: created only after M2 failed with a missing table.
@@ -177,8 +183,14 @@ impl Db {
         Ok(Db(pool))
     }
 
-    #[allow(dead_code)] // the auth store reads through it (03-02)
-    pub(crate) fn pool(&self) -> &PgPool {
+    /// Wraps an existing pool (the mt_symbols scheduler shares the auth pool).
+    pub fn from_pool(pool: PgPool) -> Db {
+        Db(pool)
+    }
+
+    pub fn pool(&self) -> &PgPool {
+        // The auth store (03-02) and the mt_symbols scheduler (12-02) read through it.
+
         &self.0
     }
 

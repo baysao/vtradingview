@@ -1,0 +1,198 @@
+//! The smart tick cache's Redis layer (phase 12): every bar the hub touches lands
+//! here keyed `bars:{source}:{tf}:{symbol}`, and reads serve the ring when fresh
+//! enough — an upstream rate limit or outage degrades to slightly-old candles,
+//! never a 502.
+//!
+//! Semantics (the v0.1.2 accumulate pattern, generalized):
+//! - `record` dedupes by the last stored ts and appends only newer candles, then
+//!   LTRIMs to the tf's cap. A DEL would erase history; there is none.
+//! - `read` returns Fresh (newest bar inside the tf's freshness window), Stale
+//!   (a ring exists but aged out), or Miss (nothing stored).
+//! - Freshness thresholds and caps are tunable consts, pinned by this plan and
+//!   adjusted against real traffic.
+//!
+//! `REDIS_URL` absent = the layer does not mount (routes behave as today).
+
+use hub_types::market::{Bar, Tf};
+use redis::aio::ConnectionManager;
+use redis::AsyncCommands;
+
+/// One stored candle ({ts,o,h,l,c,v} — the same shape sync-commodity writes).
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct StoredCandle {
+    pub ts: i64,
+    pub o: f64,
+    pub h: f64,
+    pub l: f64,
+    pub c: f64,
+    pub v: f64,
+}
+
+/// The tf-keyed tuning table (11-03's CONTEXT: caps sized by tf, "smart sizing").
+pub fn fresh_ttl(tf: Tf) -> std::time::Duration {
+    // Freshness is relative to the tf's own candle length: a stored bar's ts is its
+    // OPEN, so a just-closed M1 candle is already ~60s old the moment it lands. The
+    // window must span a bar period plus slop, or the ring reads Stale forever and
+    // the cache never hits (measured live on deriv M1, 12-02).
+    match tf {
+        Tf::M1 => std::time::Duration::from_secs(90),
+        Tf::M5 => std::time::Duration::from_secs(7 * 60),
+        Tf::M15 => std::time::Duration::from_secs(20 * 60),
+        Tf::M30 => std::time::Duration::from_secs(40 * 60),
+        Tf::H1 => std::time::Duration::from_secs(80 * 60),
+        Tf::H4 => std::time::Duration::from_secs(5 * 3600),
+        Tf::D1 => std::time::Duration::from_secs(30 * 3600),
+    }
+}
+
+pub fn cap(tf: Tf) -> i64 {
+    match tf {
+        Tf::M1 | Tf::M5 => 5_000,
+        Tf::M15 | Tf::M30 | Tf::H1 => 2_000,
+        Tf::H4 | Tf::D1 => 500,
+    }
+}
+
+/// The cached-read outcome: Fresh within the window, Stale once it passes, Miss
+/// when nothing is stored.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ReadOutcome {
+    Fresh(Vec<Bar>),
+    Stale(Vec<Bar>),
+    Miss,
+}
+
+/// The Redis-backed bars cache. Cheap to clone (a connection manager reconnects
+/// itself).
+#[derive(Clone)]
+pub struct RedisBars {
+    pub conn: ConnectionManager,
+    /// Test-only cap override: a unit test cannot push 5,000 candles to prove the
+    /// eviction order, so the constructor takes the cap the tests exercise with.
+    cap_override: Option<i64>,
+}
+
+impl RedisBars {
+    /// Connects eagerly; a failure here is a boot failure (same contract as
+    /// MxvSource: never half-mount).
+    pub async fn connect(url: &str) -> Result<Self, redis::RedisError> {
+        let client = redis::Client::open(url)?;
+        Ok(Self {
+            conn: client.get_connection_manager().await?,
+            cap_override: None,
+        })
+    }
+
+    /// The test constructor: the same layer with a small cap so eviction is
+    /// observable without 5,000 records.
+    pub fn with_cap(conn: ConnectionManager, cap: i64) -> Self {
+        Self {
+            conn,
+            cap_override: Some(cap),
+        }
+    }
+
+    fn cap_of(&self, tf: Tf) -> i64 {
+        self.cap_override.unwrap_or_else(|| cap(tf))
+    }
+
+    pub fn key(source: &str, tf: Tf, symbol: &str) -> String {
+        format!("bars:{source}:{}:{symbol}", tf.as_str())
+    }
+
+    /// Appends only candles newer than the last stored ts (the accumulate rule),
+    /// then trims to the cap. An all-overlap call is a no-op.
+    pub async fn record(
+        &self,
+        source: &str,
+        tf: Tf,
+        symbol: &str,
+        bars: &[Bar],
+    ) -> Result<(), redis::RedisError> {
+        if bars.is_empty() {
+            return Ok(());
+        }
+        let key = Self::key(source, tf, symbol);
+        let mut conn = self.conn.clone();
+        let last_ts: Option<i64> = redis::cmd("LINDEX")
+            .arg(&key)
+            .arg(-1)
+            .query_async::<Option<String>>(&mut conn)
+            .await
+            .ok()
+            .flatten()
+            .and_then(|j| serde_json::from_str::<StoredCandle>(&j).ok().map(|c| c.ts));
+        let skip = match last_ts {
+            Some(ts) => bars.iter().take_while(|b| b.time <= ts).count(),
+            None => 0,
+        };
+        if skip >= bars.len() {
+            return Ok(());
+        }
+        let fresh: Vec<String> = bars[skip..]
+            .iter()
+            .map(|b| {
+                serde_json::to_string(&StoredCandle {
+                    ts: b.time,
+                    o: b.open,
+                    h: b.high,
+                    l: b.low,
+                    c: b.close,
+                    v: b.volume,
+                })
+                .unwrap_or_default()
+            })
+            .collect();
+        let cap = self.cap_of(tf);
+        redis::pipe()
+            .cmd("RPUSH")
+            .arg(&key)
+            .arg(&fresh)
+            .ignore()
+            .cmd("LTRIM")
+            .arg(&key)
+            .arg(-cap)
+            .arg(-1)
+            .ignore()
+            .query_async::<()>(&mut conn)
+            .await
+    }
+
+    /// Reads the ring: Fresh within the tf window, Stale once aged, Miss when
+    /// nothing is stored. Bars come back oldest-first (the wire shape).
+    pub async fn read(&self, source: &str, tf: Tf, symbol: &str) -> Result<ReadOutcome, String> {
+        let key = Self::key(source, tf, symbol);
+        let mut conn = self.conn.clone();
+        let raw: Vec<String> = conn
+            .lrange(&key, 0, -1)
+            .await
+            .map_err(|e| format!("redis bars read failed: {e}"))?;
+        if raw.is_empty() {
+            return Ok(ReadOutcome::Miss);
+        }
+        let mut bars = Vec::with_capacity(raw.len());
+        for j in &raw {
+            let c: StoredCandle =
+                serde_json::from_str(j).map_err(|e| format!("stored bar did not parse: {e}"))?;
+            bars.push(Bar {
+                time: c.ts,
+                open: c.o,
+                high: c.h,
+                low: c.l,
+                close: c.c,
+                volume: c.v,
+            });
+        }
+        let newest = bars.last().map(|b| b.time).unwrap_or_default();
+        let age = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0)
+            - newest;
+        if age <= fresh_ttl(tf).as_secs() as i64 {
+            Ok(ReadOutcome::Fresh(bars))
+        } else {
+            Ok(ReadOutcome::Stale(bars))
+        }
+    }
+}

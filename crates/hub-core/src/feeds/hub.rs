@@ -39,6 +39,8 @@ pub struct FeedHub {
 struct Inner {
     state: Mutex<HubState>,
     bars: BarsCache,
+    /// The smart tick cache (12-02): present iff REDIS_URL was set at boot.
+    redis_bars: Option<crate::market::redis_bars::RedisBars>,
     clock: Clock,
     endpoints: Endpoints,
 }
@@ -52,11 +54,18 @@ pub fn frame(msg: &ServerMsg) -> Frame {
 }
 
 impl FeedHub {
-    pub fn new(limits: Limits, bars: BarsCache, clock: Clock, endpoints: Endpoints) -> FeedHub {
+    pub fn new(
+        limits: Limits,
+        bars: BarsCache,
+        clock: Clock,
+        endpoints: Endpoints,
+        redis_bars: Option<crate::market::redis_bars::RedisBars>,
+    ) -> FeedHub {
         FeedHub {
             inner: Arc::new(Inner {
                 state: Mutex::new(HubState::new(limits)),
                 bars,
+                redis_bars,
                 clock,
                 endpoints,
             }),
@@ -97,12 +106,58 @@ impl FeedHub {
             Freshness::Fresh
         };
         let q = BarsQuery::new(source, ticker.clone(), want.tf, 1000, None);
+        // The smart tick cache (12-02): a Fresh ring seeds the chart without the
+        // upstream; a Miss goes upstream and records back into the ring.
+        if let Some(layer) = &self.inner.redis_bars {
+            if let Ok(crate::market::redis_bars::ReadOutcome::Fresh(ring)) =
+                layer.read(source.as_str(), want.tf, ticker.as_str()).await
+            {
+                let plan = sources::live_plan(&key, &self.inner.endpoints);
+                let joined = self.lock().join(
+                    &key,
+                    plan.rules,
+                    want.tf,
+                    ring.last().copied(),
+                    Instant::now(),
+                )?;
+                if let Some(start) = joined.start {
+                    let hub = self.clone();
+                    tokio::spawn(upstream::run(hub, start, plan));
+                    tracing::info!(target: "feed", src = %source, "{key}: upstream opened (cache seed)");
+                }
+                let symbol = match source {
+                    Source::Binance => ticker.as_str().to_string(),
+                    Source::Bybit | Source::Deriv => want.symbol.clone(),
+                };
+                let history = frame(&ServerMsg::History {
+                    bars: ring,
+                    source: source.as_str().to_string(),
+                    symbol,
+                    tf: want.tf.as_str().to_string(),
+                });
+                return Ok(Subscription {
+                    hub: self.clone(),
+                    key,
+                    epoch: joined.epoch,
+                    tf: want.tf,
+                    rx: joined.rx,
+                    history: Some(history),
+                    notice: joined.notice,
+                });
+            }
+        }
         let bars = self
             .inner
             .bars
             .get(&q, fresh)
             .await
             .map_err(|e| history_err(e.0))?;
+        if let Some(layer) = &self.inner.redis_bars {
+            layer
+                .record(source.as_str(), want.tf, ticker.as_str(), &bars)
+                .await
+                .ok();
+        }
         let plan = sources::live_plan(&key, &self.inner.endpoints);
         let joined = self.lock().join(
             &key,

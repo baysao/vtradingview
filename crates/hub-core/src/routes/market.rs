@@ -20,7 +20,20 @@ use std::collections::HashMap;
 use uuid::Uuid;
 
 pub async fn status(State(st): State<AppState>) -> Response {
-    json_ok(&st.catalog.status())
+    // The cache counters (12-02) ride the status body when the layer is mounted.
+    let mut body = serde_json::to_value(st.catalog.status()).unwrap_or_default();
+    if let Some(obj) = body.as_object_mut() {
+        let cm = &st.cache_metrics;
+        obj.insert(
+            "redis_bars".to_string(),
+            serde_json::json!({
+                "hits": cm.hits.load(std::sync::atomic::Ordering::Relaxed),
+                "misses": cm.misses.load(std::sync::atomic::Ordering::Relaxed),
+                "stale_served": cm.stale_served.load(std::sync::atomic::Ordering::Relaxed),
+            }),
+        );
+    }
+    json_ok(&body)
 }
 
 /// `GET /api/symbols`: today's anonymous body when there is nothing to merge (G1, byte for
@@ -118,10 +131,47 @@ pub async fn bars(
         Ok(q) => q,
         Err(e) => return api_error(StatusCode::BAD_GATEWAY, &e.0),
     };
+    // The smart tick cache (12-02): a fresh ring answers without the upstream; an
+    // upstream failure serves the stale ring instead of the 502; a successful fetch
+    // records into the ring (write-through).
+    if let Some(layer) = &st.redis_bars {
+        match layer.read(q.source.as_str(), q.tf, q.symbol.as_str()).await {
+            Ok(crate::market::redis_bars::ReadOutcome::Fresh(bars)) => {
+                st.cache_metrics
+                    .hits
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                return json_ok(&bars);
+            }
+            _ => {
+                st.cache_metrics
+                    .misses
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            } // Stale/Miss fall through to the upstream path below.
+        }
+    }
     match st.bars.get(&q, Freshness::Cached).await {
-        Ok(bars) => json_ok(&*bars),
+        Ok(bars) => {
+            if let Some(layer) = &st.redis_bars {
+                layer
+                    .record(q.source.as_str(), q.tf, q.symbol.as_str(), &bars)
+                    .await
+                    .ok();
+            }
+            json_ok(&*bars)
+        }
         Err(e) => {
             tracing::warn!(target: "server", every = 30, "{} {} {}: bars request failed: {}", q.source, q.symbol, q.tf, e);
+            // Stale-on-error (12-02): an aged ring is better than a 502.
+            if let Some(layer) = &st.redis_bars {
+                if let Ok(crate::market::redis_bars::ReadOutcome::Stale(bars)) =
+                    layer.read(q.source.as_str(), q.tf, q.symbol.as_str()).await
+                {
+                    st.cache_metrics
+                        .stale_served
+                        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    return json_ok(&bars);
+                }
+            }
             api_error(StatusCode::BAD_GATEWAY, &e.0)
         }
     }

@@ -7,6 +7,7 @@ pub mod bars_query;
 pub mod candles;
 pub mod feed_health;
 pub mod instruments;
+pub mod redis_bars;
 pub mod ticker;
 
 pub use bars_query::BarsQuery;
