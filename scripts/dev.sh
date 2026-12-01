@@ -1,18 +1,20 @@
 #!/usr/bin/env bash
 # TradeX dev runner.
 #
-# `dev [svc...]` runs the Procfile's services one after another in this shell (mise run dev uses
-# it). Each Procfile line calls `scripts/dev.sh _svc <name>`, which builds and runs that one
-# service in the foreground. The Procfile lines start with plain `bash`; `dev` puts this bash
-# first on PATH.
+# `dev [svc...]` runs the services side by side in this shell (mise run dev uses it). Each service
+# is `scripts/dev.sh _svc <name>`, which builds and runs that one service in the foreground. The
+# service list is ALL_SERVICES below (the old Procfile is gone; mise.toml [tasks."dev:*"] is the
+# entry surface).
 #
-#   bash scripts/dev.sh dev          # every service in the Procfile (db, hub)
+#   bash scripts/dev.sh dev          # every service (db, redis, hub)
 #   bash scripts/dev.sh run hub      # one service in the foreground (no group)
-#   bash scripts/dev.sh _svc hub     # what the Procfile calls
+#   bash scripts/dev.sh _svc hub     # what the mise tasks call
 #
 # hub: `cargo build -p hub-server`, then target/debug/hub-server on 127.0.0.1:${HUB_HTTP_PORT:-8770}.
 # It refuses to start when that port is taken (the Python hub, or another hub-server).
-# db: pgsqlite (PGSQLITE_BIN, default ~/.local/bin/pgsqlite) over data/vtv.db on
+# redis: the mise-managed redis-server (mise.toml [tools]) on 127.0.0.1:${REDIS_PORT:-16379};
+# the hub mounts mxv + biquote when REDIS_URL points at it (no tunnel).
+# db: pgsqlite (mise github:baysao/pgsqlite, else PGSQLITE_BIN) over data/vtv.db on
 # 127.0.0.1:${PGSQLITE_PORT:-55432}. Only hub-server with AUTH_ENABLED=true uses it (D-011).
 # tunnel: cloudflared with ops/cloudflared.yml (production only; idles with a message when
 # cloudflared is not installed locally).
@@ -20,9 +22,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PROCFILE="$ROOT/Procfile"
 LOG_DIR="$ROOT/.dev/logs"
-ALL_SERVICES=(db hub tunnel)
+ALL_SERVICES=(db redis hub tunnel)
 
 case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*) EXE=".exe" ;;
@@ -40,20 +41,23 @@ port_busy() {
 }
 
 svc_known() {
-  case "$1" in db|hub|tunnel) return 0 ;; *) return 1 ;; esac
+  case "$1" in db|redis|hub|tunnel) return 0 ;; *) return 1 ;; esac
 }
 
 svc_port() {
   case "$1" in
-    db)  echo "${PGSQLITE_PORT:-55432}" ;;
-    hub) echo "${HUB_HTTP_PORT:-8770}" ;;
-    *)   echo 0 ;;
+    db)    echo "${PGSQLITE_PORT:-55432}" ;;
+    redis) echo "${REDIS_PORT:-16379}" ;;
+    hub)   echo "${HUB_HTTP_PORT:-8770}" ;;
+    *)     echo 0 ;;
   esac
 }
 
-# The pgsqlite binary: PGSQLITE_BIN, else ~/.local/bin/pgsqlite (the owner's install, D-011).
+# The pgsqlite binary: PGSQLITE_BIN, else the mise tool (github:baysao/pgsqlite, mise.toml),
+# else ~/.local/bin/pgsqlite (the owner's old install, D-011).
 pgsqlite_bin() {
-  local b="${PGSQLITE_BIN:-$HOME/.local/bin/pgsqlite$EXE}"
+  local b="${PGSQLITE_BIN:-$(mise which pgsqlite 2>/dev/null || true)}"
+  if [ -z "$b" ]; then b="${PGSQLITE_BIN:-$HOME/.local/bin/pgsqlite$EXE}"; fi
   [ -x "$b" ] || [ -f "$b" ] || return 1
   printf '%s\n' "$b"
 }
@@ -81,13 +85,34 @@ cmd_svc() {
       err "db: this pgsqlite listens on every interface (no --host option); do not leave it running on an untrusted network"
       exec "$bin" --database "$ROOT/data/vtv.db" --port "$port"
       ;;
+    redis)
+      # The dev redis (owner decision 2026-12-01): local, no ssh tunnel to the host. The binary
+      # is mise-managed per OS (mise.toml [tools]): Windows = github:redis-windows/redis-windows
+      # (mise use -g github:redis-windows/redis-windows@latest), Linux/macOS = redis@latest.
+      local bin
+      bin="$(mise which redis-server 2>/dev/null || true)"
+      if [ -z "$bin" ]; then
+        die "redis: redis-server not found; run \`mise use -g github:redis-windows/redis-windows@latest\` (windows) or \`mise use redis@latest\` (linux/macos)"
+      fi
+      # The Windows build links msys DLLs; git-bash's exec cannot load them (exit 127) while the
+      # Windows loader can. On Windows, launch detached through PowerShell; exec keeps Linux/macOS.
+      case "$(uname -s)" in
+        MINGW*|MSYS*|CYGWIN*)
+          powershell -NoProfile -Command "Start-Process -FilePath '$bin' -ArgumentList '--port','$port','--bind','127.0.0.1','--save','\"\"','--appendonly','no' -WindowStyle Hidden"
+          err "redis: started detached (pid unknown until first probe); stop it with Task Manager or \`taskkill /IM redis-server.exe\`"
+          ;;
+        *)
+          exec "$bin" --port "$port" --bind 127.0.0.1 --save "" --appendonly no
+          ;;
+      esac
+      ;;
     hub)
       cargo build -p hub-server
       exec "$ROOT/target/debug/hub-server$EXE"
       ;;
     tunnel)
       # Production only (ops/README.md). A dev machine without cloudflared idles instead of
-      # crash-looping, so running the whole Procfile locally still works.
+      # crash-looping, so running the whole dev group locally still works.
       if ! have cloudflared; then
         err "tunnel: cloudflared not installed; the tunnel runs on the production host (ops/README.md)"
         sleep infinity
@@ -100,13 +125,12 @@ cmd_svc() {
 # Run the named services side by side in this shell: no supervisor daemon, one background child
 # per service and their logs on disk. Ctrl+C (or a service exiting non-zero) stops the group.
 cmd_dev() {
-  [ -f "$PROCFILE" ] || die "no Procfile at $PROCFILE"
   local names=("$@")
   [ "${#names[@]}" -gt 0 ] || names=("${ALL_SERVICES[@]}")
   local n
   for n in "${names[@]}"; do svc_known "$n" || die "unknown service '$n' (known: ${ALL_SERVICES[*]})"; done
   mkdir -p "$LOG_DIR"
-  # Procfile lines start with `bash`: make it this bash, not WSL's or another one.
+  # Service children must run under this bash, not WSL's or another one.
   PATH="$(dirname "$BASH"):$PATH"
   export PATH
   step "${names[*]}. Ctrl+C stops all. Logs: $LOG_DIR/<svc>.log"

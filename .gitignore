@@ -2,6 +2,10 @@
 .env
 *.env
 !.env.example
+.mise.local.toml
+.services/
+mise.local.toml
+.services/
 *.pem
 *.key
 id_rsa*

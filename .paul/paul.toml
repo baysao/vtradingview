@@ -12,16 +12,18 @@ source = "https://chrisai.cv/skool"
 name = "v0.4 Commodity feed"
 version = "0.4.0"
 status = "in_progress"
-phases = 2
+phases = 3
 
 [phase]
-number = 13
-name = "Biquote feed"
-status = "complete"
-plans_completed = 1
+number = 14
+name = "MT5 chart color schemes"
+status = "planning"
+plans_completed = 0
 
 [loop]
-position = "IDLE"
+position = "PLAN"
+plan = "14-01"
+plan_path = "phases/14-mt5-chart-schemes/14-01-PLAN.md"
 # The hold pair below is NOT this loop's hold: it is phase 09's owner host session
 # (DEBT-047, blocking phase-09-exit). Clear it when the observation records land in
 # 09-03-SUMMARY.md.
@@ -33,4 +35,4 @@ groom = true
 
 [stats]
 total_plans = 36
-last_activity = "2026-12-01T05:35:00+07:00"
+last_activity = "2026-12-01T20:00:00+07:00"

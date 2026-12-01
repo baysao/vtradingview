@@ -50,12 +50,14 @@
      outside this box, so it is never behind the scrolled content and never covers it either. */
   #barScroll { display:flex; align-items:center; gap:var(--sp-2); flex:1 1 auto; min-width:0;
                overflow-x:auto; overflow-y:hidden; scrollbar-width:none }
-  #brand { font:700 var(--fs-lg)/1 var(--font); letter-spacing:.01em; color:var(--accent); margin:0 var(--brand-ms) 0 0 }
+  #brand { font:700 var(--fs-lg)/1 var(--font); letter-spacing:.01em; color:var(--text); margin:0 var(--brand-ms) 0 0 }
   .sep { width:var(--hair); height:var(--sep-h); background:var(--line); flex:none }
   .seg { display:flex; flex:none; gap:var(--hair) }
   .seg button { background:transparent; color:var(--dim); border:0; border-radius:var(--r-sm); padding:var(--ctl-m) var(--sp-2); font:inherit; cursor:pointer }
   .seg button:hover:not(:disabled) { background:var(--raised); color:var(--text) }
-  .seg button.on { color:var(--accent); background:var(--raised) }
+  .seg button.on { color:var(--accentInk); background:var(--accent) }
+  /* Selected chip: accent as a FILL with its ink (7:1). Accent as text on --raised is 2.52:1
+     under mt5-color-on-white's teal (the graphite default passed, the new default does not). */
   #tfs button.on { color:var(--accentInk); background:var(--accent) }
   .seg button:disabled { color:var(--dim); cursor:not-allowed }
   .dot { display:inline-block; width:var(--dot); height:var(--dot); border-radius:50%; margin-right:var(--ctl-p); vertical-align:var(--hair); background:var(--faint) }
@@ -83,7 +85,7 @@
   #dock .row b { min-width:var(--col-w2); font-weight:600 } #dock .row span { color:var(--dim); font-size:var(--fs-sm) }
   #rail { grid-row:2; grid-column:3; background:var(--panel); border-left:var(--hair) solid var(--line); display:flex; flex-direction:column; align-items:center; padding-top:var(--rail-top); gap:var(--sp-1) }
   #rail button { width:var(--icon-btn); height:var(--icon-btn); border:0; border-radius:var(--r-md); background:transparent; color:var(--dim); cursor:pointer; display:grid; place-items:center }
-  #rail button:hover { background:var(--raised); color:var(--text) } #rail button.on { color:var(--accent); background:var(--raised) }
+  #rail button:hover { background:var(--raised); color:var(--text) } #rail button.on { color:var(--accentInk); background:var(--accent) }
   #status { grid-column:1 / -1; display:flex; gap:var(--status-gap); align-items:center; padding:0 var(--gut); background:var(--panel); border-top:var(--hair) solid var(--line);
             font:var(--fs-xs) var(--mono); color:var(--dim); white-space:nowrap; overflow:hidden }
   #status a { color:var(--dim) }
@@ -92,6 +94,18 @@
   .set .presets { display:flex; gap:var(--ctl-p); flex-wrap:wrap }
   .set .presets button { flex:1; min-width:var(--set-w); padding:var(--sp-2) var(--ctl-p); border:var(--hair) solid var(--line); border-radius:var(--r-md); cursor:pointer; font:inherit; font-size:var(--fs-sm) }
   .set .presets button.on { outline:var(--ring) solid var(--accent); outline-offset:var(--hair) }
+  /* Theme preset dropdown (phase 14): trigger + ARIA listbox, grouped by background. */
+  .set .psel { position:relative }
+  .set .psel > button { display:flex; align-items:center; gap:var(--sp-2); width:100%; padding:var(--sp-2) var(--ctl-p); border:var(--hair) solid var(--line); border-radius:var(--r-md); background:var(--raised); color:var(--text); cursor:pointer; font:inherit; font-size:var(--fs-sm) }
+  .set .psel > button:focus-visible { outline:var(--ring) solid var(--accent); outline-offset:var(--hair) }
+  .set .psel .chip { width:var(--sp-3); height:var(--sp-3); border:var(--hair) solid var(--line); flex:none }
+  .set .psel .lbl { flex:1; text-align:left; white-space:nowrap }
+  .set .psel .chev { flex:none; color:var(--dim) }
+  .set .psel .pop { position:absolute; z-index:30; left:0; min-width:100%; width:max-content; top:calc(100% + var(--sp-1)); margin:0; padding:var(--sp-1) 0; list-style:none; background:var(--panel); border:var(--hair) solid var(--line); border-radius:var(--r-md); box-shadow:0 var(--sp-2) var(--sp-3) rgba(0,0,0,.25); max-height:70vh; overflow:auto }
+  .set .psel .pop .grp { padding:var(--sp-2) var(--ctl-p) var(--sp-1); font-size:var(--fs-xs); color:var(--dim); text-transform:uppercase; letter-spacing:.05em; white-space:nowrap }
+  .set .psel .pop [role=option] { display:flex; align-items:center; gap:var(--sp-2); padding:var(--sp-2) var(--ctl-p); cursor:pointer; font-size:var(--fs-sm); white-space:nowrap }
+  .set .psel .pop [role=option][aria-selected=true] { outline:var(--ring) solid var(--accent); outline-offset:calc(var(--hair) * -1) }
+  .set .psel .pop .hl { background:var(--raised) }
   .set label { display:flex; justify-content:space-between; align-items:center; padding:var(--btn-pad-y) 0; font-size:var(--fs-sm) }
   .set input[type=color] { width:var(--star); height:var(--status-h); border:var(--hair) solid var(--line); border-radius:var(--r-sm); padding:0; background:none; cursor:pointer }
   .set select { width:100% }
@@ -466,16 +480,64 @@ function renderSettings() {
   const s = HubSettingsLoad(), t = HubTheme, d = $("dock");
   d.innerHTML = "<h3>Settings</h3>";
   const sec = (title) => { const x = document.createElement("div"); x.className = "set"; x.innerHTML = `<h4>${title}</h4>`; d.appendChild(x); return x; };
-  const pre = sec("Theme"), row = document.createElement("div"); row.className = "presets"; pre.appendChild(row);
-  Object.entries(HubPresets).forEach(([k, p]) => { const b = document.createElement("button"); b.textContent = p.label;
-    b.style.cssText = `background:${p.bg};color:${p.text};border-color:${p.line}`; b.className = s.preset === k ? "on" : "";
-    b.onclick = () => { HubSettingsSave({ ...s, preset: k, overrides: {} }); themeChanged(); }; row.appendChild(b); });
-  const fs = sec("Font"), sel = document.createElement("select"); fs.appendChild(sel);
-  Object.entries(HubFonts).forEach(([k, f]) => sel.add(new Option(f.label, k))); sel.value = s.font;
-  sel.onchange = () => { HubSettingsSave({ ...s, font: sel.value }); themeChanged(); };
+  // Theme preset dropdown (phase 14): a button trigger + ARIA listbox (never a native
+  // <select>), grouped by the presets' mode field: light = white background first,
+  // dark = black background. Full keyboard parity: Enter/Space open, arrows + Home/End
+  // move, Enter/Space select, Escape closes and refocuses the trigger.
+  const pre = sec("Theme"), sel = document.createElement("div"); sel.className = "psel"; pre.appendChild(sel);
+  const GROUPS = [["light", "White background"], ["dark", "Black background"]];
+  const entries = Object.entries(HubPresets);
+  let cur = s.preset;
+  sel.innerHTML = `<button type="button" aria-haspopup="listbox" aria-expanded="false"><span class="chip"></span><span class="lbl"></span><span class="chev" aria-hidden="true">&#9662;</span></button><ul class="pop" role="listbox" aria-label="Theme preset" hidden></ul>`;
+  const btn = sel.querySelector("button"), pop = sel.querySelector(".pop"), lbl = sel.querySelector(".lbl"), chip = sel.querySelector(".chip");
+  const paintTrigger = () => { const p = HubPresets[cur]; lbl.textContent = p.label; chip.style.background = p.bg; };
+  let hl = 0;
+  const opts = () => [...pop.querySelectorAll('[role="option"]')];
+  const paintHl = () => { opts().forEach((o, n) => { o.classList.toggle("hl", n === hl); if (n === hl) { o.id = "psel-hl"; btn.setAttribute("aria-activedescendant", "psel-hl"); } }); };
+  const open = () => { pop.hidden = false; btn.setAttribute("aria-expanded", "true"); const flat = opts(); hl = flat.findIndex((o) => o.dataset.key === cur); if (hl < 0) hl = 0; paintHl(); flat[hl] && flat[hl].scrollIntoView({ block: "nearest" }); };
+  const close = (refocus) => { pop.hidden = true; btn.setAttribute("aria-expanded", "false"); if (refocus) btn.focus(); };
+  const choose = (k) => { cur = k; paintTrigger(); close(true);
+    HubSettingsSave({ ...HubSettingsLoad(), preset: k, overrides: {} }); themeChanged(); };
+  GROUPS.forEach(([mode, title]) => {
+    const group = entries.filter(([, p]) => p.mode === mode); if (!group.length) return;
+    const h = document.createElement("li"); h.className = "grp"; h.textContent = title; h.setAttribute("role", "presentation"); pop.appendChild(h);
+    group.forEach(([k, p]) => {
+      const li = document.createElement("li"); li.setAttribute("role", "option"); li.dataset.key = k;
+      li.setAttribute("aria-selected", String(k === cur));
+      const c = document.createElement("span"); c.className = "chip"; c.style.background = p.bg;
+      li.append(c, document.createTextNode(p.label));
+      li.onclick = () => choose(k);
+      li.onmousemove = () => { const n = opts().indexOf(li); if (n !== hl) { hl = n; paintHl(); } };
+      pop.appendChild(li);
+    });
+  });
+  paintTrigger();
+  btn.onclick = () => (pop.hidden ? open() : close(true));
+  btn.onkeydown = (e) => {
+    if (pop.hidden && (e.key === "Enter" || e.key === " " || e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); open(); return; }
+    if (pop.hidden) return;
+    const flat = opts();
+    if (e.key === "ArrowDown") { e.preventDefault(); hl = (hl + 1) % flat.length; paintHl(); flat[hl].scrollIntoView({ block: "nearest" }); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); hl = (hl + flat.length - 1) % flat.length; paintHl(); flat[hl].scrollIntoView({ block: "nearest" }); }
+    else if (e.key === "Home") { e.preventDefault(); hl = 0; paintHl(); }
+    else if (e.key === "End") { e.preventDefault(); hl = flat.length - 1; paintHl(); }
+    else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); choose(flat[hl].dataset.key); }
+    else if (e.key === "Escape") { e.preventDefault(); close(true); }
+    else if (e.key === "Tab") close(false);
+  };
+  document.addEventListener("click", (e) => { if (!sel.contains(e.target) && !pop.hidden) close(false); });
+  const fsec = sec("Font"), fsel = document.createElement("select"); fsec.appendChild(fsel);
+  Object.entries(HubFonts).forEach(([k, f]) => fsel.add(new Option(f.label, k))); fsel.value = s.font;
+  fsel.onchange = () => { HubSettingsSave({ ...s, font: fsel.value }); themeChanged(); };
   const colors = (title, items) => { const x = sec(title);
-    items.forEach(([key, label]) => { const l = document.createElement("label"), i = document.createElement("input");
-      i.type = "color"; i.value = t[key]; l.append(label, i); x.appendChild(l);
+    items.forEach(([key, label]) => {
+      // A theme may carry a non-hex default (grid: "transparent", the phase-14 default): no
+      // swatch value to show, so the input is empty until the owner picks a colour. The
+      // theme's own value stays in force while the input is empty.
+      const canHex = /^#[0-9a-fA-F]{6}$/.test(t[key] || "");
+      const l = document.createElement("label"), i = document.createElement("input");
+      i.type = "color"; i.value = canHex ? t[key] : "#000000"; if (!canHex) i.dataset.unset = "1";
+      l.append(label, i); x.appendChild(l);
       i.oninput = () => { const cur = HubSettingsLoad(); cur.overrides[key] = i.value; HubSettingsSave(cur); HubThemeApply();
         const w = $("frame").contentWindow; if (w) w.postMessage({ cmd: "theme" }, location.origin); }; });
     return x; };

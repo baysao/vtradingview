@@ -164,7 +164,7 @@ scripts kept in their Google account.
 | Database | sqlx (postgres driver) over pgsqlite (`~/project/pgsqlite`, baysao fork) or Postgres 17 | `DATABASE_URL` |
 | Auth | Google Identity Services (One Tap, redirect, desktop handoff), server-side sessions | |
 | Desktop | Tauri 2 with deep-link and opener plugins | `crates/desktop` |
-| Process mgmt | gaffa with a `Procfile` (`db`, `hub`, `tunnel`) | pattern from `~/project/pricehub` |
+| Process mgmt | mise tasks over `scripts/dev.sh` (`db`, `redis`, `hub`, `tunnel`; `mise run dev`) | Procfile retired 2026-12-01 |
 | Edge | Cloudflare Tunnel | new tunnel `vtradingview` |
 | MT5 | `mt5-bridge` Rust binary (crates/mt5-bridge), distributed by mise (`mise.mt5.toml`) | per-user, HTTPS; reads `bridge.env` exe-relative |
 

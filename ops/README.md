@@ -7,14 +7,23 @@ on the host with sudo, or says otherwise.
 
 ## What runs where
 
-| Process | Supervisor | Listens on | Config |
-|---|---|---|---|
-| hub-server (release binary) | systemd `vtv.service` | 127.0.0.1:8770 | `/etc/vtv/env` |
-| cloudflared | systemd (its own installer) | outbound only | `/etc/cloudflared/config.yml` |
-| Postgres 17 | distro service | 127.0.0.1:5432 | distro config |
-| backup | systemd `vtv-backup.timer` | nightly 04:00 UTC | `ops/backup.sh` |
+All services run through the portable runner (`mise-tasks/service`), NOT systemd (owner
+decision 2026-12-01: consistent workflows across OSes; binaries installed by mise; pid + log
+files under `.services/`; env sourced from `/etc/vtv/env`, the same contract the old units
+used). The retired unit files are kept in `mise-tasks/retired/` for reference only.
 
-Nothing else. No Redis, no second instance, no container runtime, no admin panel on the box.
+| Process | Start with | Listens on | Config |
+|---|---|---|---|
+| hub-server (release binary) | `MISE_ENV=host mise run service vtv start` | 127.0.0.1:8770 | `/etc/vtv/env` |
+| redis | `MISE_ENV=host mise run service redis start` | 127.0.0.1:6379 | flags in the runner |
+| sync-commodity | `MISE_ENV=host mise run service sync start` | outbound only | `/etc/vtv/env` |
+| caddy | `MISE_ENV=host mise run service caddy start` | 80/443 | `ops/Caddyfile` on /app |
+| cloudflared | its own installer (unchanged) | outbound only | `/etc/cloudflared/config.yml` |
+| Postgres 17 | distro service | 127.0.0.1:5432 | distro config |
+| backup | `MISE_ENV=host mise run backup` (schedule: cron or the retired timer pattern) | nightly 04:00 UTC | `mise-tasks/backup` |
+
+Quick reference (every service): `mise run service <vtv|redis|caddy|sync> <start|stop|restart|status|logs>`;
+`mise run service:all` / `service:stop-all` for the group.
 
 ## VPS prep (one time)
 
@@ -24,7 +33,7 @@ sudo apt update && sudo apt install -y postgresql-client-17 curl
 # cloudflared and rclone from their own install docs; verify:
 cloudflared --version && rclone --version
 
-# rustup is only for the build fallback (ops/deploy.sh without --from-mise); the prebuilt
+# rustup is only for the build fallback (mise-tasks/deploy without --from-mise); the prebuilt
 # release route installs the binary with mise and needs no toolchain
 # curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
 curl https://mise.run | sh   # the binary installer: mise install, mise which vtv
@@ -87,7 +96,7 @@ Rotation:
 - `GOOGLE_CLIENT_SECRET`: rotate in the Google Cloud console, then update the env file and
   restart; sign-in is broken until they match.
 - R2 token: rotate in the Cloudflare dashboard, update rclone's config (below), test one
-  `ops/backup.sh --check` then one manual run.
+  `mise run backup:check` then one manual run.
 
 ## Cloudflare Tunnel
 
@@ -106,22 +115,30 @@ inbound port; HSTS is set by Cloudflare, not by the origin.
 
 ## Services
 
+One systemd unit boots mise; mise runs and supervises every service (owner model: the unit's
+ExecStart is `mise run service:all`, nothing else is systemd's business). Bootstrap, then start:
+
 ```sh
-sudo install -m 644 /opt/vtv/repo/ops/vtv.service /etc/systemd/system/
-sudo install -m 644 /opt/vtv/repo/ops/vtv-backup.service /etc/systemd/system/
-sudo install -m 644 /opt/vtv/repo/ops/vtv-backup.timer /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now vtv.service vtv-backup.timer
+cd /opt/vtv/repo
+MISE_ENV=host mise run provision        # installs every pinned tool (vtv, redis, caddy, sync-commodity, pgsqlite)
+MISE_ENV=host mise run service:units    # write + enable /etc/systemd/system/vtradingview.service
+MISE_ENV=host mise run health           # probe
 ```
 
-Deploy, two modes (both write `hub/SOURCE.txt`, restart, smoke `/api/health`, print the rollback
-command):
+The unit calls `mise run service:all` (mise-tasks/serve-all): starts redis -> vtv -> sync ->
+caddy detached (pid + log files under `.services/`), then supervises: a dead child is restarted
+within 5 s, the whole tree stops cleanly on SIGTERM, and `Restart=always` covers a supervisor
+crash. Without the unit the same task runs interactively. Control surface: `systemctl
+start/stop/restart vtradingview` for the tree; `mise run service <svc> status|logs` for one.
+
+Deploy, two modes (both write `hub/SOURCE.txt`, restart via the runner, smoke `/api/health`,
+print the rollback command):
 
 ```sh
 # preferred: install the prebuilt release asset, no build and no rust toolchain on the host
-bash /opt/vtv/repo/ops/deploy.sh --from-mise 0.1.0
+cd /opt/vtv/repo && MISE_ENV=host mise run deploy --from-mise 0.1.0
 # fallback: build from the pushed commit on the host (needs rustup, ~5 min)
-bash /opt/vtv/repo/ops/deploy.sh
+MISE_ENV=host mise run deploy
 ```
 
 The prebuilt route uses `mise.toml`'s `[tools."http:vtv"]`: the release workflow
@@ -129,7 +146,7 @@ The prebuilt route uses `mise.toml`'s `[tools."http:vtv"]`: the release workflow
 `vtv-vX.Y.Z-linux-{x64,arm64}.tar.gz` from the public mirror `baysao/vtradingview-releases`, and mise installs
 that asset under `~/.local/share/mise/installs/http-vtv/<version>/`. `--from-mise` pins the
 version with `mise use` and swaps in `mise which vtv`, so a rollback is the same one-liner as
-before. A deploy is then: tag → CI publishes → `ops/deploy.sh --from-mise <version>`.
+before. A deploy is then: tag → CI publishes → `mise run deploy --from-mise <version> (MISE_ENV=host)`.
 
 **Any redeploy that runs `git checkout` by hand must end with the source write** (DEBT-032:
 a bare checkout reverts `hub/SOURCE.txt`, the AGPL offer, to the repo placeholder):
@@ -138,27 +155,40 @@ a bare checkout reverts `hub/SOURCE.txt`, the AGPL offer, to the repo placeholde
 sudo -u vtv git -C /opt/vtv/repo checkout -f <tag>
 sudo -u vtv env HOME=/opt/vtv MISE_ENV=host /usr/local/bin/mise install
 bash /opt/vtv/repo/ops/write_source.sh   # rewrite the AGPL offer for the checked-out tree
-sudo systemctl restart vtv
+MISE_ENV=host mise run service vtv restart
 ```
 
-The dev stack no longer needs gaffa: `mise run dev` (or `mise run dev:db`, `dev:hub`,
-`dev:tunnel`). `mise run gates` runs the Rust gate set; `mise run design` runs the served-page
-design gates.
+The dev stack no longer needs gaffa: `mise run dev` (or `mise run dev:db`, `dev:redis`,
+`dev:hub`, `dev:tunnel`). `mise run gates` runs the Rust gate set; `mise run design` runs the
+served-page design gates.
+
+The host has the same task shape in `mise.host.toml` (loaded with `MISE_ENV=host`; the live
+copies run from `/app/.mise.toml` under `mise-app.service` and converge on the repo file):
+
+| Task | What it does |
+|------|--------------|
+| `MISE_ENV=host mise run serve` | caddy in the foreground (what `mise-app.service` runs) |
+| `MISE_ENV=host mise run restart` | daemon-reload + restart vtv after a binary swap |
+| `MISE_ENV=host mise run health` | liveness probe on 127.0.0.1:8770 |
+| `MISE_ENV=host mise run logs` | follow the hub's journald log |
+| `MISE_ENV=host mise run provision` | one-time bootstrap: apt redis + `mise install` |
+
+Env never flows through mise on the host: systemd's `EnvironmentFile=/etc/vtv/env` owns runtime
+secrets; mise owns tool versions and control tasks only.
 
 Verify afterwards:
 
 ```sh
-systemctl is-active vtv
+MISE_ENV=host mise run service vtv status
 curl -fs https://vtradingview.com/api/health
-grep -q 'NoNewPrivileges=true' /etc/systemd/system/vtv.service
-grep -q 'ProtectSystem=strict' /etc/systemd/system/vtv.service
+echo '(hardening notes moved to mise-tasks/retired/vtv.service; the portable runner does not apply unit hardening)'
 grep -q 'http_status:404' /etc/cloudflared/config.yml
 grep -q '127.0.0.1:8770' /etc/cloudflared/config.yml
 ```
 
 ## Backups
 
-`ops/backup.sh` runs nightly at 04:00 UTC under the timer: `pg_dump --format=custom`,
+`mise-tasks/backup` runs nightly at 04:00 UTC (cron or the retired timer as schedule): `pg_dump --format=custom`,
 uploaded by rclone to R2, objects older than 14 days pruned, a zero-byte dump fails the unit
 instead of becoming the only restore point.
 
@@ -182,17 +212,17 @@ scratch, and tears down only its own PIDs. First real drill on the host is DEBT-
 ## Verification checklist (run after setup and after every deploy)
 
 ```sh
-systemctl is-active vtv vtv-backup.timer cloudflared
+MISE_ENV=host mise run service vtv status; systemctl is-active cloudflared
 ss -tlnp | grep -v -E '127.0.0.1|::1'   # nothing listening on a public interface but sshd
 curl -fs https://vtradingview.com/api/health
 curl -fs https://vtradingview.com/SOURCE.txt
-sudo -iu vtv bash /opt/vtv/repo/ops/backup.sh --check
+MISE_ENV=host mise run backup:check
 ```
 
 ## AGPL note
 
 The service is AGPL-3.0-only. The hosted site must offer its exact source: `hub/SOURCE.txt`
-(written by `ops/deploy.sh` at every deploy) names the commit, and the repository URL in it
+(written by `mise-tasks/deploy` at every deploy) names the commit, and the repository URL in it
 must be public before launch. Keep the repo public; a private repo breaks the licence offer.
 
 ## Launch blockers not solved on this host (owner rows)

@@ -101,7 +101,10 @@ if (LabEmbedded && VelaLab.registerWidgetAction) {
 }
 // ---- Theme (VTradingView settings) ----
 // hexA() comes from theme.js
-function velaTheme() { const t = HubTheme; return { background: t.bg, textColor: t.text, gridColor: t.grid, borderColor: t.line, upColor: t.up, downColor: t.down, fontFamily: t.font }; }
+function velaTheme() { const t = HubTheme; return { background: t.bg, textColor: t.text, gridColor: t.grid, borderColor: t.line, upColor: t.upBody || t.up, downColor: t.down,
+  // MT5 hollow rising candle: the preset's upBody (transparent fill) replaces only the RISING
+  // fill; borders stay on so the rising outline draws (falling gets a same-color stroke).
+  fontFamily: t.font, borderVisible: true }; }
 // Candle colours have one home: the hub's Settings panel. Inside the hub, Vela's own dialog hides its colour rows.
 const CANDLE_COLOUR_ROWS = ["symbol.style.candles.body", "symbol.style.candles.borders", "symbol.style.candles.wick", "symbol.style.bars.up-color", "symbol.style.bars.down-color"];
 function guardCandleColours(chart) {
@@ -120,7 +123,10 @@ function colorChart(chart) {
       grid: { vertLines: { color: t.grid }, horzLines: { color: t.grid } },
       crosshair: { color: t.dim, labelBackground: t.raised },
       priceScale: { borderColor: t.line }, panes: { separatorColor: t.line },
-      candles: { upColor: t.up, downColor: t.down, borderUpColor: t.up, borderDownColor: t.down, wickUpColor: t.up, wickDownColor: t.down },
+      // MT5 hollow rising candle: upBody (transparent) fills only the rising candle; falling
+      // keeps its solid fill (border stroke same color = invisible). Other presets: solid both.
+      candles: { upColor: t.upBody || t.up, downColor: t.down, borderUpColor: t.up, borderDownColor: t.down, wickUpColor: t.up, wickDownColor: t.down,
+                 borderVisible: true, },
       bars: { upColor: t.up, downColor: t.down },
       line: { color: t.accent }, area: { lineColor: t.accent, topColor: hexA(t.accent, 0.28), bottomColor: hexA(t.accent, 0.02) },
       baseline: { topLineColor: t.up, bottomLineColor: t.down, topFillColor: hexA(t.up, 0.25), bottomFillColor: hexA(t.down, 0.25) },

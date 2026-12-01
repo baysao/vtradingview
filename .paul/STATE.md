@@ -20,43 +20,42 @@ after v0.3.
 
 ## Current Position
 
-Milestone: v0.4 — COMPLETE (phases 11 + 12 + 13)
-Phase: 13 (Biquote feed) — COMPLETE (13-01 applied + unified; the owner
-checkpoint APPROVED 2026-12-01)
-Plan: 13-01 unified; the loop closed
-Status: milestone v0.4 done; Route B (next milestone / review / stop) is
-the owner's
-Last activity: 2026-12-01 — phase-13 transition (the phase commit)
+Milestone: v0.4 — COMPLETE (phases 11 + 12 + 13); patch phase 14 opens
+Phase: 14 (MT5 chart color schemes) — Planning
+Plan: 14-01 created, awaiting approval
+Status: PLAN created, ready for APPLY
+Last activity: 2026-12-01 — Created .paul/phases/14-mt5-chart-schemes/14-01-PLAN.md
 
 Progress:
-- Milestone v0.4: [██████████] 100% (11 + 12 + 13 complete)
-- Phase 13: [██████████] 100%
+- Milestone v0.4: [██████████] 100% (11 + 12 + 13 complete; 14 = patch)
+- Phase 14: [░░░░░░░░░░] 0%
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [phase 13 COMPLETE: 13-01 applied + unified +
-                            the checkpoint APPROVED; the biquote source
-                            live on vtradingview.com (hub v0.3.11);
-                            DEBT-057/058 discharged; DEBT-064 filed;
-                            the phase commit lands with the transition]```
+  ✓        ○        ○     [14-01 created: the 4 MT5 chart schemes ported
+                            from branch 503917d + grouped preset dropdown
+                            (white first) + default Color on White]```
 ## Session Continuity
 
-Last session: 2026-12-01 (13-01 applied → the checkpoint approved after
-the offline-dot + symbol-list fixes → unified → transitioned)
-Stopped at: phase 13 closed; MILESTONE v0.4 COMPLETE (11, 12, 13).
-Next action: Route B — the owner picks: next milestone, review, or stop.
-Owner decision 2026-12-01: phase 14 (design system: TradingView-light/dark
-token chrome, signed-in profile menu, rail theme switch, 4 MT5 chart presets,
-the 8-page gate sweep) was built, gated 8/8, then REJECTED by the owner ("I
-don't like the TradingView design system") and reverted on main to c1eb389.
-The full work is preserved on branch `phase-14-design` (503917d), including
-the phase-16 Smart sync planning (16-01..16-03 + the ROADMAP v0.6 row) that
-rode in the same commits. Do not re-propose the TradingView preset look; the
-MT5 chart-color presets were a separate owner request inside the same branch.
-Resume file: .paul/ROADMAP.md
+Last session: 2026-12-01 (phase-14 patch discussed → planned)
+Stopped at: 14-01 created (fresh port of the 4 MT5 chart presets from
+branch 503917d, grouped preset dropdown white-first, default
+mt5-color-on-white)
+Next action: /paul:apply .paul/phases/14-mt5-chart-schemes/14-01-PLAN.md
+Resume file: .paul/phases/14-mt5-chart-schemes/14-01-PLAN.md
+Resume context:
+- Owner decisions 2026-12-01: fresh port (not cherry-pick), patch on v0.4,
+  preset picker becomes a grouped dropdown (white-background group first,
+  then black), default preset = Color on White.
+- Source of truth: `git show 503917d:hub/theme.js` on phase-14-design; copy
+  ONLY the four mt5-* presets + the HubThemeApply upVol/lines override; the
+  TradingView presets stay rejected.
+- Standing rule: do not re-propose the TradingView design system.
+- DEBT-064 (vela.html gate failures) named out-of-scope in 14-01; its rows
+  are the recorded waiver in the gate sweep.
 Resume context:
 - The time-unit bug class: the hub wire's Bar.time is epoch SECONDS; any
   new feed MUST divide its ms stamps by 1000 (biquote did not, first

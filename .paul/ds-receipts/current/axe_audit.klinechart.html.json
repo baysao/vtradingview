@@ -1,0 +1,38 @@
+{
+ "gate": "axe_audit",
+ "page": "klinechart.html",
+ "base": "http://127.0.0.1:18376",
+ "result": "fail",
+ "ts": 1796138342.4802294,
+ "stamp": {
+  "port": 18376,
+  "commit": "aa493ce",
+  "static_sha": "00fc930e5e39dd7f820906d02805ebc891c2e8f2a28cc6a903e7e31cb100ee0f",
+  "started": "2026-12-01T15:19:02Z"
+ },
+ "counts": {
+  "pass": false,
+  "violations": [
+   {
+    "id": "color-contrast",
+    "impact": "serious",
+    "nodes": 1
+   },
+   {
+    "id": "html-has-lang",
+    "impact": "serious",
+    "nodes": 1
+   },
+   {
+    "id": "region",
+    "impact": "moderate",
+    "nodes": 22
+   },
+   {
+    "id": "tabindex",
+    "impact": "serious",
+    "nodes": 1
+   }
+  ]
+ }
+}

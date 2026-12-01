@@ -1,27 +1,93 @@
-# Host-only mise config (the VPS): installs the PRODUCTION BINARY as a prebuilt release asset,
-# so a deploy needs no rust toolchain and no build time.
+# Host-only mise config (the VPS): every service binary is a mise tool, installed with
+# `MISE_ENV=host mise install`, and every service runs through the portable runner
+# (mise-tasks/service) instead of systemd units (owner decision 2026-12-01: consistent
+# workflows across OSes, mise versions the binaries, no host-OS service manager).
 #
-#   MISE_ENV=host mise install            # fetch the pinned vtv version
-#   MISE_ENV=host mise which vtv           # the installed binary path
-#   bash ops/deploy.sh --from-mise 0.1.0   # pin + install + swap in one step
+#   MISE_ENV=host mise install                    # install every pinned tool
+#   MISE_ENV=host mise run service vtv start      # run the hub (see mise-tasks/service)
+#   MISE_ENV=host mise run deploy --from-mise 0.3.12
 #
-# The release workflow (.github/workflows/release.yml), triggered by a vX.Y.Z tag, publishes:
-#   vtv-vX.Y.Z-linux-x64.tar.gz    (x86_64-unknown-linux-gnu)
-#   vtv-vX.Y.Z-linux-arm64.tar.gz  (aarch64-unknown-linux-gnu)
-# Each tarball holds the `hub-server` binary at its root.
+# The release workflow (.github/workflows/release.yml), triggered by a vX.Y.Z tag, publishes
+# vtv-vX.Y.Z-linux-{x64,arm64}.tar.gz; sync-commodity ships the same way through the
+# self-hosted registry (registry.giaodich.online, /app/registry on the VPS, served by caddy).
 #
-# Why a separate file: a dev box must not try to install a release asset that only exists after a
-# tag is published (mise installs every [tools] entry before a task runs, so a 404 there would
-# block `mise run dev`). Load this file only on the host, with MISE_ENV=host.
+# Why a separate file: a dev box must not try to install a release asset that only exists after
+# a tag is published (mise installs every [tools] entry before a task runs, so a 404 there
+# would block `mise run dev`). Load this file only on the host, with MISE_ENV=host.
 #
 # Docs: https://mise.jdx.dev/dev-tools/backends/http.html
+min_version = "2024.11.0"
 
 [tools."http:vtv"]
 version = "0.1.1"
 # The source repo is private, so an anonymous fetch (mise has no credentials) 404s on its
-# releases; the binaries live on the self-hosted static registry instead
-# (registry.giaodich.online — /app/registry on the VPS, served by caddy).
+# releases; the binaries live on the self-hosted static registry instead.
 url = "https://registry.giaodich.online/vtv-v{{ version }}-linux-{{ arch() }}.tar.gz"
-# The archive holds one file, `hub-server`; `bin` is the NAME it is installed AS, so the tool
-# answers `mise which vtv` (and the service ExecStart) rather than `mise which hub-server`.
+# The archive holds one file, `hub-server`; `bin` is the NAME it is installed AS, so
+# `mise which vtv` (and mise-tasks/service) answers with the installed path.
 rename_exe = "vtv"
+
+[tools."http:sync-commodity"]
+version = "0.1.2"
+url = "https://registry.giaodich.online/sync-commodity/sync-commodity-v{{ version }}-linux-x64.tar.gz"
+rename_exe = "sync-commodity"
+
+# redis on Linux: the stock mise tool (vfox builds the source tarball; the Windows-only
+# github:redis-windows repo has no Linux asset). The apt redis-server.service stays a valid
+# alternative; the pin makes the version declarative.
+[tools]
+redis = "8.12.0"
+caddy = "2.11.9"
+
+[tools."github:baysao/pgsqlite"]
+version = "0.0.22"
+bin = "pgsqlite"
+
+# ---------------------------------------------------------------- host tasks
+# Services run through the portable runner (mise-tasks/service): detached children with pid +
+# log files under .services/, env sourced from VTV_ENV_FILE (default /etc/vtv/env, .env locally).
+# The same script runs on a dev box unchanged: workflows are identical across OSes.
+[tasks.service]
+description = "One service by hand: mise run service <vtv|redis|caddy|sync> <start|stop|restart|status|logs>"
+run = "bash mise-tasks/service"
+
+[tasks."service:all"]
+description = "Start every service and supervise (foreground; Ctrl-C stops the tree). This is what the systemd unit ExecStarts."
+run = "bash mise-tasks/serve-all"
+
+[tasks."service:units"]
+description = "Generate + install one systemd unit whose ExecStart is 'mise run service:all' (systemd boots mise, mise runs the services); --remove uninstalls"
+run = "bash mise-tasks/service-units"
+
+[tasks."service:stop-all"]
+description = "Stop every service in reverse order"
+run = """
+bash mise-tasks/service caddy stop
+bash mise-tasks/service sync stop
+bash mise-tasks/service vtv stop
+bash mise-tasks/service redis stop
+"""
+
+[tasks.health]
+description = "Liveness probe: the hub answers on 8770"
+run = "curl -fsS http://127.0.0.1:8770/api/health"
+
+[tasks.provision]
+description = "One-time host bootstrap: install every pinned tool (mise), create the service run dir"
+run = "mise install && mkdir -p .services"
+
+[tasks."source-offer"]
+description = "Write hub/SOURCE.txt (the AGPL offer) for the current checkout; run after any manual git checkout"
+run = "bash mise-tasks/write-source"
+
+[tasks.backup]
+description = "Nightly DB backup (pg_dump to R2, 14-day retention); env from VTV_ENV_FILE"
+run = "bash mise-tasks/backup"
+
+[tasks."backup:check"]
+description = "Structural self-test of the backup script (no database touched)"
+run = "bash mise-tasks/backup --check"
+
+[tasks.deploy]
+description = "Deploy a pinned release: checkout, mise install, swap binary, restart via the portable runner, smoke"
+run = "bash mise-tasks/deploy"

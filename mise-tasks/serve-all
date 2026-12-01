@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Start every service, then wait on them: the supervisor loop that makes
+# `mise run service:all` a long-lived process (so one systemd unit can ExecStart `mise run
+# service:all` and mise owns the whole service tree, per the owner's model: systemd only
+# boots mise, mise runs the services).
+#
+#   mise run service:all          # foreground supervisor (blocks; Ctrl-C stops the tree)
+#
+# Uses the detached mode of mise-tasks/service (pidfiles under .services/), then polls:
+# if a child dies it is restarted (Restart=always semantics, implemented here, not in systemd).
+# SIGINT/SIGTERM stops every child and exits.
+set -uo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ORDER=(redis vtv sync caddy)
+
+cleanup() {
+  trap - INT TERM EXIT
+  local svc
+  for svc in "${ORDER[@]}"; do
+    bash "$ROOT/mise-tasks/service" "$svc" stop >/dev/null 2>&1 || true
+  done
+  echo "service:all: all services stopped"
+}
+trap cleanup INT TERM EXIT
+
+for svc in "${ORDER[@]}"; do
+  bash "$ROOT/mise-tasks/service" "$svc" start || true
+done
+
+echo "service:all supervising: ${ORDER[*]} (Ctrl-C stops the tree)"
+while true; do
+  sleep 5
+  any_down=0
+  for svc in "${ORDER[@]}"; do
+    if ! bash "$ROOT/mise-tasks/service" "$svc" status >/dev/null 2>&1 || \
+       ! grep -q running <(bash "$ROOT/mise-tasks/service" "$svc" status 2>/dev/null); then
+      echo "service:all: $svc down - restarting"
+      bash "$ROOT/mise-tasks/service" "$svc" start >/dev/null 2>&1 || true
+      any_down=1
+    fi
+  done
+done

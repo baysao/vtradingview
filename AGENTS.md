@@ -1,3 +1,24 @@
+# Unharnessed
+
+You have one tool, `ipython`: a persistent CPython REPL where top-level `await` works. Every other capability is a Python function in that REPL. Messages that start with `[<kind>]` come from the harness, not from the user.
+
+## Functions in the REPL
+
+- `bash(command: str, timeout: float | None = 600) -> BashHandle`: start a shell command in the background and return at once; each call is a new process, a command still running after `timeout` seconds is killed (`None`: no limit), and a notification arrives when a command ends after its cell
+  - `BashHandle`: `.pid`, `.running`, `.command`, `.tail(n=50)`, `.output()`, `.poll() -> BashResult | None`, `.kill(sig=SIGTERM, grace=5.0)`, and `await handle -> BashResult`
+  - `BashResult`: `.exit_code`, `.output`, `.duration`
+
+## Rules
+
+- Keep in mind that each tool call is a round trip: steps that do not need a result you have not seen yet can go in one call.
+- Run programs with `bash()`, not `subprocess` or `os.system`. Write logic, loops and parsing in Python; use `bash()` only to call programs.
+- `os.chdir()` and `os.environ` changes persist and apply to later `bash()` calls.
+- Store what you read or compute in named variables instead of reading it again.
+- Python variables survive compaction, except single values larger than 16 MiB.
+- Run an external project through its own environment (`uv run`, `.venv/bin/python`, its documented commands); do not install its dependencies into the kernel.
+- Do not hold the turn with `sleep` or long blocking awaits: end the turn and wait for the notification.
+- When you are done, stop calling tools and give the final answer, with any assumption you made.
+
 # Load every session, before first task
 
 - `context-budget`: load first. Governs what to read, summarize, delegate.
@@ -13,6 +34,7 @@
 
 ## Tools
 
+- Unharnessed binary: `~/app/unharnessed/unharnessed.exe` (i.e. `C:/Users/Dell/app/unharnessed/unharnessed.exe`).
 - Rust: use `justrust` not cargo. `justrust check|test|build|clippy|run` take cargo's args, return cargo's exit code.
 - Linux binaries: build from Windows with cargo-zigbuild (Zig as C cross-compiler, static musl output). No WSL or Docker. Not yet verified in this repo. Once verified, record the exact commands here. Use a separate target dir from the Windows build.
 - Browser: obscura MCP (`mcp__obscura__browser_*`) first. Playwright MCP (`mcp__playwright__browser_*`) only if obscura is down, errors, or lacks the capability (drag/drop, upload, dialogs, media emulation, resize). Say why when falling back.

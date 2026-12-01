@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# One portable service runner, replacing the systemd units (owner decision 2026-12-01:
+# workflows consistent across OSes, services installed by mise, less host-OS dependence).
+#
+#   mise run service vtv start|stop|restart|status|logs [all]
+#
+# Services: vtv (hub-server), redis, caddy, sync. Each is a mise-managed binary ([tools] in
+# mise.host.toml); pid + log files live under .services/ (git-ignored). start runs the service
+# detached with nohup and writes the pid; stop kills by pidfile; status = alive probe; logs
+# tails the service's file. Env comes from the env file (VTV_ENV_FILE, default /etc/vtv/env on
+# the host, .env locally) sourced before exec: the same file systemd used to read.
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+RUN_DIR="$ROOT/.services"
+mkdir -p "$RUN_DIR"
+
+SVC="${1:-}"
+ACTION="${2:-}"
+case "$SVC" in
+  vtv|redis|caddy|sync) ;;
+  *) echo "usage: mise run service <vtv|redis|caddy|sync> <start|stop|restart|status|logs>" >&2; exit 2 ;;
+esac
+ACTION="${ACTION:-status}"
+
+pidfile="$RUN_DIR/$SVC.pid"
+logfile="$RUN_DIR/$SVC.log"
+
+env_source() {
+  # Same contract the systemd units had: one env file per host, sourced once.
+  local f="${VTV_ENV_FILE:-/etc/vtv/env}"
+  [ -f "$f" ] || f="$ROOT/.env"
+  [ -f "$f" ] || { echo "service: no env file (/etc/vtv/env or .env): set VTV_ENV_FILE" >&2; exit 2; }
+  set -a; . "$f"; set +a
+}
+
+is_up() {
+  [ -f "$pidfile" ] || return 1
+  local p; p="$(cat "$pidfile")"
+  kill -0 "$p" 2>/dev/null
+}
+
+cmd_start() {
+  is_up && { echo "$SVC: already running (pid $(cat "$pidfile"))"; exit 0; }
+  env_source
+  local bin
+  case "$SVC" in
+    vtv)   bin="$(mise which vtv)" ;;
+    redis) bin="$(mise which redis-server)"; set -- --bind 127.0.0.1 --port "${REDIS_PORT:-6379}" --save "" --appendonly no --dir "$RUN_DIR" ;;
+    caddy) bin="$(mise which caddy)"; set -- run --config "$ROOT/ops/Caddyfile" --adapter caddyfile ;;
+    sync)  bin="$(mise which sync-commodity)" ;;
+  esac
+  [ -x "$bin" ] || { echo "service: binary for $SVC not found (mise install first)" >&2; exit 2; }
+  # FOREGROUND=1 (used by the generated systemd units): exec in the foreground, no nohup and
+  # no pidfile: systemd owns the lifetime, Restart=always owns the crash policy.
+  if [ "${FOREGROUND:-0}" = "1" ]; then
+    cd "$ROOT"
+    exec "$bin" "$@"
+  fi
+  ( cd "$ROOT" && nohup "$bin" "$@" > "$logfile" 2>&1 & echo $! > "$pidfile" )
+  sleep 1
+  is_up && echo "$SVC: started (pid $(cat "$pidfile"), log $logfile)" || { echo "$SVC: FAILED to start, log tail:" >&2; tail -5 "$logfile" >&2; exit 1; }
+}
+
+cmd_stop() {
+  if is_up; then
+    local p; p="$(cat "$pidfile")"
+    kill "$p" 2>/dev/null || true
+    sleep 1
+    kill -9 "$p" 2>/dev/null || true
+    echo "$SVC: stopped (pid $p)"
+  else
+    echo "$SVC: not running"
+  fi
+  rm -f "$pidfile"
+}
+
+cmd_status() {
+  if is_up; then echo "$SVC: running (pid $(cat "$pidfile"))"; else echo "$SVC: stopped"; fi
+}
+
+cmd_logs() {
+  [ -f "$logfile" ] || { echo "$SVC: no log yet at $logfile"; exit 0; }
+  tail -n "${TAIL_LINES:-50}" -f "$logfile"
+}
+
+case "$ACTION" in
+  start)   cmd_start ;;
+  stop)    cmd_stop ;;
+  restart) cmd_stop; cmd_start ;;
+  status)  cmd_status ;;
+  logs)    cmd_logs ;;
+  *) echo "usage: mise run service <vtv|redis|caddy|sync> <start|stop|restart|status|logs>" >&2; exit 2 ;;
+esac

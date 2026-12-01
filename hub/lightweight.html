@@ -53,7 +53,9 @@ let price, volS, rsiS, emaS = [], drawings;
 
 function makePrice() {
   if (price) chart.removeSeries(price);
-  const opts = { candles: [LC.CandlestickSeries, { upColor: HubTheme.up, downColor: HubTheme.down, borderVisible: false, wickUpColor: HubTheme.up, wickDownColor: HubTheme.down }],
+  // MT5 hollow rising candle: a preset's upBody (transparent) replaces the fill; wick/border stay solid.
+  const upFill = HubTheme.upBody || HubTheme.up;
+  const opts = { candles: [LC.CandlestickSeries, { upColor: upFill, downColor: HubTheme.down, borderVisible: true, borderUpColor: HubTheme.up, borderDownColor: HubTheme.down, wickUpColor: HubTheme.up, wickDownColor: HubTheme.down }],
     bars: [LC.BarSeries, { upColor: HubTheme.up, downColor: HubTheme.down }],
     line: [LC.LineSeries, { color: HubTheme.accent, lineWidth: 2 }],
     area: [LC.AreaSeries, { lineColor: HubTheme.accent, topColor: HubTheme.upVol, bottomColor: "rgba(0,0,0,0)" }] }[style];

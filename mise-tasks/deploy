@@ -53,10 +53,10 @@ echo "==> writing hub/SOURCE.txt (the AGPL offer: this exact commit is the serve
 # One writer for both deploy paths (DEBT-032): the manual redeploy sequence in ops/README.md
 # runs this same script after its `git checkout -f`, so the offer never reverts to the
 # placeholder between deploys.
-bash "$(dirname "$0")/write_source.sh"
+bash "$(dirname "$0")/write-source"
 
-echo "==> restarting vtv.service"
-systemctl restart vtv
+echo "==> restarting vtv (portable runner; no systemd)"
+bash "$(dirname "$0")/service" vtv restart
 
 echo "==> smoke: public origin /api/health"
 ORIGIN="$(grep -E '^PUBLIC_ORIGIN=' /etc/vtv/env | cut -d= -f2- | tr -d '"')"
@@ -69,5 +69,5 @@ echo "health OK"
 
 echo
 echo "ROLLBACK (if needed):"
-echo "  cp /opt/vtv/hub-server.old /opt/vtv/hub-server && sudo systemctl restart vtv"
+echo "  mise run service vtv stop && cp /opt/vtv/hub-server.old /opt/vtv/hub-server && mise run service vtv start"
 echo "DEPLOY OK: $REV"

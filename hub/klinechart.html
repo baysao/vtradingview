@@ -64,9 +64,13 @@ const pro = new klinechartspro.KLineChartPro({
 // Candle, grid and axis colours from the theme (KLineChart draws on canvas, so CSS alone does not reach them).
 function applyTheme() {
   const HubT = HubTheme; pro.setTheme(HubT.mode);
+  // MT5 hollow rising candle: a preset's upBody switches KLineChart to candle_up_stroke
+  // (rising = outline only, falling = solid fill); other presets keep candle_solid.
+  const upFill = HubTheme.upBody || HubTheme.up;
   pro._chartApi.setStyles({
   grid: { horizontal: { color: HubTheme.grid }, vertical: { color: HubTheme.grid } },
-  candle: { bar: { upColor: HubTheme.up, downColor: HubTheme.down, noChangeColor: HubTheme.dim,
+  candle: { type: HubTheme.upBody ? "candle_up_stroke" : "candle_solid",
+            bar: { upColor: upFill, downColor: HubTheme.down, noChangeColor: HubTheme.dim,
                    upBorderColor: HubTheme.up, downBorderColor: HubTheme.down, noChangeBorderColor: HubTheme.dim,
                    upWickColor: HubTheme.up, downWickColor: HubTheme.down, noChangeWickColor: HubTheme.dim },
             priceMark: { last: { upColor: HubTheme.up, downColor: HubTheme.down, noChangeColor: HubTheme.dim } } },

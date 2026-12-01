@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Generate ONE systemd unit whose ExecStart is `mise run service:all`: systemd boots mise, and
+# mise (mise-tasks/serve-all) starts, supervises and stops every service (owner model 2026-12-01:
+# "systemd calls mise, mise runs the services"). One definition of how services start lives in
+# mise-tasks/service; the unit adds only boot persistence and a watchdog on the tree.
+#
+#   MISE_ENV=host mise run service:units            # write + install + enable
+#   MISE_ENV=host mise run service:units --remove   # uninstall (back to manual runs)
+#
+# Control surface afterwards:
+#   systemctl start/stop/restart vtradingview       (the whole tree, via mise)
+#   mise run service <svc> status|logs              (one service, unchanged)
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+UNIT="vtradingview.service"
+UNIT_PATH="/etc/systemd/system/$UNIT"
+MISE_BIN="$(command -v mise || true)"
+[ -n "$MISE_BIN" ] || { echo "mise not on PATH" >&2; exit 2; }
+
+if [ "${1:-}" = "--remove" ]; then
+  sudo systemctl disable --now "$UNIT" 2>/dev/null || true
+  sudo rm -f "$UNIT_PATH"
+  sudo systemctl daemon-reload
+  echo "unit removed; services are back to manual runs (mise run service:all)"
+  exit 0
+fi
+
+# Every binary must resolve through mise before a boot-time unit depends on them.
+for b in vtv redis-server caddy sync-commodity; do
+  mise which "$b" >/dev/null 2>&1 || { echo "$b not installed: run 'MISE_ENV=host mise install' first" >&2; exit 2; }
+done
+
+HOME_DIR="$(getent passwd "$USER" | cut -d: -f6)"
+cat <<UNIT | sudo tee "$UNIT_PATH" > /dev/null
+[Unit]
+Description=vtradingview service tree (hub-server, redis, sync-commodity, caddy - all mise-run)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=$USER
+WorkingDirectory=$ROOT
+Environment=HOME=$HOME_DIR
+Environment=MISE_ENV=host
+Environment=VTV_ENV_FILE=/etc/vtv/env
+ExecStart=$MISE_BIN run service:all
+Restart=always
+RestartSec=5
+KillMode=mixed
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+echo "wrote $UNIT_PATH"
+
+sudo systemctl daemon-reload
+sudo systemctl enable --now "$UNIT"
+sleep 2
+systemctl is-active "$UNIT" && echo "tree is up: journalctl -u $UNIT -f | mise run service vtv status"

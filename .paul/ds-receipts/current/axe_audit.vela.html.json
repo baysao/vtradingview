@@ -1,14 +1,14 @@
 {
  "gate": "axe_audit",
  "page": "vela.html",
- "base": "http://127.0.0.1:29908",
+ "base": "http://127.0.0.1:18376",
  "result": "fail",
- "ts": 1796073365.7884452,
+ "ts": 1796138342.4802294,
  "stamp": {
-  "port": 29908,
-  "commit": "9f91895",
+  "port": 18376,
+  "commit": "aa493ce",
   "static_sha": "00fc930e5e39dd7f820906d02805ebc891c2e8f2a28cc6a903e7e31cb100ee0f",
-  "started": "2026-11-30T21:16:05Z"
+  "started": "2026-12-01T15:19:02Z"
  },
  "counts": {
   "pass": false,

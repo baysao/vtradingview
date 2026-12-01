@@ -1,0 +1,21 @@
+{
+ "gate": "design_lint",
+ "page": "klinechart.html",
+ "base": "http://127.0.0.1:18376",
+ "result": "fail",
+ "ts": 1796138342.4802294,
+ "stamp": {
+  "port": 18376,
+  "commit": "aa493ce",
+  "static_sha": "00fc930e5e39dd7f820906d02805ebc891c2e8f2a28cc6a903e7e31cb100ee0f",
+  "started": "2026-12-01T15:19:02Z"
+ },
+ "counts": {
+  "pass": false,
+  "exit": 1,
+  "tail": [
+   "\ud83d\udd34 \u6b63\u6587\u5b57\u53f7\u4f4e\u4e8e\u4e0b\u9650 1 \u5904\uff0c\u5982 [{'text': 'updates/s 0   |   last update ', 'px': 11}]",
+   "\ud83d\udd34 \u5bf9\u6bd4\u5ea6\u4e0d\u591f 1 \u5904\uff0c\u5982 [{'text': '1m', 'ratio': 3, 'px': 14}]"
+  ]
+ }
+}
