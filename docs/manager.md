@@ -38,7 +38,7 @@ either one can repair what the other installed.
 
    Do not build with a `*-windows-gnu` toolchain. There the loader is linked dynamically and the exe
    will not start without `WebView2Loader.dll` beside it — Windows reports `0xC0000135`
-   (`STATUS_DLL_NOT_FOUND`). `release.yml` copies that DLL into the zip when a build produces it and
+   (`STATUS_DLL_NOT_FOUND`). `mise-tasks/deploy` (and the release packaging steps) copy that DLL into the zip when a build produces it and
    fails the job when it is missing, but the NSIS installer from a GNU build does not carry it
    (DEBT-048). MSVC avoids the whole question.
 2. On first run the window is one panel of **five numbered steps, top to bottom**. Work down them in

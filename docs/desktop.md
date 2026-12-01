@@ -42,12 +42,12 @@ untrusted page, and a fragment navigation would reload the page and kill the in-
   resolves to the gnu host (`rustc -vV` → `host: x86_64-pc-windows-gnu`); Tauri on Windows needs
   MSVC. Name the toolchain explicitly:
   `cargo +stable-x86_64-pc-windows-msvc tauri build`
-- **Linux packages** (the four Tauri v2 names, also installed by `desktop.yml`'s `check-linux`):
+- **Linux packages** (the four Tauri v2 names; the dev box builds them with `cargo tauri build`):
   `libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf`
 - **The crate is its own Cargo workspace** (D-030): root `cargo test --workspace` deliberately does
   not build it. Build and test it by manifest:
   `cargo test --manifest-path crates/desktop/Cargo.toml --all-targets`
-- **Installers are unsigned beta.** `.github/workflows/desktop.yml` builds NSIS / deb / AppImage on
+- **Installers are unsigned beta.** `dev box builds (cargo tauri build) NSIS / deb / AppImage on
   a vX.Y.Z tag while Q4 (code signing) is open: no `certificateThumbprint`, no `signCommand`, no
   notarisation keys in `tauri.conf.json`. Adding certificates later is a secrets-only change
   (`WINDOWS_CERTIFICATE`, `WINDOWS_CERTIFICATE_PASSWORD` wired and guarded). The macOS leg joins

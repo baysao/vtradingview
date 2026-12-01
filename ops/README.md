@@ -141,12 +141,14 @@ cd /opt/vtv/repo && MISE_ENV=host mise run deploy --from-mise 0.1.0
 MISE_ENV=host mise run deploy
 ```
 
-The prebuilt route uses `mise.toml`'s `[tools."http:vtv"]`: the release workflow
-(`.github/workflows/release.yml`, triggered by a `vX.Y.Z` tag) publishes
-`vtv-vX.Y.Z-linux-{x64,arm64}.tar.gz` from the public mirror `baysao/vtradingview-releases`, and mise installs
-that asset under `~/.local/share/mise/installs/http-vtv/<version>/`. `--from-mise` pins the
-version with `mise use` and swaps in `mise which vtv`, so a rollback is the same one-liner as
-before. A deploy is then: tag → CI publishes → `mise run deploy --from-mise <version> (MISE_ENV=host)`.
+The prebuilt route uses `mise.toml`'s `[tools."http:vtv"]`: the dev box builds the linux
+tarballs (cargo-zigbuild) and uploads them to the self-hosted registry
+(registry.giaodich.online), and mise installs that asset under
+`~/.local/share/mise/installs/http-vtv/<version>/`. `--from-mise` pins the version with
+`mise use` and swaps in `mise which vtv`, so a rollback is the same one-liner as before.
+A deploy is then: build + upload from the dev box → `mise run deploy --from-mise <version> (MISE_ENV=host)`.
+GitHub Actions CI/CD is turned off (owner decision 2026-12-01: the dev box builds the windows
+and linux binaries).
 
 **Any redeploy that runs `git checkout` by hand must end with the source write** (DEBT-032:
 a bare checkout reverts `hub/SOURCE.txt`, the AGPL offer, to the repo placeholder):
@@ -154,7 +156,7 @@ a bare checkout reverts `hub/SOURCE.txt`, the AGPL offer, to the repo placeholde
 ```sh
 sudo -u vtv git -C /opt/vtv/repo checkout -f <tag>
 sudo -u vtv env HOME=/opt/vtv MISE_ENV=host /usr/local/bin/mise install
-bash /opt/vtv/repo/ops/write_source.sh   # rewrite the AGPL offer for the checked-out tree
+bash mise-tasks/write-source   # rewrite the AGPL offer for the checked-out tree
 MISE_ENV=host mise run service vtv restart
 ```
 
