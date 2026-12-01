@@ -48,6 +48,14 @@ Last session: 2026-12-01 (13-01 applied → the checkpoint approved after
 the offline-dot + symbol-list fixes → unified → transitioned)
 Stopped at: phase 13 closed; MILESTONE v0.4 COMPLETE (11, 12, 13).
 Next action: Route B — the owner picks: next milestone, review, or stop.
+Owner decision 2026-12-01: phase 14 (design system: TradingView-light/dark
+token chrome, signed-in profile menu, rail theme switch, 4 MT5 chart presets,
+the 8-page gate sweep) was built, gated 8/8, then REJECTED by the owner ("I
+don't like the TradingView design system") and reverted on main to c1eb389.
+The full work is preserved on branch `phase-14-design` (503917d), including
+the phase-16 Smart sync planning (16-01..16-03 + the ROADMAP v0.6 row) that
+rode in the same commits. Do not re-propose the TradingView preset look; the
+MT5 chart-color presets were a separate owner request inside the same branch.
 Resume file: .paul/ROADMAP.md
 Resume context:
 - The time-unit bug class: the hub wire's Bar.time is epoch SECONDS; any
