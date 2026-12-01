@@ -759,3 +759,8 @@ action = "plan"
 phase = 14
 plan = "14-01"
 at = "2026-12-01T20:00:00+07:00"
+[[entry]]
+action = "deploy"
+phase = 14
+plan = "14-01"
+at = "2026-12-01T19:15:00+07:00"

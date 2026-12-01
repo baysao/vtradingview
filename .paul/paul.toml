@@ -21,7 +21,7 @@ status = "planning"
 plans_completed = 0
 
 [loop]
-position = "PLAN"
+position = "IDLE"
 plan = "14-01"
 plan_path = "phases/14-mt5-chart-schemes/14-01-PLAN.md"
 # The hold pair below is NOT this loop's hold: it is phase 09's owner host session
@@ -35,4 +35,4 @@ groom = true
 
 [stats]
 total_plans = 36
-last_activity = "2026-12-01T20:00:00+07:00"
+last_activity = "2026-12-01T19:15:00+07:00"
