@@ -58,7 +58,7 @@ Full details: `.paul/MILESTONES.md`, archives: `.paul/milestones/`.
 | v0.1 Hosted launch | 01 to 04 | the public site with live charts and Google sign-in |
 | v0.2 Accounts everywhere | 05 to 07 | synced state, desktop app, per-user MT5 |
 | v0.3 Bridge platform | 08 to 10 | Rust bridge via mise, Tauri manager app on the MT5 VPS, auto tunnel and callback pairing |
-| v0.4 Commodity feed | 11 | MXV commodity contracts chartable: sync_commodity (FireAnt) → Redis → hub source=mxv |
+| v0.4 Commodity feed | 11 to 13 | MXV commodity contracts chartable; the smart tick cache; the biquote feed (gold/forex, REST) |
 
 **Launch note:** the hosted site stays at v0.1.1; promoting it to the v0.2 build waits on the owner
 rows (data terms Q2, trademark Q3, privacy text Q9 — DEBT-020/026; DEBT-013 and DEBT-018 are
@@ -79,7 +79,8 @@ discharged).
 | 09 | Bridge manager app | v0.3 | 7 (09-01..09-07) | In progress (09-01/02 unified; 09-03/04 applied, exit held DEBT-047; 09-05..09-07 planned) | - |
 | 10 | Auto tunnel and callback pairing | v0.3 | 4 (10-01..10-04) | Complete | 2026-11-29 |
 | 11 | MXV commodity feed | v0.4 | 3 (11-01..11-03) | Planning (all 3 plans created 2026-11-30) | - |
-| 12 | Smart tick cache | v0.4 | 2 (12-01..12-02) | Planning (both plans written 2026-11-30) | CONTEXT.md |
+| 12 | Smart tick cache | v0.4 | 2 (12-01..12-02) | Complete (owner checkpoint approved 2026-12-01) | 2026-12-01 |
+| 13 | Biquote feed | v0.4 | 1 (13-01) | Complete | 2026-12-01 |
 
 ## Phase Details
 
@@ -359,9 +360,36 @@ stay outside v0.3.
   (/api/bars + ws history + /api/status metrics) + host deploy + checkpoint.
 - **Context:** .paul/phases/12-smart-tick-cache/CONTEXT.md.
 - **Depends on:** the host's Redis unit (11-03) — running.
+- **Complete 2026-12-01:** 12-01..12-03 applied + unified; the owner
+  APPROVED the checkpoint; the cache + the shared ring + HUB_SYMBOL_MAP
+  live on vtradingview.com (hub v0.3.8).
+
+### Phase 13: Biquote feed (added 2026-12-01)
+
+- **Goal:** a fourth free feed, `biquote` (https://biquote.io): REST-only
+  OHLC for 2,093 symbols (gold, forex, crypto, commodities, indices,
+  stocks) with no API key — the spot-gold/forex use case the free feeds
+  miss. Served through the phase-12 Redis cache
+  (`bars:biquote:{tf}:{symbol}` + the shared ring): stale-on-error and
+  restart-proofing inherited.
+- **Plans:** 13-01 the whole source (client + pinned catalog + hub-side
+  poller + ws/bars/symbols wiring) · DEBT-057/058 discharge · gates + host
+  deploy + the owner checkpoint.
+- **Complete 2026-12-01:** 13-01 applied + unified; the owner checkpoint
+  APPROVED (live XAUUSD M1 candles; the picker chip green). Deployed as
+  hub v0.3.11 (0.3.9/0.3.10 were taken); two live-found bugs fixed en
+  route (Bar.time seconds; tickVolume serde rename); the status-lights +
+  instrument-join gap the checkpoint caught, fixed in the same deploy.
+  8 deviations in 13-01-SUMMARY; DEBT-064 filed (vela gates, pre-existing).
+- **Owner decisions (CONTEXT.md):** full catalog; the hub polls (no new
+  service); ~5 s freshness with the rate limits MEASURED first; volume =
+  tickVolume.
+- **Context:** .paul/phases/13-biquote-feed/CONTEXT.md.
+- **Depends on:** the host's Redis unit (11-03) + the cache layer (12) —
+  both running.
 
 ---
 *Roadmap created: 2026-11-23*
 
-*Last updated: 2026-11-30 phase 11 complete (11-01..11-03 applied + unified; the owner checkpoint approved; the phase commit f794ad0).*
+*Last updated: 2026-12-01 phase 13 complete (13-01 applied + unified; the checkpoint approved; the phase commit). Phases 11-13 complete = milestone v0.4 done.*
  (10-01..10-04 applied + unified; the reflect ran; DEBT-047 still holds phase 09's exit)*

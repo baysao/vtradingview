@@ -129,6 +129,15 @@ pub struct MxvInstrument {
     pub name: String,
 }
 
+/// One biquote row for the instrument join (13-01): the catalog's symbol and
+/// display name, with the picker group the catalog's `type` names.
+pub struct BiquoteInstrument {
+    pub code: String,
+    pub name: String,
+    pub group: String,
+}
+
+
 /// Deriv's symbol → its base instrument name: the DERIV_INDEX table first
 /// (OTC_NDX → USTEC), then the prefix strip (frxXAUUSD / cryBTCUSD → XAUUSD /
 /// BTCUSD). The shared-cache key (12-03) uses this so deriv/bybit/binance
@@ -157,6 +166,7 @@ pub fn build(
     bybit: &[SymbolEntry],
     binance: &[SymbolEntry],
     mxv: &[MxvInstrument],
+    biquote: &[BiquoteInstrument],
 ) -> InstrumentsResponse {
     struct Draft {
         inst: Instrument,
@@ -216,6 +226,34 @@ pub fn build(
             });
         draft.ranks.entry("mxv".to_string()).or_default().push(0);
     }
+    // The biquote leg (13-01): the catalog's names are the keys; one broker
+    // variant each (the OHLC feed serves every symbol).
+    for m in biquote {
+        map.entry(m.code.clone()).or_insert_with(|| Draft {
+            inst: Instrument {
+                key: m.code.clone(),
+                name: m.name.clone(),
+                group: m.group.clone(),
+                brokers: IndexMap::new(),
+            },
+            ranks: IndexMap::new(),
+        });
+        let draft = map.get_mut(&m.code).expect("just inserted");
+        draft
+            .inst
+            .brokers
+            .entry("biquote".to_string())
+            .or_default()
+            .push(Variant {
+                ticker: m.code.clone(),
+                label: String::new(),
+            });
+        draft
+            .ranks
+            .entry("biquote".to_string())
+            .or_default()
+            .push(0);
+    }
     let mut out: Vec<Instrument> = map
         .into_values()
         .map(|mut d| {
@@ -244,10 +282,16 @@ pub fn build(
         })
         .collect();
     // mxv rides after the enum sources (11-03): the picker's chips and the
-    // per-instrument broker buttons both read this list.
+    // per-instrument broker buttons both read this list. biquote (13-01) rides
+    // after it: its symbols serve through /api/symbols (the mt5 pattern), so
+    // the chip is the picker's only per-feed surface.
     brokers.push(Broker {
         id: "mxv".to_string(),
         name: "MXV".to_string(),
+    });
+    brokers.push(Broker {
+        id: "biquote".to_string(),
+        name: "Biquote".to_string(),
     });
     InstrumentsResponse {
         brokers,

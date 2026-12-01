@@ -1,0 +1,21 @@
+{
+ "gate": "design_lint",
+ "page": "vela.html",
+ "base": "http://127.0.0.1:29908",
+ "result": "fail",
+ "ts": 1796073365.7884452,
+ "stamp": {
+  "port": 29908,
+  "commit": "9f91895",
+  "static_sha": "00fc930e5e39dd7f820906d02805ebc891c2e8f2a28cc6a903e7e31cb100ee0f",
+  "started": "2026-11-30T21:16:05Z"
+ },
+ "counts": {
+  "pass": false,
+  "exit": 1,
+  "tail": [
+   "\ud83d\udd34 \u6b63\u6587\u5b57\u53f7\u4f4e\u4e8e\u4e0b\u9650 2 \u5904\uff0c\u5982 [{'text': 'Tips: type a letter for symbol', 'px': 13}, {'text': 'updates/s 0   |   last update ', 'px': 11}]",
+   "\ud83d\udd34 \u5bf9\u6bd4\u5ea6\u4e0d\u591f 1 \u5904\uff0c\u5982 [{'text': 'FR', 'ratio': 2.79, 'px': 10}]"
+  ]
+ }
+}

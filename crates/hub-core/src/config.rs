@@ -171,6 +171,9 @@ pub struct Config {
     /// `REDIS_URL` (11-02): present = the mxv commodity source mounts; absent = no mxv
     /// symbols, no mxv subscribe, no mxv bars. Not a secret (a loopback address).
     pub redis_url: Option<String>,
+    /// The biquote feed (13-01, `BIQUOTE_ENABLED`): mounted when REDIS_URL is
+    /// set unless this is `0`/`false` (default on).
+    pub biquote_enabled: bool,
     /// The symbol map rules (12-03, `HUB_SYMBOL_MAP`): comma-separated rules
     /// `PATTERN=RESULT` — the star's position in PATTERN picks the rule: a
     /// trailing `*` strips the prefix (`frx*=`), a leading `*` the suffix
@@ -337,6 +340,10 @@ impl Config {
         // The MXV commodity source (11-02): REDIS_URL present = the source mounts (the hub
         // reads what sync-commodity writes, docs/commodity-sync.md); absent = no mxv anywhere.
         let redis_url = get("REDIS_URL").map(|v| v.trim().to_string());
+        // The biquote feed (13-01): mounted when REDIS_URL is set (its rings are the read
+        // path); BIQUOTE_ENABLED=0 opts the operator out.
+        let biquote_enabled =
+            !matches!(get("BIQUOTE_ENABLED").as_deref(), Some("0") | Some("false"));
         // HUB_SYMBOL_MAP (12-03): comma-separated glob rules PATTERN=RESULT. A
         // single `*` at an end picks the rule type: `frx*=` strips a leading frx,
         // `*m=` strips a trailing m, `cryBTCUSD=BTCUSD` renames exactly. Empty
@@ -362,6 +369,7 @@ impl Config {
             rustrak_dsn_bridge,
             rustrak_environment,
             redis_url,
+            biquote_enabled,
             symbol_map,
         })
     }

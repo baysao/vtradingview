@@ -149,6 +149,7 @@ window.LabSymbols = (() => {
     // ticker = name, and group the path for the optgroup pickers.
     symbols.forEach((s) => {
       if (s.source === "mt5" && !s.ticker) { s.ticker = s.name; s.group = "mt5-bridge"; }
+      if (s.source === "biquote" && !s.ticker) { s.ticker = s.name; s.group = (s.type || "stock").toLowerCase(); }
     });
     return symbols;
   } catch (e) {
@@ -165,6 +166,7 @@ if (window.LabSymbols.length <= 1) {
     const symbols = j.symbols || [];
     symbols.forEach((s) => {
       if (s.source === "mt5" && !s.ticker) { s.ticker = s.name; s.group = "mt5-bridge"; }
+      if (s.source === "biquote" && !s.ticker) { s.ticker = s.name; s.group = (s.type || "stock").toLowerCase(); }
     });
     window.LabSymbols.length = 0;
     window.LabSymbols.push(...symbols);

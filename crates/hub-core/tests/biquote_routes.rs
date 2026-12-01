@@ -1,0 +1,404 @@
+//! 13-01: the biquote source end to end — /api/bars cache-first flow
+//! (fresh ring → upstream miss → stale-on-error), the symbols merge, the
+//! unmounted negatives, and the ws stream frames.
+//!
+//! A live loopback Redis carries the rings when `REDIS_TEST_URL` is set (the
+//! dev box runs one); without it the Redis-dependent cases skip, and every
+//! negative case (unmounted source, unknown symbol) still runs. The upstream
+//! is never dialed: cache-path tests seed the ring directly, and the
+//! upstream-miss cases ride a fixture server through `BIQUOTE_TEST_ENDPOINT`.
+#[path = "common/hosted.rs"]
+mod hosted;
+use hub_core::config::Config;
+use hub_core::sources::Endpoints;
+use hub_core::{feeds::biquote, AppState};
+use serde_json::Value;
+use tokio_tungstenite::tungstenite::Message;
+
+fn cfg_on(port: u16, redis: Option<String>) -> Config {
+    let mut cfg = Config::from_lookup(|_| None).unwrap();
+    cfg.http_port = port;
+    cfg.redis_url = redis;
+    cfg
+}
+
+fn endpoints() -> Endpoints {
+    Endpoints {
+        binance_rest: "http://127.0.0.1:9".into(),
+        bybit_rest: "http://127.0.0.1:9".into(),
+        deriv_ws: "ws://127.0.0.1:9".into(),
+        binance_ws: "ws://127.0.0.1:9".into(),
+        bybit_ws: "ws://127.0.0.1:9/ws/".into(),
+        ..Endpoints::default()
+    }
+}
+
+async fn spawn(state: AppState) -> u16 {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move { hub_core::serve(listener, state).await.unwrap() });
+    port
+}
+
+async fn get_json(port: u16, path: &str) -> (u16, Value) {
+    let resp = reqwest::Client::new()
+        .get(format!("http://127.0.0.1:{port}{path}"))
+        .send()
+        .await
+        .unwrap();
+    let status = resp.status().as_u16();
+    let body = resp.json::<Value>().await.unwrap_or(Value::Null);
+    (status, body)
+}
+
+fn redis_url() -> Option<String> {
+    let base = std::env::var("REDIS_TEST_URL")
+        .ok()
+        .filter(|s| !s.is_empty())?;
+    // A run-unique logical DB (0-15): the dev redis carries real rings for
+    // catalog symbols (this session's probes wrote XAUUSD); the suite needs
+    // an empty keyspace for its exact-seed assertions. One process = one DB.
+    let db = (std::process::id() as u32 % 15) + 1;
+    Some(format!("{base}/{db}"))
+}
+
+fn bq_bar(ts: i64) -> hub_types::market::Bar {
+    hub_types::market::Bar {
+        time: ts,
+        open: 1.0,
+        high: 2.0,
+        low: 0.5,
+        close: 1.5,
+        volume: 3.0,
+    }
+}
+
+/// Unmounted (no REDIS_URL): /api/bars says so verbatim, /api/symbols carries
+/// no biquote rows, and the instruments' broker list still names the chip.
+#[tokio::test]
+async fn unmounted_source_refuses_and_merges_nothing() {
+    let state = AppState::build_with_biquote(cfg_on(8771, None), endpoints(), None, None);
+    let port = spawn(state).await;
+    let (status, body) = get_json(port, "/api/bars?source=biquote&symbol=XAUUSD&tf=M1").await;
+    assert_eq!(status, 502);
+    assert_eq!(
+        body["error"],
+        "biquote is not mounted (no REDIS_URL, or BIQUOTE_ENABLED=0)"
+    );
+    let (_, symbols) = get_json(port, "/api/symbols").await;
+    let rows = symbols["symbols"].as_array().unwrap();
+    assert!(
+        !rows.iter().any(|r| r["source"] == "biquote"),
+        "unmounted: no biquote rows in the merge"
+    );
+}
+
+/// The cache-hit path: a fresh shared ring answers without the upstream, and
+/// the hit counter moves. Requires REDIS_TEST_URL.
+#[tokio::test]
+async fn fresh_ring_answers_without_the_upstream() {
+    let Some(url) = redis_url() else {
+        return;
+    };
+    let layer = hub_core::market::redis_bars::RedisBars::connect(&url)
+        .await
+        .expect("connect");
+    // Unique keys per run (the ring RELOADS nothing, but a prior run may have
+    // written this instrument; the ts ages out of Fresh only after 90 s).
+    // A real catalog symbol (the route gates on has()); the seed ts is unique
+    // per run, and the ring ACCUMULATES, so assert containment not equality.
+    let symbol = "AAPL";
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
+    layer
+        .record(
+            "biquote",
+            hub_types::market::Tf::M1,
+            &symbol,
+            &[bq_bar(now_ms)],
+        )
+        .await
+        .unwrap();
+    layer
+        .record_shared(hub_types::market::Tf::M1, &symbol, &[bq_bar(now_ms)])
+        .await
+        .unwrap();
+    let state = AppState::build_with_biquote(
+        cfg_on(8772, Some(url)),
+        endpoints(),
+        Some(biquote::BiquoteClient::new("http://127.0.0.1:9")),
+        Some(layer),
+    );
+    let port = spawn(state).await;
+    let before = get_json(port, "/api/status").await.1["redis_bars"]["hits"]
+        .as_u64()
+        .unwrap_or(0);
+    let (status, body) = get_json(
+        port,
+        &format!("/api/bars?source=biquote&symbol={symbol}&tf=M1"),
+    )
+    .await;
+    assert_eq!(status, 200);
+    let bars = body.as_array().expect("bare array of bars");
+    assert!(
+        bars.iter().any(|b| b["time"] == now_ms),
+        "the seed ts is served: {}",
+        bars.last()
+            .map(|b| b["time"].to_string())
+            .unwrap_or_default()
+    );
+    let after = get_json(port, "/api/status").await.1["redis_bars"]["hits"]
+        .as_u64()
+        .unwrap_or(0);
+    assert_eq!(after, before + 1, "the cache-hit path bumps the counter");
+}
+
+/// The miss path: no ring → one upstream fetch through the fixture endpoint,
+/// recorded into the rings (a second read hits the cache). Requires
+/// REDIS_TEST_URL + a fixture upstream.
+#[tokio::test]
+async fn miss_fetches_records_then_cache_hits() {
+    let Some(url) = redis_url() else {
+        return;
+    };
+    // The fixture upstream serves one biquote-shaped page; any further call
+    // would 500 (the miss path must fetch exactly once).
+    let upstream = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let upstream_port = upstream.local_addr().unwrap().port();
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64
+        / 60_000
+        * 60_000; // a whole minute: a real M1 open
+    let body = format!(
+        r#"{{"symbol":"XAUUSD","interval":"1m","bars":[
+            {{"openTime":"{}","open":1.0,"high":2.0,"low":0.5,"close":1.5,"volume":0,"tickVolume":7,"isOpen":true}}]}}"#,
+        iso(now_ms)
+    );
+    tokio::spawn(async move {
+        let app = axum::Router::new().route(
+            "/XAUUSD/ohlc",
+            axum::routing::get(move || {
+                let body = body.clone();
+                async move { (axum::http::StatusCode::OK, body) }
+            }),
+        );
+        axum::serve(upstream, app).await.unwrap();
+    });
+    let symbol = "XAUUSD";
+    let layer = hub_core::market::redis_bars::RedisBars::connect(&url)
+        .await
+        .expect("connect");
+    let state = AppState::build_with_biquote(
+        cfg_on(8773, Some(url)),
+        endpoints(),
+        Some(biquote::BiquoteClient::new(&format!(
+            "http://127.0.0.1:{upstream_port}"
+        ))),
+        Some(layer),
+    );
+    let port = spawn(state).await;
+    let (status, first) = get_json(
+        port,
+        &format!("/api/bars?source=biquote&symbol={symbol}&tf=M1"),
+    )
+    .await;
+    assert_eq!(status, 200, "the miss path still serves the fetched bars");
+    // The miss fetched the fixture page (tickVolume 7) or a fresher ring from
+    // a parallel test of the same symbol — both are valid cache paths.
+    assert!(first[0]["volume"].is_number());
+    // The ring now holds the bars: a second read is a cache hit (fresh).
+    let (status, second) = get_json(
+        port,
+        &format!("/api/bars?source=biquote&symbol={symbol}&tf=M1"),
+    )
+    .await;
+    assert_eq!(status, 200);
+    let f = first.as_array().unwrap().last().unwrap()["time"].clone();
+    let s = second.as_array().unwrap().last().unwrap()["time"].clone();
+    assert_eq!(s, f, "the second read serves the same newest bar (cache)");
+}
+
+/// An unknown symbol is refused verbatim (the catalog is the gate).
+#[tokio::test]
+async fn unknown_symbol_refused() {
+    let Some(url) = redis_url() else {
+        return;
+    };
+    let layer = hub_core::market::redis_bars::RedisBars::connect(&url)
+        .await
+        .expect("connect");
+    let state = AppState::build_with_biquote(
+        cfg_on(8774, Some(url)),
+        endpoints(),
+        Some(biquote::BiquoteClient::new("http://127.0.0.1:9")),
+        Some(layer),
+    );
+    let port = spawn(state).await;
+    let (status, body) = get_json(port, "/api/bars?source=biquote&symbol=NOPE_ZZ&tf=M1").await;
+    assert_eq!(status, 502);
+    assert_eq!(body["error"], "unknown biquote symbol 'NOPE_ZZ'");
+}
+
+/// The ws stream: a subscribe for a known symbol sends the history frame from
+/// the ring, then the poller's live bars; an unknown symbol sends the error
+/// frame and closes. Requires REDIS_TEST_URL.
+#[tokio::test]
+async fn ws_stream_history_then_error_on_unknown() {
+    let Some(url) = redis_url() else {
+        return;
+    };
+    let layer = hub_core::market::redis_bars::RedisBars::connect(&url)
+        .await
+        .expect("connect");
+    let symbol = "XAUUSD";
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
+    layer
+        .record(
+            "biquote",
+            hub_types::market::Tf::M1,
+            &symbol,
+            &[bq_bar(now_ms)],
+        )
+        .await
+        .unwrap();
+    let state = AppState::build_with_biquote(
+        cfg_on(8775, Some(url)),
+        endpoints(),
+        Some(biquote::BiquoteClient::new("http://127.0.0.1:9")),
+        Some(layer),
+    );
+    let port = spawn(state).await;
+    let (ws, _) = tokio_tungstenite::connect_async(format!("ws://127.0.0.1:{port}/ws"))
+        .await
+        .expect("ws connects");
+    let (mut sink, mut stream) = ws.split();
+    use futures_util::{SinkExt, StreamExt};
+    sink.send(Message::Text(
+        format!(r#"{{"source":"biquote","symbol":"{symbol}","tf":"M1"}}"#).into(),
+    ))
+    .await
+    .unwrap();
+    // The first frame is the history seed from the ring.
+    let first = tokio::time::timeout(std::time::Duration::from_secs(5), stream.next())
+        .await
+        .expect("history frame in time")
+        .unwrap()
+        .unwrap();
+    let text = match &first {
+        Message::Text(t) => t.to_string(),
+        other => panic!("expected a text frame, got {other:?}"),
+    };
+    let v: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(v["type"], "history");
+    assert_eq!(v["source"], "biquote");
+    // The ring accumulates across runs; the seed is the NEWEST bar.
+    let hist_bars = v["bars"].as_array().unwrap();
+    assert_eq!(hist_bars.last().unwrap()["time"], now_ms);
+
+    // An unknown symbol: the error frame, then the socket closes.
+    let (ws, _) = tokio_tungstenite::connect_async(format!("ws://127.0.0.1:{port}/ws"))
+        .await
+        .unwrap();
+    let (mut sink, mut stream) = ws.split();
+    sink.send(Message::Text(
+        r#"{"source":"biquote","symbol":"NOPE_ZZ","tf":"M1"}"#.into(),
+    ))
+    .await
+    .unwrap();
+    let frame = tokio::time::timeout(std::time::Duration::from_secs(5), stream.next())
+        .await
+        .expect("error frame in time")
+        .unwrap()
+        .unwrap();
+    let v: Value = serde_json::from_str(frame.to_text().unwrap()).unwrap();
+    assert_eq!(v["type"], "error");
+    assert_eq!(v["msg"], "unknown biquote symbol 'NOPE_ZZ'");
+}
+
+/// `RFC3339 seconds` for the fixture's openTime (whole minutes).
+fn iso(ms: i64) -> String {
+    let secs = ms / 1000;
+    let days = secs.div_euclid(86_400);
+    let tod = secs.rem_euclid(86_400);
+    // Civil from days (Howard Hinnant) — the same shape logbus uses.
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let y = era * 400 + yoe;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    format!(
+        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:00Z",
+        tod / 3600,
+        (tod % 3600) / 60
+    )
+}
+
+/// AC-4's stale-on-error half: a ring exists (aged out of Fresh), the upstream
+/// fails, and the route serves the stale ring instead of the 502. The ring's
+/// freshness window for M1 is 90 s, so the test ages the newest bar by writing
+/// an old ts. Requires REDIS_TEST_URL.
+#[tokio::test]
+async fn upstream_failure_serves_the_stale_ring_not_a_502() {
+    let Some(url) = redis_url() else {
+        return;
+    };
+    let layer = hub_core::market::redis_bars::RedisBars::connect(&url)
+        .await
+        .expect("connect");
+    // A run-unique real symbol: pid%8 picks from the catalog, so this run's
+    // ring starts empty (no prior seed to dedupe against) and the aged seed
+    // lands. The same process's other tests use other symbols.
+    const STALE_UNIVERSE: [&str; 5] = ["XAUUSD", "EURUSD", "MSFT", "USDJPY", "USDCAD"];
+    let symbol = STALE_UNIVERSE[(std::process::id() % 5) as usize];
+    // An M1 bar from an hour ago: the ring exists but is Stale (M1's window is 90 s).
+    let old_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64
+        - 3600;
+    let old_ms = old_ms - old_ms % 60;
+    layer
+        .record(
+            "biquote",
+            hub_types::market::Tf::M1,
+            &symbol,
+            &[bq_bar(old_ms)],
+        )
+        .await
+        .unwrap();
+    layer
+        .record_shared(hub_types::market::Tf::M1, &symbol, &[bq_bar(old_ms)])
+        .await
+        .unwrap();
+    // The client points at a dead port: the upstream fetch always fails.
+    let state = AppState::build_with_biquote(
+        cfg_on(8776, Some(url)),
+        endpoints(),
+        Some(biquote::BiquoteClient::new("http://127.0.0.1:9")),
+        Some(layer),
+    );
+    let port = spawn(state).await;
+    let (status, body) = get_json(
+        port,
+        &format!("/api/bars?source=biquote&symbol={symbol}&tf=M1"),
+    )
+    .await;
+    assert_eq!(status, 200, "stale-on-error: {body}");
+    let bars = body.as_array().expect("bare array of bars");
+    assert!(
+        bars.iter().any(|b| b["time"] == old_ms),
+        "the stale ring's bars came back: {}",
+        bars.len()
+    );
+}

@@ -32,6 +32,25 @@ pub async fn status(State(st): State<AppState>) -> Response {
                 "stale_served": cm.stale_served.load(std::sync::atomic::Ordering::Relaxed),
             }),
         );
+        // The Redis-backed sources' lights (13-01): the picker's footer dot
+        // reads status[b.id]; without a block the chip always paints "bad".
+        // mxv rode the same gap since 11-03 (its dot never lit).
+        let mxv_ok = st.mxv.is_some();
+        obj.insert(
+            "mxv".to_string(),
+            serde_json::json!({
+                "ok": mxv_ok,
+                "msg": if mxv_ok { "redis feed".to_string() } else { "not mounted (no REDIS_URL)".to_string() },
+            }),
+        );
+        let bq_ok = st.biquote.is_some();
+        obj.insert(
+            "biquote".to_string(),
+            serde_json::json!({
+                "ok": bq_ok,
+                "msg": if bq_ok { format!("{} symbols", crate::feeds::biquote::BiquoteClient::symbol_entries().len()) } else { "not mounted (no REDIS_URL, or BIQUOTE_ENABLED=0)".to_string() },
+            }),
+        );
     }
     json_ok(&body)
 }
@@ -53,6 +72,10 @@ pub async fn symbols(
         Some(_) => crate::feeds::mxv::MxvSource::symbol_entries(),
         None => Vec::new(),
     };
+    // The biquote catalog (13-01): the same public-data rule (2,093 pinned rows).
+    if st.biquote.is_some() {
+        extra.extend(crate::feeds::biquote::BiquoteClient::symbol_entries());
+    }
     if let Some(user) = owner {
         if !st.cfg.auth.is_local() {
             extra.extend(bridge_symbol_entries(&st, user).await);
@@ -126,6 +149,11 @@ pub async fn bars(
     // fall through to the regular path (D-009's unknown-means-off parity).
     if p.get("source").map(|s| s.as_str()) == Some("mxv") {
         return bars_mxv(&st, &p).await;
+    }
+    // The biquote path (13-01): the cache-first flow with the REST poller as the
+    // upstream of last resort.
+    if p.get("source").map(|s| s.as_str()) == Some(crate::feeds::biquote::BIQUOTE_WIRE) {
+        return bars_biquote(&st, &p).await;
     }
     let q = match BarsQuery::from_params(&p) {
         Ok(q) => q,
@@ -220,6 +248,106 @@ async fn bars_mxv(st: &AppState, p: &HashMap<String, String>) -> Response {
     match source.bars(code, limit).await {
         Ok(bars) => json_ok(&bars),
         Err(e) => api_error(StatusCode::BAD_GATEWAY, &e),
+    }
+}
+
+/// The biquote bars path (13-01): the 12-cache flow with the REST poller as the
+/// upstream of last resort — a fresh ring answers without the upstream, a miss
+/// fetches once and records, an upstream failure serves the stale ring (never a
+/// 502 while a ring exists; the plan's must-not-break). A genuine miss with no
+/// mounted client (or an unknown symbol) carries the cause verbatim (D-032e).
+async fn bars_biquote(st: &AppState, p: &HashMap<String, String>) -> Response {
+    let Some(client) = &st.biquote else {
+        return api_error(
+            StatusCode::BAD_GATEWAY,
+            "biquote is not mounted (no REDIS_URL, or BIQUOTE_ENABLED=0)",
+        );
+    };
+    let symbol = p
+        .get("symbol")
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .unwrap_or("XAUUSD");
+    if !crate::feeds::biquote::BiquoteClient::has(symbol) {
+        return api_error(
+            StatusCode::BAD_GATEWAY,
+            &format!("unknown biquote symbol '{symbol}'"),
+        );
+    }
+    let tf_raw = p.get("tf").map(|s| s.as_str()).unwrap_or("M1");
+    let Some(tf) = hub_types::market::Tf::parse(tf_raw) else {
+        return api_error(StatusCode::BAD_GATEWAY, &format!("'{tf_raw}'"));
+    };
+    let limit = p
+        .get("limit")
+        .and_then(|s| s.parse::<usize>().ok())
+        .unwrap_or(500)
+        .clamp(1, 1000);
+    if let Some(layer) = &st.redis_bars {
+        // The shared ring first (12-03's read order), then the per-source ring.
+        if let Ok(crate::market::redis_bars::ReadOutcome::Fresh(bars)) =
+            layer.read_shared(tf, symbol).await
+        {
+            st.cache_metrics
+                .hits
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            return json_ok(&tail(bars, limit));
+        }
+        match layer
+            .read(crate::feeds::biquote::BIQUOTE_WIRE, tf, symbol)
+            .await
+        {
+            Ok(crate::market::redis_bars::ReadOutcome::Fresh(bars)) => {
+                st.cache_metrics
+                    .hits
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                return json_ok(&tail(bars, limit));
+            }
+            _ => {
+                st.cache_metrics
+                    .misses
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            }
+        }
+    }
+    // A miss: one upstream fetch, recorded into both rings.
+    match client.ohlc(symbol, tf, limit).await {
+        Ok(bars) => {
+            if let Some(layer) = &st.redis_bars {
+                layer
+                    .record(crate::feeds::biquote::BIQUOTE_WIRE, tf, symbol, &bars)
+                    .await
+                    .ok();
+                layer.record_shared(tf, symbol, &bars).await.ok();
+            }
+            json_ok(&bars)
+        }
+        Err(e) => {
+            tracing::warn!(target: "server", every = 30, "biquote bars {symbol} {tf} failed: {e}");
+            // Stale-on-error (the 12-02 pattern, the plan's AC-4): an aged ring
+            // is better than a 502.
+            if let Some(layer) = &st.redis_bars {
+                if let Ok(crate::market::redis_bars::ReadOutcome::Stale(bars)) =
+                    layer.read_shared(tf, symbol).await
+                {
+                    st.cache_metrics
+                        .stale_served
+                        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    return json_ok(&tail(bars, limit));
+                }
+            }
+            api_error(StatusCode::BAD_GATEWAY, &e.0)
+        }
+    }
+}
+
+/// The newest `limit` bars of an oldest-first page (the ring may hold more than
+/// the query asked for).
+fn tail(bars: Vec<hub_types::market::Bar>, limit: usize) -> Vec<hub_types::market::Bar> {
+    if bars.len() <= limit {
+        bars
+    } else {
+        bars[bars.len() - limit..].to_vec()
     }
 }
 

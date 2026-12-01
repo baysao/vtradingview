@@ -46,3 +46,4 @@ crates/mt5-manager/resources/
 # release-artifact scratch dirs (phase-10 reflect housekeeping)
 /dist-mirror/
 /dist-registry/
+dist-13/

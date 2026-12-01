@@ -469,6 +469,9 @@ pub fn report_event(kind: String, message: String, stack: Option<String>) -> Cmd
     let clip = |s: &str, max: usize| -> String { s.trim().chars().take(max).collect() };
     let kind = clip(&kind, 40);
     let message = clip(&message, 500);
+    // The webview's message is free text: scrub before it reaches Rustrak
+    // (DEBT-058), after the clip.
+    let message = crate::view::scrub_event_text(&message);
     let stack = stack.as_deref().map(|s| clip(s, 4000));
     log::error!(
         "webview {kind}: {message}{}",
@@ -635,15 +638,18 @@ fn bug_report_event(
     description: &str,
     status_json: &str,
 ) -> (String, serde_json::Map<String, serde_json::Value>) {
+    use crate::view::scrub_event_text;
     let clip = |s: &str, max: usize| -> String { s.trim().chars().take(max).collect() };
     let mut extras = serde_json::Map::new();
+    // The free-text fields are operator-supplied: scrub before they cross the
+    // wire (DEBT-058), then clip.
     extras.insert(
         "description".into(),
-        serde_json::Value::String(clip(description, 1000)),
+        serde_json::Value::String(clip(&scrub_event_text(description), 1000)),
     );
     extras.insert(
         "panel_status".into(),
-        serde_json::Value::String(clip(status_json, 4000)),
+        serde_json::Value::String(clip(&scrub_event_text(status_json), 4000)),
     );
     if let Some(label) = &facts.paired_label {
         extras.insert(

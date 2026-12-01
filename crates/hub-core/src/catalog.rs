@@ -30,6 +30,9 @@ struct Lists {
     /// The mxv rows (11-03): static from the mapping, but held here so the
     /// instruments rebuild sees the same snapshot the symbol merge serves.
     mxv: Arc<Vec<instruments::MxvInstrument>>,
+    /// The biquote rows (13-01): static from the pinned catalog, set once at
+    /// boot when the source mounts — same shape as mxv's hold.
+    biquote: Arc<Vec<instruments::BiquoteInstrument>>,
     instruments: Arc<InstrumentsResponse>,
 }
 
@@ -38,7 +41,7 @@ impl Catalog {
     /// they do, as Python did: early calls see empty lists and `ok: false`).
     pub fn new(ws_port: u16) -> Catalog {
         let binance = binance::crypto_symbols();
-        let instruments = Arc::new(instruments::build(&[], &[], &binance, &[]));
+        let instruments = Arc::new(instruments::build(&[], &[], &binance, &[], &[]));
         Catalog {
             inner: Arc::new(Inner {
                 ws_port,
@@ -47,6 +50,7 @@ impl Catalog {
                     deriv: Arc::new(Vec::new()),
                     bybit: Arc::new(Vec::new()),
                     mxv: Arc::new(Vec::new()),
+                    biquote: Arc::new(Vec::new()),
                     instruments,
                 }),
             }),
@@ -57,6 +61,11 @@ impl Catalog {
     /// mapping is pinned code — so unlike deriv/bybit there is no refresh loop.
     pub fn set_mxv(&self, rows: Vec<instruments::MxvInstrument>) {
         self.replace_lists(|l| l.mxv = Arc::new(rows));
+    }
+    /// The biquote rows (13-01): set once at boot when the source mounts; the
+    /// catalog is pinned, so like mxv there is no refresh loop.
+    pub fn set_biquote(&self, rows: Vec<instruments::BiquoteInstrument>) {
+        self.replace_lists(|l| l.biquote = Arc::new(rows));
     }
 
     fn lists(
@@ -147,6 +156,7 @@ impl Catalog {
             &l.bybit,
             &self.inner.binance,
             &l.mxv,
+            &l.biquote,
         ));
     }
 

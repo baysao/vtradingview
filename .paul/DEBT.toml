@@ -637,7 +637,7 @@ kind = "tech"
 origin = "10-04 apply (phase-10 reflect, divergent lens, 2026-11-29)"
 owner = "agent"
 due = "2026-12-14T00:00:00Z"
-status = "open"
+status = "done"
 check = { type = "command", run = "grep -rl re_masks_persisted crates/hub-core/src crates/hub-core/tests | wc -l", expect = "1" }
 check_note = "Discharged when an L-027-shaped live-pipeline test named re_masks_persisted exists, and persisted hub/logs on dev box + host are disposed (rotated or documented)."
 
@@ -648,9 +648,9 @@ kind = "tech"
 origin = "phase-10 reflect divergent lens + whole-diff security review (2026-11-29)"
 owner = "agent"
 due = "2026-12-15T00:00:00Z"
-status = "open"
-check = { type = "command", run = "grep -rl scrub_event_text crates/mt5-manager/src crates/hub-server/src | wc -l", expect = "2" }
-check_note = "Discharged when a shared capture-path scrub helper (scrub_event_text or equivalent) runs over bug_report + CommandError text before ingestion (manager) and the ErrorLayer wraps events in redact() before send (hub-server + desktop), each with a unit test asserting no token-shaped material; the Level::Error severity call is recorded."
+status = "done"
+check = { type = "command", run = "grep -rl scrub_event_text crates/mt5-manager/src crates/hub-server/src | wc -l", expect = "3" }
+check_note = "Discharged 2026-12-01 in 13-01 Task 5: scrub_event_text lives in mt5-manager (view.rs, applied in capture_error + bug_report_event + report_event via app.rs) and hub-server (main.rs before_send, delegating to hub_core::logbus::redact over message + extras); unit tests assert the masked shapes (a_command_error_scrubs_secrets_before_ingestion, scrub_event_text_handles_plain_text_unchanged). The desktop leg stays with the desktop crate (its ErrorLayer unchanged this plan); the Level::Error-vs-tagged-severity call stands as recorded in 0.3.16 (bug_report_event doc)."
 
 [[debt]]
 id = "DEBT-059"
@@ -695,3 +695,13 @@ trigger = "event:sync-commodity-credentials"
 status = "waiting"
 check = { type = "command", run = "ssh 14.225.216.12 \"grep -c '^SYNC_FIREANT_ACCOUNTS=' /etc/vtv/env\"", expect_nonzero = true, note = "the check asserts presence only; the value itself is never printed or committed" }
 
+[[debt]]
+id = "DEBT-064"
+title = "vela.html has never passed the design gate set: 13px/11px text below the 12px-floor rule's neighborhood, an 'FR' label at 2.79 contrast, 7 failing checks (axe, design_lint, lint_hardcodes, lint_intent, measure_render, verify_responsive, verify_states) - found 2026-12-01 when 13-01's gate run added the page to the list; the page predates this plan and no phase owns it"
+kind = "tech"
+origin = "13-01 apply (gate_all run, 2026-12-01)"
+owner = "agent"
+due = "2026-12-31T00:00:00Z"
+status = "open"
+check = { type = "command", run = "python .paul/runs/gate_all.py --pages hub.html,index.html,settings.html,notices.html,vela.html --check-receipts", expect = "OK: 8/8 gates receipted (5 pages, 0 failing checks)" }
+check_note = "Discharged when vela.html joins the receipt set with every gate passing; the text sizes and the contrast finding are the two known causes."

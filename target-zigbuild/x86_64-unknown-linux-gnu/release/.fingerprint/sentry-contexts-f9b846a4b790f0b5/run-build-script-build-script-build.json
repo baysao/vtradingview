@@ -1,1 +1,0 @@
-{"rustc":8891013984288978370,"features":"","declared_features":"","target":0,"profile":0,"path":0,"deps":[[14803509510498685266,"build_script_build",false,15314916427575255358]],"local":[{"RerunIfChanged":{"output":"x86_64-unknown-linux-gnu\\release\\build\\sentry-contexts-f9b846a4b790f0b5\\output","paths":["build.rs","Cargo.toml"]}}],"rustflags":[],"config":0,"compile_kind":0}

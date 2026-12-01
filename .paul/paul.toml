@@ -12,18 +12,16 @@ source = "https://chrisai.cv/skool"
 name = "v0.4 Commodity feed"
 version = "0.4.0"
 status = "in_progress"
-phases = 1
+phases = 2
 
 [phase]
-number = 12
-name = "Smart tick cache"
+number = 13
+name = "Biquote feed"
 status = "complete"
-plans_completed = 3
+plans_completed = 1
 
 [loop]
-position = "PHASE_CLOSED"
-plan = "12-03"
-plan_path = "phases/12-smart-tick-cache/12-02-SUMMARY.md"
+position = "IDLE"
 # The hold pair below is NOT this loop's hold: it is phase 09's owner host session
 # (DEBT-047, blocking phase-09-exit). Clear it when the observation records land in
 # 09-03-SUMMARY.md.
@@ -34,5 +32,5 @@ hold_reason = "Owner runs the manager install on 103.93.92.204, one `cloudflared
 groom = true
 
 [stats]
-total_plans = 35
-last_activity = "2026-12-01T07:30:00+07:00"
+total_plans = 36
+last_activity = "2026-12-01T05:35:00+07:00"

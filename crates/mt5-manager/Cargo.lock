@@ -2737,6 +2737,8 @@ dependencies = [
  "base64 0.22.1",
  "getrandom 0.2.17",
  "log",
+ "once_cell",
+ "regex",
  "reqwest 0.12.28",
  "sentry",
  "serde",

@@ -1,0 +1,22 @@
+{
+ "gate": "lint_hardcodes",
+ "page": "vela.html",
+ "base": "http://127.0.0.1:29908",
+ "result": "fail",
+ "ts": 1796073365.7884452,
+ "stamp": {
+  "port": 29908,
+  "commit": "9f91895",
+  "static_sha": "00fc930e5e39dd7f820906d02805ebc891c2e8f2a28cc6a903e7e31cb100ee0f",
+  "started": "2026-11-30T21:16:05Z"
+ },
+ "counts": {
+  "pass": false,
+  "exit": 1,
+  "tail": [
+   "",
+   "Scanned 1 of 1 candidate file(s).",
+   "FAIL: 5 hardcoded value(s). Map each to a token, or add a 'ds-allow-hardcode' comment for a justified exception."
+  ]
+ }
+}

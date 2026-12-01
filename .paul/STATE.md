@@ -20,58 +20,49 @@ after v0.3.
 
 ## Current Position
 
-Milestone: v0.4 (phases 11 + 12 complete)
-Phase: 12 (Smart tick cache) — COMPLETE (12-01..12-03 applied + unified; the
-owner APPROVED the checkpoint 2026-12-01)
-Plan: all unified; the phase-12 surface committed through 1aa4f02
-Status: phase-12 closed; Route B (next milestone / review / stop) is the owner's
-Last activity: 2026-12-01 — the MONITOR saga solved (the rule-type parse bug),
-the shared ring + the symbol map live on vtradingview.com
+Milestone: v0.4 — COMPLETE (phases 11 + 12 + 13)
+Phase: 13 (Biquote feed) — COMPLETE (13-01 applied + unified; the owner
+checkpoint APPROVED 2026-12-01)
+Plan: 13-01 unified; the loop closed
+Status: milestone v0.4 done; Route B (next milestone / review / stop) is
+the owner's
+Last activity: 2026-12-01 — phase-13 transition (the phase commit)
 
 Progress:
-- Milestone v0.4: [░░░░░░░░░░] 0%
-- Phase 11: [░░░░░░░░░░] 0%
+- Milestone v0.4: [██████████] 100% (11 + 12 + 13 complete)
+- Phase 13: [██████████] 100%
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [phase 12 COMPLETE: 12-01..12-03 applied + unified; the
-                            owner APPROVED the checkpoint; the cache + the map
-                            live on vtradingview.com; commits 776cf0b..1aa4f02]
-[11-03 UNIFIED 2026-11-30: the owner APPROVED the
-                            checkpoint (SSC charted live at vtradingview.com);
-                            9 deviations reconciled; the post-plan deployments
-                            (picker v0.3.6, accumulate v0.1.2, ws cadence
-                            v0.3.7) are this plan's surface. PHASE 11 COMPLETE
-                            pending the phase commit → then Route B / next
-                            milestone; v0.3 close-out (DEBT-062 commit,
-                            DEBT-047 gate) still stands]```
-
+  ✓        ✓        ✓     [phase 13 COMPLETE: 13-01 applied + unified +
+                            the checkpoint APPROVED; the biquote source
+                            live on vtradingview.com (hub v0.3.11);
+                            DEBT-057/058 discharged; DEBT-064 filed;
+                            the phase commit lands with the transition]```
 ## Session Continuity
 
-Last session: 2026-11-30/12-01 (phase-12 applied end to end: 12-01 + 12-02,
-deployed v0.3.8, live-verified)
-Stopped at: 12-02 applied + deployed + live-verified (cache hits proven:
-hits:2/misses:1 after one miss; ws ring 889→898; mt_symbols 13,742 rows);
-12-02-SUMMARY written (5 deviations). The owner checkpoint is next.
-Next action: the owner checkpoint — the obscura drive verified the feed
-  end to end (cryBTCUSD D1: history 366 + live bars via ws; the shared ring
-  bars:shared:D1:BTCUSD serves; the lab.js sync-XHR + URL-source fixes
-  landed 3ac2551). The vela canvas did not init headless (300x150, updates
-  0) — the owner's real browser decides. The owner opens
-  https://vtradingview.com, charts frxXAUUSD or
-  SSC (candles from the ring; redis MONITOR calm) → "approved" →
-  /paul:unify 12-01 + 12-02 → the phase-12 close (the phase commit).
-Resume file: .paul/phases/12-smart-tick-cache/12-02-SUMMARY.md
+Last session: 2026-12-01 (13-01 applied → the checkpoint approved after
+the offline-dot + symbol-list fixes → unified → transitioned)
+Stopped at: phase 13 closed; MILESTONE v0.4 COMPLETE (11, 12, 13).
+Next action: Route B — the owner picks: next milestone, review, or stop.
+Resume file: .paul/ROADMAP.md
 Resume context:
-- The freshness windows are bar-period relative (a stored ts is the bar's
-  OPEN): M1 90s … D1 30h. The plan's fixed windows read Stale forever.
-- mise skips an existing version dir: replacing a registry tarball needs the
-  install dir wiped (sha-mismatch caught the service running the old binary).
-- The ws path does not bump the cache counters (only /api/bars does); noted.
-- Test keys bars:*:TST* were cleaned from the production redis.
+- The time-unit bug class: the hub wire's Bar.time is epoch SECONDS; any
+  new feed MUST divide its ms stamps by 1000 (biquote did not, first
+  build). read_key's age math then reads Fresh forever, silently
+  disabling stale-on-error.
+- The serde-casing bug class (11-03's again): pin third-party wire casing
+  explicitly; tickVolume needed rename = "tickVolume".
+- The dev redis carries real rings; the biquote test suite isolates via a
+  run-unique DB (/{pid%15+1}) + run-unique catalog symbols.
+- Deploy recipe: zigbuild gnu (PATH prepend zig 0.17.1, target dir
+  target-zigbuild), tarball to registry BOTH paths, wipe the mise install
+  dir, sed the unit's versioned path, daemon-reload, restart, SOURCE.txt.
+- v0.3 close-out still stands: DEBT-047 (phase-09 owner gate), the FireAnt
+  password rotation (DEBT-063).
 Resume context:
 - The owner's three decisions: all sources cached; Redis-first reads (upstream
   on miss/expiry only); per-key caps sized by tf. Plus stale-on-error,

@@ -1,0 +1,21 @@
+justrust: reflink probe failed; isolated build slots cannot be seeded or refreshed (no artifact copies)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\biquote_routes-ad3770d50e82eb00.exe (pid 24884)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\biquote_routes-ad3770d50e82eb00.exe (pid 38196)
+
+justrust: ok: 6 tests passed in 18.2s
+  time    startup 2.58s | compile 11.44s | gaps 1.60s | tests 2.37s | after 0.18s
+  idle    gaps: shim 1.0s, cargo 0.6s | startup: cargo 2.1s, shim 0.5s | shim 1.4s of job time over 2 units (local-key 1.4s)
+  avoided estimated task time avoided 10.74s (11.30s original - 0.56s measured hit overhead). Not CPU time, wall-clock savings, or a stock comparison.
+  units   2 compiled (2 local, 0 deps, 0 build scripts), 285 fresh, localcache 1 hit/1 miss (original ~11.3s of rustc). Rebuilt because: edited crates\hub-core\src\routes\market.rs (hub-core)
+  phases  compiler timings for 0/2 compiled units; missing phase data is not zero compiler work. `justrust show 20261201-041132787-33700` explains coverage
+          biquote_routes (test)             11.32s  cpu  10.6s      9 MB
+          hub_core                           0.12s  cpu   0.0s      0 MB
+  tests   6 passed, 0 failed, 0 ignored, 0 filtered out, 1 binary in 2.37s
+          slowest tests (6 timed, 3.0s summed; a suite cannot finish before its slowest test):
+              2.33s  upstream_failure_serves_the_stale_ring_not_a_502
+  cpu     311.8s total (sampled process lower bound), avg 17.2/peak 8.0 of 8 cores; others used 0.9 cores (1 other rustc)
+  memory  peak 627 MB build, 9 MB largest rustc, 1.6 GB free; stalls not measured (no PSI on this machine)
+  waste   2 issues (estimated cost each; they can overlap):
+          ~  2.1s  cargo took 2.6s before compiling anything (resolving, fingerprinting, lock file, registry)
+          ~  1.6s  1.6s inside the build with no compiler running (build scripts or scheduling)
+  more    `justrust log 20261201-041132787-33700` full output, `justrust show 20261201-041132787-33700` full profile

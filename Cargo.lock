@@ -1271,6 +1271,7 @@ dependencies = [
  "hub-core",
  "rustls",
  "sentry",
+ "serde_json",
  "tokio",
  "tracing",
  "tracing-subscriber",

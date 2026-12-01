@@ -136,6 +136,7 @@ pub struct CacheWiring {
     pub redis_bars: Option<market::redis_bars::RedisBars>,
     pub cache_metrics: CacheMetrics,
     pub mt_pool: sqlx::PgPool,
+    pub biquote: Option<feeds::biquote::BiquoteClient>,
 }
 
 /// Everything a route needs. Every field is a cheap clone. 01-02 adds `clock` and `feeds`, 01-03
@@ -154,12 +155,17 @@ pub struct AppState {
     pub bridges: bridges::Bridges,
     /// The bridge poller registry (07-03, D-032c): one `/wait` poller per want.
     pub bridge_pollers: feeds::bridge::BridgePollers,
+    /// The biquote poller registry (13-01): one 5 s poller per (symbol, tf) want.
+    pub biquote_pollers: feeds::biquote::BiquotePollers,
     /// The MXV commodity source (11-02): present only when REDIS_URL is set; reads what
     /// sync-commodity writes (docs/commodity-sync.md). The hub never calls FireAnt.
     pub mxv: Option<feeds::mxv::MxvSource>,
     /// The smart tick cache's Redis layer (12-02): present only when REDIS_URL is
     /// set; /api/bars and ws history read it first, upstream on miss.
     pub redis_bars: Option<market::redis_bars::RedisBars>,
+    /// The biquote source (13-01): the REST client + pinned catalog. Mounted when
+    /// REDIS_URL is set (its rings are the read path) unless BIQUOTE_ENABLED=0.
+    pub biquote: Option<feeds::biquote::BiquoteClient>,
     /// The MT5 symbol map's pool (12-02): shared with auth, refreshed daily.
     pub mt_pool: sqlx::PgPool,
     /// The cache counters (12-02): hits = fresh ring served, misses = upstream
@@ -354,6 +360,7 @@ impl AppState {
                 redis_bars: None,
                 cache_metrics: Arc::new(CacheMetricsInner::default()),
                 mt_pool: sqlx::PgPool::connect_lazy_with(sqlx::postgres::PgConnectOptions::new()),
+                biquote: None,
             },
         ))
     }
@@ -373,6 +380,7 @@ impl AppState {
                 redis_bars: None,
                 cache_metrics: Arc::new(CacheMetricsInner::default()),
                 mt_pool: sqlx::PgPool::connect_lazy_with(sqlx::postgres::PgConnectOptions::new()),
+                biquote: None,
             },
         )
     }
@@ -394,6 +402,31 @@ impl AppState {
                 redis_bars: None,
                 cache_metrics: Arc::new(CacheMetricsInner::default()),
                 mt_pool: sqlx::PgPool::connect_lazy_with(sqlx::postgres::PgConnectOptions::new()),
+                biquote: None,
+            },
+        )
+    }
+
+    /// Local mode with the 13-01 test wiring: an explicit biquote mount, a
+    /// RedisBars layer, and the cache counters — the biquote suites' harness
+    /// (the client's endpoint is overridden through `BIQUOTE_TEST_ENDPOINT`).
+    pub fn build_with_biquote(
+        cfg: Config,
+        endpoints: Endpoints,
+        biquote: Option<feeds::biquote::BiquoteClient>,
+        redis_bars: Option<market::redis_bars::RedisBars>,
+    ) -> AppState {
+        AppState::assemble(
+            cfg,
+            endpoints,
+            None,
+            None,
+            None,
+            CacheWiring {
+                redis_bars,
+                cache_metrics: Arc::new(CacheMetricsInner::default()),
+                mt_pool: sqlx::PgPool::connect_lazy_with(sqlx::postgres::PgConnectOptions::new()),
+                biquote,
             },
         )
     }
@@ -416,6 +449,7 @@ impl AppState {
                 redis_bars: None,
                 cache_metrics: Arc::new(CacheMetricsInner::default()),
                 mt_pool: sqlx::PgPool::connect_lazy_with(sqlx::postgres::PgConnectOptions::new()),
+                biquote: None,
             },
         )
     }
@@ -433,11 +467,27 @@ impl AppState {
         }
     }
 
+    /// The biquote mount (13-01): the client is connectionless, so the only
+    /// conditions are REDIS_URL being set (the rings are the read path) and
+    /// BIQUOTE_ENABLED not opting out.
+    fn connect_biquote(cfg: &Config) -> Option<feeds::biquote::BiquoteClient> {
+        if cfg.redis_url.is_some() && cfg.biquote_enabled {
+            // The test seam (the served suites point the client at a fixture
+            // server; production runs the pinned endpoint).
+            let endpoint = std::env::var("BIQUOTE_TEST_ENDPOINT")
+                .unwrap_or_else(|_| feeds::biquote::BIQUOTE_URL.to_string());
+            Some(feeds::biquote::BiquoteClient::new(&endpoint))
+        } else {
+            None
+        }
+    }
+
     /// The one entry point that may serve hosted mode: local mode never touches the network,
     /// hosted mode opens and migrates the account database first, then builds the [`auth::Auth`]
     /// service with the production Idp and the wall clock.
     pub async fn start(cfg: Config) -> Result<AppState, StartError> {
         let mxv = Self::connect_mxv(&cfg.redis_url).await?;
+        let biquote = Self::connect_biquote(&cfg);
         // The bars layer (12-02): same REDIS_URL, same never-half-mount contract —
         // a set-but-unreachable Redis fails the boot like an unreachable mxv.
         let redis_bars = match &cfg.redis_url {
@@ -464,6 +514,7 @@ impl AppState {
                     mt_pool: sqlx::PgPool::connect_lazy_with(
                         sqlx::postgres::PgConnectOptions::new(),
                     ),
+                    biquote,
                 },
             ));
         }
@@ -493,6 +544,7 @@ impl AppState {
                 redis_bars,
                 cache_metrics: Arc::new(CacheMetricsInner::default()),
                 mt_pool,
+                biquote,
             },
         );
         // DEBT-042's Medium 1: the named bridges' sealed tokens join the ring's redaction set
@@ -536,6 +588,12 @@ impl AppState {
                     })
                     .collect(),
             );
+        }
+        // The biquote instrument rows (13-01): the picker's search and the
+        // broker chips read /api/instruments, so a feed absent there is
+        // invisible. The catalog is pinned — set once, no refresh loop.
+        if cache.biquote.is_some() {
+            catalog.set_biquote(feeds::biquote::BiquoteClient::instrument_rows());
         }
         let bars = BarsCache::new(sources.clone());
         let clock = Clock::default();
@@ -614,8 +672,10 @@ impl AppState {
             auth,
             bridges,
             bridge_pollers: Default::default(),
+            biquote_pollers: Default::default(),
             mxv,
             redis_bars: cache.redis_bars,
+            biquote: cache.biquote,
             cache_metrics: cache.cache_metrics,
             mt_pool: cache.mt_pool,
             csp,

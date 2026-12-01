@@ -1,1 +1,0 @@
-cargo:rustc-env=MIME_TYPES_GENERATED_PATH=C:/Users/Dell/project/trade/open-source-tradingview/target-zigbuild\x86_64-unknown-linux-gnu\release\build\mime_guess-1bcc05c45c0f0baa\out\mime_types_generated.rs

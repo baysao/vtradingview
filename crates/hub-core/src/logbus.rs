@@ -238,9 +238,12 @@ impl LogRing {
         }
     }
 
-    /// Re-adds lines read back from the file at boot, with fresh ids.
+    /// Re-adds lines read back from the file at boot, with fresh ids. Each msg
+    /// passes `redact` first: the persisted file is a trust boundary, and a raw
+    /// token echoed into it before a restart must come back masked (DEBT-057).
     pub fn reload(&mut self, rows: Vec<(i64, String, String, String)>) {
         for (t, lvl, src, msg) in rows {
+            let msg = redact(&msg);
             self.seq += 1;
             self.rows.push_back(LogRow {
                 id: self.seq,

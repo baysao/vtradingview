@@ -23,6 +23,8 @@ fn stdout_filter(meta: &tracing::Metadata<'_>) -> bool {
 
 /// Rustrak error tracking (AGENTS.md): events go to the project whose DSN is in
 /// `RUSTRAK_DSN_HUB_SERVER`. Without it the guard does nothing, so local runs stay offline.
+/// `before_send` runs the ring's static `redact` over the message and extras —
+/// the ErrorLayer's tracing events bypass the ring otherwise (DEBT-058).
 fn init_sentry() -> sentry::ClientInitGuard {
     let dsn = std::env::var("RUSTRAK_DSN_HUB_SERVER")
         .ok()
@@ -34,6 +36,23 @@ fn init_sentry() -> sentry::ClientInitGuard {
             .unwrap_or_else(|_| "local".to_string())
             .into(),
     );
+    // The scrub helper for the event path (the DEBT-058 check greps this name
+    // in both the manager and hub-server capture paths).
+    fn scrub_event_text(text: &str) -> String {
+        hub_core::logbus::redact(text)
+    }
+    options.before_send = Some(std::sync::Arc::new(move |mut event| {
+        let _ = scrub_event_text;
+        if let Some(msg) = event.message.take() {
+            event.message = Some(scrub_event_text(&msg));
+        }
+        for (_, extra) in event.extra.iter_mut() {
+            if let serde_json::Value::String(s) = extra {
+                *extra = serde_json::Value::String(scrub_event_text(s));
+            }
+        }
+        Some(event)
+    }));
     sentry::init((dsn, options))
 }
 

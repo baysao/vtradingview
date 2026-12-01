@@ -15,22 +15,61 @@ pub struct CommandError {
     pub next_action: Option<String>,
 }
 
+/// The static secret patterns (the hub's logbus set, local to this crate: no
+/// workspace dependency across the two workspaces). Applied to every text that
+/// reaches a Rustrak event — DEBT-058's enforcement point.
+pub(crate) fn scrub_event_text(text: &str) -> String {
+    use once_cell::sync::Lazy;
+    use regex::Regex;
+    static PATTERNS: Lazy<Vec<(Regex, &'static str)>> = Lazy::new(|| {
+        vec![
+            (
+                Regex::new(r"(?i)\b(bearer)\s+\S+").unwrap(),
+                "$1 [redacted]",
+            ),
+            (
+                Regex::new(
+                    r"(?i)\b(authorization|token|api[_-]?key|apikey|secret|passw(?:or)?d|pwd)\b(\s*[:=]\s*|\s+)\S+",
+                )
+                .unwrap(),
+                "$1=[redacted]",
+            ),
+            (Regex::new(r"\b[0-9a-fA-F]{32,}\b").unwrap(), "[redacted]"),
+            (
+                Regex::new(r"\b[A-Za-z0-9+_-]{40,}={0,2}").unwrap(),
+                "[redacted]",
+            ),
+        ]
+    });
+    let mut s = text.to_string();
+    for (rx, rep) in PATTERNS.iter() {
+        s = rx.replace_all(&s, *rep).into_owned();
+    }
+    s
+}
+
 /// Telemetry seam: every user-visible refusal is one line in the local log and one event in
 /// Rustrak. The panic integration alone never sees a returned `Result::Err`, so without this the
 /// operator's screen was the only record (the 2026-11-28 "Install or repair" error report).
+/// The cause is scrubbed before it leaves the process (DEBT-058).
 fn capture_error(kind: &str, cause: &str, next_action: Option<&str>) {
+    let cause = scrub_event_text(cause);
+    let next_action = next_action.map(scrub_event_text);
     log::error!(
         "{kind}: {cause}{}",
-        next_action.map(|a| format!(" — {a}")).unwrap_or_default()
+        next_action
+            .as_deref()
+            .map(|a| format!(" — {a}"))
+            .unwrap_or_default()
     );
     sentry::with_scope(
         |scope| {
             scope.set_tag("failure_kind", kind);
-            if let Some(a) = next_action {
-                scope.set_extra("next_action", serde_json::Value::String(a.to_string()));
+            if let Some(a) = &next_action {
+                scope.set_extra("next_action", serde_json::Value::String(a.clone()));
             }
         },
-        || sentry::capture_message(cause, sentry::Level::Error),
+        || sentry::capture_message(&cause, sentry::Level::Error),
     );
 }
 
@@ -269,6 +308,38 @@ mod tests {
         assert_eq!(
             events[0].tags.get("failure_kind").map(String::as_str),
             Some("file")
+        );
+    }
+
+    /// DEBT-058: a secret in a refusal's cause is masked before the event
+    /// leaves the process (the capture path is the enforcement point).
+    #[test]
+    fn a_command_error_scrubs_secrets_before_ingestion() {
+        let events = sentry::test::with_captured_events(|| {
+            let _e: CommandError = Failure::File(
+                "config.toml unreadable: bearer abc123def456 and a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4"
+                    .to_string(),
+            )
+            .into();
+        });
+        assert_eq!(events.len(), 1);
+        let msg = events[0].message.as_deref().unwrap_or_default();
+        assert!(msg.contains("[redacted]"), "masked: {msg}");
+        assert!(!msg.contains("abc123def456"), "bearer gone: {msg}");
+        assert!(!msg.contains("a1b2c3d4e5f6"), "32-hex gone: {msg}");
+    }
+
+    /// DEBT-058: the free-text bug-report fields scrub too (app.rs's
+    /// bug_report_event runs the same helper over description/panel_status).
+    #[test]
+    fn scrub_event_text_handles_plain_text_unchanged() {
+        assert_eq!(
+            scrub_event_text("the install failed at step 3"),
+            "the install failed at step 3"
+        );
+        assert_eq!(
+            scrub_event_text("token=supersecretthing"),
+            "token=[redacted]"
         );
     }
 

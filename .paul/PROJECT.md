@@ -26,7 +26,7 @@ scripts kept in their Google account.
 |-----------|-------|
 | Type | Application (complex) |
 | Version | 0.3.0 |
-| Status | Milestone v0.3: phase 08 (Rust bridge) + phase 10 (auto tunnel + typed-code pairing) complete; phase 09's exit holds on DEBT-047 (the owner host run) |
+| Status | Milestone v0.4: phases 11 (MXV feed), 12 (smart tick cache) and 13 (biquote feed) complete; phase 09's exit holds on DEBT-047 (the owner host run) |
 | Last Updated | 2026-11-29 |
 
 ## Requirements
@@ -72,6 +72,12 @@ scripts kept in their Google account.
   pages, check-0704 14/14 served. **The live observation landed 2026-11-26 (DEBT-039 done):** the
   owner ran the real bridge on the Exness MT5 host, registered it in Settings, and watched live
   XAUUSDm candles stream (public half verified by the agent: health/bars/wait/symbols 200)
+
+- ✓ Biquote feed: the fourth free source (gold, forex, crypto, commodities,
+  indices, stocks — 2,093 symbols, no API key) served through the phase-12
+  cache — Phase 13 — live on vtradingview.com (hub v0.3.11); the owner
+  checkpoint approved 2026-12-01; the picker chip + status lights + the
+  instrument join shipped with it (DEBT-057/058 discharged en route)
 
 ### Planned (Next)
 - v0.3 Bridge platform: 08 done; 09 (the Tauri manager app) shipped through v0.3.16 — its exit
@@ -136,6 +142,7 @@ scripts kept in their Google account.
 | Domain functions take `&M: Terminal` (D-036), `Mcp` in production | in-memory fakes under test keep sockets out of domain tests (L-016); the sealed leaf stays sealed | 2026-11-26 | Active |
 | Pairing stays the typed 10-digit code; the callback courier/deeplink surface reverted | the owner found the link flow painful; the plain code survives every environment (no browser, no scheme registration) | 2026-11-29 | Phase-10 owner decision |
 | Boot re-arm joins stored bridge tokens to the log redaction ring; per-user bridge cap (8, 409 + cause); eviction on both delete paths | DEBT-042's phase-07 security-review dispositions, discharged in 10-04 and re-confirmed by the phase-10 whole-diff review | 2026-11-29 | Shipped in 10-04 |
+| The biquote source rides the mxv wire pattern (a Wanted flag, not a Source enum arm); the hub polls REST and writes the 12-cache rings | D-009's unknown-means-Binance parity holds by construction; no new service, one key space; REST-only upstream (no ws) measured in DISCOVERY.md | 2026-12-01 | Shipped in 13-01 |
 
 ## Success Metrics
 
@@ -169,4 +176,4 @@ See `.paul/config.md` and `.paul/SPECIAL-FLOWS.md`.
 
 ---
 *Created: 2026-11-23 (imported from .paul/PLANNING.md and .paul/design/specs/vtradingview.md)*
-*Last updated: 2026-11-29 after Phase 10 (v0.3)*
+*Last updated: 2026-12-01 after Phase 13*

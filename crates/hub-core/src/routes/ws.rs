@@ -68,6 +68,7 @@ pub fn parse_subscribe(text: &str) -> Parsed {
     };
     let source_raw = field("source", "binance");
     let mxv = source_raw == crate::feeds::mxv::MXV_WIRE;
+    let biquote = source_raw == crate::feeds::biquote::BIQUOTE_WIRE;
     // D-032a: the optional `bridge` field. Absent, null or empty is `None` — every pre-07-03
     // subscribe, bit for bit. A non-string value is malformed and closes the socket; the
     // string itself is validated at subscribe time, where the state can check it.
@@ -83,6 +84,7 @@ pub fn parse_subscribe(text: &str) -> Parsed {
         tf,
         bridge,
         mxv,
+        biquote,
     })
 }
 
@@ -195,6 +197,33 @@ async fn serve_socket(socket: WebSocket, st: AppState, user: Option<Uuid>, _perm
                     // an unmounted source or an unknown code sends the error frame and
                     // closes, matching the bridge error style.
                     match mxv_stream(&st, &want).await {
+                        Ok(sub) => {
+                            let out = out_tx.clone();
+                            current = Some(tokio::spawn(async move {
+                                let mut sub = sub;
+                                while let Some(f) = sub.next().await {
+                                    if out.send(Message::Text(f)).await.is_err() {
+                                        return;
+                                    }
+                                }
+                            }));
+                        }
+                        Err(msg) => {
+                            let _ = out_tx
+                                .send(Message::Text(crate::feeds::hub::frame(&ServerMsg::Error {
+                                    msg,
+                                    kind: None,
+                                })))
+                                .await;
+                            break;
+                        }
+                    }
+                } else if want.biquote {
+                    // The biquote path (13-01): the same stream shape — one history
+                    // frame, then the poller's live bars. An unmounted source (no
+                    // REDIS_URL, or BIQUOTE_ENABLED=0) or an unknown symbol sends the
+                    // error frame and closes, matching the mxv/bridge error style.
+                    match biquote_stream(&st, &want).await {
                         Ok(sub) => {
                             let out = out_tx.clone();
                             current = Some(tokio::spawn(async move {
@@ -361,6 +390,103 @@ async fn mxv_stream(
     .boxed())
 }
 
+/// The biquote subscription (13-01): the mxv stream's shape — the first frame
+/// is the stored history (a fresh fetch + record on a miss), then the shared
+/// poller's live bars. Unmounted source or unknown symbol = `Err` (the error
+/// frame text; the caller closes).
+async fn biquote_stream(
+    st: &AppState,
+    want: &Wanted,
+) -> Result<futures_util::stream::BoxStream<'static, crate::feeds::state::Frame>, String> {
+    use futures_util::StreamExt;
+    let client = st
+        .biquote
+        .as_ref()
+        .ok_or_else(|| "biquote is not mounted (no REDIS_URL, or BIQUOTE_ENABLED=0)".to_string())?;
+    if !crate::feeds::biquote::BiquoteClient::has(&want.symbol) {
+        return Err(format!("unknown biquote symbol '{}'", want.symbol));
+    }
+    let symbol = want.symbol.clone();
+    let tf = want.tf;
+    // The poller's cache handle: record every fetch into the rings (None when
+    // the layer is somehow unmounted — the stream still works).
+    let cache = st.redis_bars.as_ref().map(|layer| {
+        (
+            layer.clone(),
+            st.cache_instrument(want.source, &want.symbol),
+        )
+    });
+    // The history seed: the stored ring (the shared ring first, the per-source
+    // ring second); a miss fetches once through the client and records — the
+    // same miss path /api/bars takes. The poller's live bars follow.
+    let hist_cache = cache.clone();
+    let hist = {
+        let (client, symbol, tf) = (client.clone(), symbol.clone(), tf);
+        async move {
+            if let Some((layer, _instrument)) = &st_like_cache(&hist_cache) {
+                if let Ok(crate::market::redis_bars::ReadOutcome::Fresh(bars)) =
+                    layer.read_shared(tf, &symbol).await
+                {
+                    return crate::feeds::hub::frame(&ServerMsg::History {
+                        bars,
+                        source: crate::feeds::biquote::BIQUOTE_WIRE.to_string(),
+                        symbol: symbol.clone(),
+                        tf: tf.as_str().to_string(),
+                    });
+                }
+                if let Ok(crate::market::redis_bars::ReadOutcome::Fresh(bars)) = layer
+                    .read(crate::feeds::biquote::BIQUOTE_WIRE, tf, &symbol)
+                    .await
+                {
+                    return crate::feeds::hub::frame(&ServerMsg::History {
+                        bars,
+                        source: crate::feeds::biquote::BIQUOTE_WIRE.to_string(),
+                        symbol: symbol.clone(),
+                        tf: tf.as_str().to_string(),
+                    });
+                }
+            }
+            match client.ohlc(&symbol, tf, 500).await {
+                Ok(bars) => {
+                    if let Some((layer, instrument)) = &st_like_cache(&hist_cache) {
+                        layer
+                            .record(crate::feeds::biquote::BIQUOTE_WIRE, tf, &symbol, &bars)
+                            .await
+                            .ok();
+                        layer.record_shared(tf, instrument, &bars).await.ok();
+                    }
+                    crate::feeds::hub::frame(&ServerMsg::History {
+                        bars,
+                        source: crate::feeds::biquote::BIQUOTE_WIRE.to_string(),
+                        symbol,
+                        tf: tf.as_str().to_string(),
+                    })
+                }
+                Err(e) => crate::feeds::hub::frame(&ServerMsg::Error {
+                    msg: e.0,
+                    kind: None,
+                }),
+            }
+        }
+    };
+    let sub = st
+        .biquote_pollers
+        .subscribe(&symbol, tf, st_like_cache(&cache));
+    Ok(futures_util::stream::once(hist)
+        .chain(futures_util::stream::unfold(sub, |mut sub| async move {
+            sub.next().await.map(|f| (f, sub))
+        }))
+        .boxed())
+}
+
+/// The poller cache tuple, cloned out of the option (a helper keeps the seed
+/// closure's borrows simple).
+fn st_like_cache(
+    cache: &Option<(crate::market::redis_bars::RedisBars, String)>,
+) -> Option<(crate::market::redis_bars::RedisBars, String)> {
+    cache.clone()
+}
+
 /// The bridge subscription (07-03, D-032a/c): resolve the want once — the owner check at
 /// subscribe time, the URL re-vetted and pinned exactly as the REST path vets — then join or
 /// start the shared poller for `(bridge, symbol, tf)` (one per want across the user's open
@@ -453,7 +579,8 @@ mod tests {
                 symbol: "XAUUSD".into(),
                 tf: Tf::M1,
                 bridge: None,
-                mxv: false
+                mxv: false,
+                biquote: false
             })
         );
         // D-009 parity: source=mt5 without a bridge keeps the Binance fallback.
@@ -464,7 +591,8 @@ mod tests {
                 symbol: "BTCUSD".into(),
                 tf: Tf::H1,
                 bridge: None,
-                mxv: false
+                mxv: false,
+                biquote: false
             })
         );
     }
@@ -486,7 +614,8 @@ mod tests {
                 symbol: "X".into(),
                 tf: Tf::H1,
                 bridge: Some(id.to_string()),
-                mxv: false
+                mxv: false,
+                biquote: false
             })
         );
         assert_eq!(
@@ -496,7 +625,8 @@ mod tests {
                 symbol: "X".into(),
                 tf: Tf::H1,
                 bridge: None,
-                mxv: false
+                mxv: false,
+                biquote: false
             })
         );
         assert_eq!(
@@ -506,7 +636,8 @@ mod tests {
                 symbol: "X".into(),
                 tf: Tf::H1,
                 bridge: None,
-                mxv: false
+                mxv: false,
+                biquote: false
             })
         );
         assert_eq!(with("5"), Parsed::Close);
