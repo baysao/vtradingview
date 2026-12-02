@@ -57,7 +57,9 @@ cmd_start() {
     cd "$ROOT"
     exec "$bin" "$@"
   fi
-  ( cd "$ROOT" && nohup "$bin" "$@" > "$logfile" 2>&1 & echo $! > "$pidfile" )
+  cd "$ROOT"
+  nohup "$bin" "$@" > "$logfile" 2>&1 &
+  echo $! > "$pidfile"
   sleep 1
   is_up && echo "$SVC: started (pid $(cat "$pidfile"), log $logfile)" || { echo "$SVC: FAILED to start, log tail:" >&2; tail -5 "$logfile" >&2; exit 1; }
 }
