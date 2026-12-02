@@ -1,6 +1,6 @@
 [package]
 name = "sync-biquote"
-version = "0.2.0"
+version = "0.2.1"
 description = "Biquote OHLC sync: fetches each bar at its close for viewed symbols into bars:shared:{tf}:{symbol}"
 edition.workspace = true
 license.workspace = true

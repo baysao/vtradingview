@@ -135,6 +135,6 @@ description = "Refresh the per-source symbol sets in Redis on an interval (SYMBO
 run = "bash mise-tasks/symbols-loop"
 
 [tools."http:sync-biquote"]
-version = "0.2.0"
+version = "0.2.1"
 url = "https://registry.giaodich.online/sync-biquote/sync-biquote-v{{ version }}-linux-x64.tar.gz"
 rename_exe = "sync-biquote"
