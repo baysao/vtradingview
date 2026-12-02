@@ -1,15 +1,18 @@
 //! sync-biquote: fetches each configured (symbol, tf) at its bar close and writes the closed bars to
 //! `bars:shared:{tf}:{symbol}` (15-05). One source budget; a 429 halves it for 60 s.
-//! Config: BIQUOTE_SYNC_SYMBOLS (required), BIQUOTE_SYNC_TFS, BIQUOTE_URL, REDIS_URL.
+//! Config: BIQUOTE_SYNC_TFS, BIQUOTE_URL, REDIS_URL. Symbols and their cap come from Redis
+//! (`symbols:biquote`, `symbols:limit:biquote`), re-read every reconcile tick.
 //! Final failures are written to stderr. Rustrak reporting is not wired in this crate yet.
 
 use std::process::ExitCode;
 use std::time::Duration;
 
 use sync_biquote::budget::Budget;
+use sync_biquote::catalog;
 use sync_biquote::client::{closed_only, fetch};
 use sync_biquote::config::from_env;
 use sync_biquote::demand;
+use sync_biquote::jobs::{self, Job};
 use sync_biquote::schedule::{next_fetch, JITTER_SECS};
 use sync_biquote::sink::write_closed;
 
@@ -17,15 +20,6 @@ use sync_biquote::sink::write_closed;
 const LIMIT: usize = 2;
 /// Source budget: requests per second, and the burst.
 const RPS: f64 = 2.0;
-
-struct Job {
-    symbol: String,
-    tf: &'static str,
-    next_at: i64,
-    retried: bool,
-    /// Set by the demand reconciler: only demanded jobs are fetched (15-05 AC-3).
-    demanded: bool,
-}
 
 fn now_secs() -> i64 {
     chrono::Utc::now().timestamp()
@@ -69,19 +63,18 @@ async fn main() -> ExitCode {
 
     let now = now_secs();
     let mut jobs: Vec<Job> = Vec::new();
-    for symbol in &cfg.symbols {
-        for tf in &cfg.tfs {
-            jobs.push(Job {
-                symbol: symbol.clone(),
-                tf,
-                // Seed now, then follow the close schedule.
-                next_at: now,
-                retried: false,
-                demanded: false,
-            });
+    let mut symbols: Vec<String> = match catalog::load(&mut conn).await {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("sync-biquote: catalog read failed at start ({e}); polling nothing until it answers");
+            Vec::new()
         }
+    };
+    if symbols.is_empty() {
+        eprintln!("sync-biquote: no symbols selected ({} unset or empty); set {} to poll", catalog::limit_key(), catalog::limit_key());
     }
-    eprintln!("sync-biquote: {} job(s): {} symbol(s) x {} timeframe(s)", jobs.len(), cfg.symbols.len(), cfg.tfs.len());
+    let (added, removed) = jobs::reconcile(&mut jobs, &symbols, &cfg.tfs, now);
+    eprintln!("sync-biquote: catalog {} symbol(s) x {} timeframe(s): +{added} -{removed} job(s)", symbols.len(), cfg.tfs.len());
     eprintln!(
         "sync-biquote: demand lease {} s, reconcile every {} s",
         cfg.demand_lease_secs, cfg.demand_reconcile_secs
@@ -92,6 +85,16 @@ async fn main() -> ExitCode {
         let now = now_secs();
         if now >= next_reconcile {
             next_reconcile = now + cfg.demand_reconcile_secs;
+            match catalog::load(&mut conn).await {
+                Ok(v) => {
+                    if v != symbols {
+                        symbols = v;
+                        let (added, removed) = jobs::reconcile(&mut jobs, &symbols, &cfg.tfs, now);
+                        eprintln!("sync-biquote: catalog now {} symbol(s): +{added} -{removed} job(s)", symbols.len());
+                    }
+                }
+                Err(e) => eprintln!("sync-biquote: catalog read failed ({e}); keeping the last selection"),
+            }
             match demand::reconcile(&mut conn, now, cfg.demand_lease_secs).await {
                 Ok(set) => {
                     for job in jobs.iter_mut() {
