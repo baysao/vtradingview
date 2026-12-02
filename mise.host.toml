@@ -18,6 +18,9 @@
 # Docs: https://mise.jdx.dev/dev-tools/backends/http.html
 min_version = "2024.11.0"
 
+[settings]
+experimental = true
+
 [tools."http:vtv"]
 version = "0.1.1"
 # The source repo is private, so an anonymous fetch (mise has no credentials) 404s on its
@@ -38,6 +41,7 @@ rename_exe = "sync-fireant"
 [tools]
 redis = "8.12.0"
 caddy = "2.11.9"
+pitchfork = "2.36.0"
 
 [tools."github:baysao/pgsqlite"]
 version = "0.0.22"
@@ -91,3 +95,27 @@ run = "bash mise-tasks/backup --check"
 [tasks.deploy]
 description = "Deploy a pinned release: checkout, mise install, swap binary, restart via the portable runner, smoke"
 run = "bash mise-tasks/deploy"
+
+# ---------------------------------------------------------------- sync tasks
+# One mise task per sync, each running through the service runner (detached, pid + log under
+# .services/). Start only what the host has a binary for: `mise install` first.
+#   MISE_ENV=host mise run sync:fireant start      (the deployed MXV sync)
+[tasks."sync:fireant"]
+description = "sync-fireant (FireAnt MXV -> Redis): start|stop|restart|status|logs"
+run = "bash mise-tasks/service sync-fireant"
+
+[tasks."sync:binance"]
+description = "sync-binance (Binance klines -> shared ring): start|stop|restart|status|logs. Needs a host binary and SYNC_BINANCE_* env."
+run = "bash mise-tasks/service sync-binance"
+
+[tasks."sync:bybit"]
+description = "sync-bybit (Bybit klines -> shared ring): start|stop|restart|status|logs. Needs a host binary and SYNC_BYBIT_* env."
+run = "bash mise-tasks/service sync-bybit"
+
+[tasks."sync:biquote"]
+description = "sync-biquote (Biquote -> shared ring): start|stop|restart|status|logs. Needs a host binary and BIQUOTE_* env, and hub BIQUOTE_SYNC=1."
+run = "bash mise-tasks/service sync-biquote"
+
+[tasks."sync:deriv"]
+description = "sync-deriv (Deriv candles -> shared ring): start|stop|restart|status|logs. Needs a host binary and SYNC_DERIV_* env."
+run = "bash mise-tasks/service sync-deriv"
