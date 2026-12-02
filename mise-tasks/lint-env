@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Lint the environment the syncs need: every name must be set, in the env file or the shell.
+# Prints NAME and present/MISSING only, never a value. Exit 1 when any name is missing.
+#
+#   mise run lint:env                       # all syncs, env file /etc/vtv/env (host) or .env (local)
+#   VTV_ENV_FILE=/path/env mise run lint:env
+#
+# The env file is read by grep, not sourced: a value the shell cannot parse (a stray backtick)
+# must not hide whether a name is present.
+set -uo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+f="${VTV_ENV_FILE:-/etc/vtv/env}"
+[ -r "$f" ] || f="$ROOT/.env"
+[ -r "$f" ] || f=/dev/null
+
+REQUIRED=(
+  "sync-fireant:SYNC_FIREANT_ACCOUNTS REDIS_URL"
+  "sync-binance:SYNC_BINANCE_SYMBOLS SYNC_BINANCE_TFS SYNC_BINANCE_URL REDIS_URL"
+  "sync-bybit:SYNC_BYBIT_SYMBOLS SYNC_BYBIT_TFS SYNC_BYBIT_URL REDIS_URL"
+  "sync-biquote:BIQUOTE_SYNC_SYMBOLS BIQUOTE_SYNC_TFS BIQUOTE_URL REDIS_URL"
+  "sync-deriv:SYNC_DERIV_SYMBOLS SYNC_DERIV_TFS SYNC_DERIV_URL REDIS_URL"
+)
+
+missing=0
+echo "lint:env reading names from: $f"
+for entry in "${REQUIRED[@]}"; do
+  svc="${entry%%:*}"
+  echo "== $svc"
+  for name in ${entry#*:}; do
+    if [ -n "${!name:-}" ] || grep -q "^${name}=" "$f" 2>/dev/null; then
+      echo "  $name: present"
+    else
+      echo "  $name: MISSING"
+      missing=$((missing + 1))
+    fi
+  done
+done
+[ "$missing" -eq 0 ] && echo "lint:env: pass" || { echo "lint:env: $missing name(s) missing"; exit 1; }

@@ -109,3 +109,7 @@ run = "python .paul/runs/gate_all.py --base http://127.0.0.1:${HUB_HTTP_PORT:-87
 [tasks."deploy"]
 description = "On the VPS: install the pinned prebuilt release and swap it in (no build)"
 run = "bash mise-tasks/deploy --from-mise vtv@${1}"
+
+[tasks."lint:env"]
+description = "Check the sync env names are set (names only, no values): mise run lint:env"
+run = "bash mise-tasks/lint-env"
