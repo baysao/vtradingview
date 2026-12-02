@@ -17,7 +17,7 @@ mkdir -p "$RUN_DIR"
 SVC="${1:-}"
 ACTION="${2:-}"
 case "$SVC" in
-  vtv|redis|caddy|sync|sync-fireant|sync-binance|sync-bybit|sync-biquote|sync-deriv) ;;
+  vtv|redis|caddy|sync|sync-fireant|sync-binance|sync-bybit|sync-biquote|sync-deriv|sync-dnse) ;;
   *) echo "usage: mise run service <vtv|redis|caddy|sync> <start|stop|restart|status|logs>" >&2; exit 2 ;;
 esac
 ACTION="${ACTION:-status}"
@@ -48,7 +48,7 @@ cmd_start() {
     redis) bin="$(mise which redis-server)"; set -- --bind 127.0.0.1 --port "${REDIS_PORT:-6379}" --save "" --appendonly no --dir "$RUN_DIR" ;;
     caddy) bin="$(mise which caddy)"; set -- run --config "$ROOT/ops/Caddyfile" --adapter caddyfile ;;
     sync|sync-fireant) bin="$(mise which sync-fireant)" ;;
-    sync-binance|sync-bybit|sync-biquote|sync-deriv) bin="$(mise which "$SVC")" ;;
+    sync-binance|sync-bybit|sync-biquote|sync-deriv|sync-dnse) bin="$(mise which "$SVC")" ;;
   esac
   [ -x "$bin" ] || { echo "service: binary for $SVC not found (mise install first)" >&2; exit 2; }
   # FOREGROUND=1 (used by the generated systemd units): exec in the foreground, no nohup and

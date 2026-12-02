@@ -119,3 +119,12 @@ run = "bash mise-tasks/service sync-biquote"
 [tasks."sync:deriv"]
 description = "sync-deriv (Deriv candles -> shared ring): start|stop|restart|status|logs. Needs a host binary and SYNC_DERIV_* env."
 run = "bash mise-tasks/service sync-deriv"
+
+[tools."http:sync-dnse"]
+version = "0.1.0"
+url = "https://registry.giaodich.online/sync-dnse/sync-dnse-v{{ version }}-linux-x64.tar.gz"
+rename_exe = "sync-dnse"
+
+[tasks."sync:dnse"]
+description = "sync-dnse (DNSE OpenAPI stock bars -> shared ring): start|stop|restart|status|logs. Not started: needs SYNC_DNSE_ACCOUNTS and SYNC_DNSE_SYMBOLS in /etc/vtv/env."
+run = "bash mise-tasks/service sync-dnse"
