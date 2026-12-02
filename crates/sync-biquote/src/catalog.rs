@@ -1,5 +1,5 @@
-//! Symbol catalog from Redis (owner decision, 2026-12-02). Priority: the most accessed symbols first
-//! (ZSET `symbols:hits:biquote`, score = access count); symbols never accessed follow in name order. The list is `symbols:biquote` (a SET,
+//! Symbol catalog from Redis (owner decision, 2026-12-02). Priority: the most recently accessed symbols first
+//! (ZSET `symbols:access:biquote`, score = unix seconds of the last view); never-viewed symbols follow in name order. The list is `symbols:biquote` (a SET,
 //! written by the symbols seed or loop). The poll cap is `symbols:limit:biquote` (a number, set live
 //! in Redis, no restart). A missing cap means poll nothing: a 2093-symbol catalog is never fetched
 //! unbounded by accident.
@@ -9,8 +9,8 @@ use redis::AsyncCommands;
 
 pub const SOURCE: &str = "biquote";
 
-pub fn hits_key() -> String {
-    format!("symbols:hits:{SOURCE}")
+pub fn access_key() -> String {
+    format!("symbols:access:{SOURCE}")
 }
 
 pub fn set_key() -> String {
@@ -33,14 +33,14 @@ pub fn parse_limit(raw: Option<&str>) -> Result<Option<usize>, String> {
     }
 }
 
-/// The symbols to poll, highest priority first: most accessed, then name order for the rest. Pure.
+/// The symbols to poll, highest priority first: most recently accessed (largest unix time), then name order. Pure.
 /// Duplicates are dropped. No cap means none.
-pub fn rank(symbols: &[String], hits: &[(String, f64)], limit: Option<usize>) -> Vec<String> {
+pub fn rank(symbols: &[String], access: &[(String, f64)], limit: Option<usize>) -> Vec<String> {
     let Some(n) = limit else { return Vec::new() };
     let mut members: Vec<&String> = symbols.iter().filter(|s| !s.is_empty()).collect();
     members.sort();
     members.dedup();
-    let score = |s: &String| hits.iter().filter(|(h, _)| h == s).map(|(_, c)| *c).fold(0.0_f64, f64::max);
+    let score = |s: &String| access.iter().filter(|(h, _)| h == s).map(|(_, c)| *c).fold(0.0_f64, f64::max);
     let mut ranked: Vec<(f64, &String)> = members.into_iter().map(|s| (score(s), s)).collect();
     ranked.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal).then_with(|| a.1.cmp(b.1)));
     ranked.into_iter().take(n).map(|(_, s)| s.clone()).collect()
@@ -51,11 +51,11 @@ pub async fn load(conn: &mut ConnectionManager) -> Result<Vec<String>, String> {
     let raw: Option<String> = conn.get(limit_key()).await.map_err(|e| format!("GET {}: {e}", limit_key()))?;
     let limit = parse_limit(raw.as_deref())?;
     let members: Vec<String> = conn.smembers(set_key()).await.map_err(|e| format!("SMEMBERS {}: {e}", set_key()))?;
-    let hits: Vec<(String, f64)> = conn
-        .zrange_withscores(hits_key(), 0, -1)
+    let access: Vec<(String, f64)> = conn
+        .zrange_withscores(access_key(), 0, -1)
         .await
-        .map_err(|e| format!("ZRANGE {}: {e}", hits_key()))?;
-    Ok(rank(&members, &hits, limit))
+        .map_err(|e| format!("ZRANGE {}: {e}", access_key()))?;
+    Ok(rank(&members, &access, limit))
 }
 
 #[cfg(test)]
@@ -91,17 +91,17 @@ mod tests {
     }
 
     #[test]
-    fn most_accessed_symbols_come_first() {
+    fn most_recently_accessed_symbols_come_first() {
         let all = vec!["AAA".to_string(), "BBB".to_string(), "CCC".to_string()];
-        let hits = vec![("CCC".to_string(), 9.0), ("BBB".to_string(), 3.0)];
-        assert_eq!(rank(&all, &hits, Some(2)), vec!["CCC", "BBB"]);
-        assert_eq!(rank(&all, &hits, Some(3)), vec!["CCC", "BBB", "AAA"]);
+        let access = vec![("CCC".to_string(), 1_780_000_900.0), ("BBB".to_string(), 1_780_000_300.0)];
+        assert_eq!(rank(&all, &access, Some(2)), vec!["CCC", "BBB"]);
+        assert_eq!(rank(&all, &access, Some(3)), vec!["CCC", "BBB", "AAA"]);
     }
 
     #[test]
-    fn a_hit_for_a_symbol_outside_the_set_is_ignored() {
+    fn an_access_for_a_symbol_outside_the_set_is_ignored() {
         let all = vec!["AAA".to_string()];
-        let hits = vec![("ZZZ".to_string(), 50.0)];
-        assert_eq!(rank(&all, &hits, Some(5)), vec!["AAA"]);
+        let access = vec![("ZZZ".to_string(), 1_780_000_900.0)];
+        assert_eq!(rank(&all, &access, Some(5)), vec!["AAA"]);
     }
 }

@@ -173,6 +173,13 @@ impl RedisBars {
         if let Err(e) = res {
             tracing::warn!("demand write failed for {source} {symbol} {}: {e}", tf.as_str());
         }
+        // Last access time (unix seconds) for the sync catalog's priority order (symbols:access:{source}).
+        let access: Result<i64, redis::RedisError> = conn
+            .zadd(format!("symbols:access:{source}"), demand_symbol(source, symbol), now)
+            .await;
+        if let Err(e) = access {
+            tracing::warn!("access write failed for {source} {symbol}: {e}");
+        }
     }
 
     /// Appends only candles newer than the last stored ts (the accumulate rule),
