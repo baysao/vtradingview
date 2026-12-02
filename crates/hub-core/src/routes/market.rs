@@ -174,8 +174,8 @@ pub async fn bars(
     // upstream failure serves the stale ring instead of the 502; a successful fetch
     // records into the ring (write-through).
     if let Some(layer) = &st.redis_bars {
-        // The shared ring (12-03): the instrument-level ring answers first, the
-        // per-source ring second — a unification without venue-mixed writes.
+        // The shared ring (12-03) is the only cache read. Per-source keys are no longer
+        // written, so a second read of them could only add a round trip or serve legacy data.
         let instrument = st.cache_instrument(q.source, q.symbol.as_str());
         if let Ok(crate::market::redis_bars::ReadOutcome::Fresh(bars)) =
             layer.read_shared(q.tf, &instrument).await
@@ -185,19 +185,10 @@ pub async fn bars(
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             return json_ok(&bars);
         }
-        match layer.read(q.source.as_str(), q.tf, q.symbol.as_str()).await {
-            Ok(crate::market::redis_bars::ReadOutcome::Fresh(bars)) => {
-                st.cache_metrics
-                    .hits
-                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                return json_ok(&bars);
-            }
-            _ => {
-                st.cache_metrics
-                    .misses
-                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            } // Stale/Miss fall through to the upstream path below.
-        }
+        st.cache_metrics
+            .misses
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        // Stale/Miss fall through to the upstream path below.
     }
     match st.bars.get(&q, Freshness::Cached).await {
         Ok(bars) => {
