@@ -41,3 +41,13 @@ if command -v jq >/dev/null 2>&1; then
 else
   python3 -c 'import json,sys; [print(r[0]) for r in json.load(open(sys.argv[1]))]' "$CATALOG" | replace_set biquote
 fi
+
+# Binance: the hub's crypto tickers (hub-types BINANCE_CRYPTO, the same list sync-binance defaults to).
+sed -n '/pub const BINANCE_CRYPTO/,/^];/p' "$ROOT/crates/hub-types/src/market.rs" | grep -oE '\("[A-Z0-9]+"' | tr -d '("' | replace_set binance
+
+# Poll caps: a cap is created at 0 (poll nothing) only when missing, so a live cap is never overwritten.
+for src in biquote binance bybit deriv; do
+  rc SETNX "symbols:limit:$src" 0 >/dev/null
+done
+echo "symbols-seed: caps ensured (existing values kept): $(rc MGET symbols:limit:biquote symbols:limit:binance symbols:limit:bybit symbols:limit:deriv | tr '
+' ' ')"
