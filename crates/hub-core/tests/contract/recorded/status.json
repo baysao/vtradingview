@@ -1,4 +1,4 @@
 {
   "status": 200,
-  "shape": "{binance:{msg:string,ok:bool},biquote:{msg:string,ok:bool},bybit:{msg:string,ok:bool},deriv:{msg:string,ok:bool},mxv:{msg:string,ok:bool},redis_bars:{hits:number,misses:number,stale_served:number}}"
+  "shape": "{binance:{msg:string,ok:bool},biquote:{msg:string,ok:bool},bybit:{msg:string,ok:bool},deriv:{msg:string,ok:bool},mxv:{cache:{hits:number,misses:number,stale_served:number},msg:string,ok:bool},redis_bars:{hits:number,misses:number,stale_served:number}}"
 }

@@ -1249,7 +1249,7 @@ dependencies = [
  "sha2",
  "sqlx",
  "subtle",
- "sync-commodity",
+ "sync-fireant",
  "tempfile",
  "tokio",
  "tokio-tungstenite 0.26.2",
@@ -3417,7 +3417,84 @@ dependencies = [
 ]
 
 [[package]]
-name = "sync-commodity"
+name = "sync-binance"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "dotenvy",
+ "hub-types",
+ "redis",
+ "reqwest 0.12.28",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "sync-biquote"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "dotenvy",
+ "redis",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "sync-bybit"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "dotenvy",
+ "hub-types",
+ "redis",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "sync-deriv"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "dotenvy",
+ "futures-util",
+ "hub-types",
+ "redis",
+ "rustls",
+ "serde_json",
+ "tokio",
+ "tokio-tungstenite 0.26.2",
+]
+
+[[package]]
+name = "sync-dnse"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "chrono",
+ "dotenvy",
+ "futures-util",
+ "getrandom 0.3.4",
+ "hex",
+ "hmac",
+ "redis",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "tokio-tungstenite 0.26.2",
+ "tracing",
+]
+
+[[package]]
+name = "sync-fireant"
 version = "0.1.0"
 dependencies = [
  "axum",

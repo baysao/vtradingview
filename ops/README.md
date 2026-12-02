@@ -16,7 +16,7 @@ used). The retired unit files are kept in `mise-tasks/retired/` for reference on
 |---|---|---|---|
 | hub-server (release binary) | `MISE_ENV=host mise run service vtv start` | 127.0.0.1:8770 | `/etc/vtv/env` |
 | redis | `MISE_ENV=host mise run service redis start` | 127.0.0.1:6379 | flags in the runner |
-| sync-commodity | `MISE_ENV=host mise run service sync start` | outbound only | `/etc/vtv/env` |
+| sync-fireant | `MISE_ENV=host mise run service sync start` | outbound only | `/etc/vtv/env` |
 | caddy | `MISE_ENV=host mise run service caddy start` | 80/443 | `ops/Caddyfile` on /app |
 | cloudflared | its own installer (unchanged) | outbound only | `/etc/cloudflared/config.yml` |
 | Postgres 17 | distro service | 127.0.0.1:5432 | distro config |
@@ -120,7 +120,7 @@ ExecStart is `mise run service:all`, nothing else is systemd's business). Bootst
 
 ```sh
 cd /opt/vtv/repo
-MISE_ENV=host mise run provision        # installs every pinned tool (vtv, redis, caddy, sync-commodity, pgsqlite)
+MISE_ENV=host mise run provision        # installs every pinned tool (vtv, redis, caddy, sync-fireant, pgsqlite)
 MISE_ENV=host mise run service:units    # write + enable /etc/systemd/system/vtradingview.service
 MISE_ENV=host mise run health           # probe
 ```

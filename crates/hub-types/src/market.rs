@@ -325,6 +325,66 @@ pub struct ErrorBody {
     pub error: String,
 }
 
+
+
+/// The Binance crypto symbols the hub and sync-binance both serve: (ticker, name). One list, 15-06.
+pub const BINANCE_CRYPTO: [(&str, &str); 9] = [
+    ("BTCUSD", "Bitcoin"),
+    ("ETHUSD", "Ethereum"),
+    ("SOLUSD", "Solana"),
+    ("BNBUSD", "BNB"),
+    ("XRPUSD", "XRP"),
+    ("DOGEUSD", "Dogecoin"),
+    ("ADAUSD", "Cardano"),
+    ("LINKUSD", "Chainlink"),
+    ("PAXGUSD", "Gold token PAXG (thin trading, not gold spot)"),
+];
+
+// Deriv symbol base (moved from hub-core instruments.rs, 15-08): one definition for hub and sync.
+pub const DERIV_INDEX: [(&str, &str); 10] = [
+    ("OTC_NDX", "USTEC"),
+    ("OTC_DJI", "US30"),
+    ("OTC_SPC", "US500"),
+    ("OTC_FTSE", "UK100"),
+    ("OTC_GDAXI", "DE30"),
+    ("OTC_FCHI", "FR40"),
+    ("OTC_N225", "JP225"),
+    ("OTC_HSI", "HK50"),
+    ("OTC_AS51", "AUS200"),
+    ("OTC_SX5E", "STOXX50"),
+];
+
+pub fn py_slice(s: &str, start: isize, end: Option<isize>) -> &str {
+    let len = s.len() as isize;
+    let norm = |i: isize| if i < 0 { (len + i).max(0) } else { i.min(len) };
+    let a = norm(start);
+    let b = end.map(norm).unwrap_or(len);
+    if a >= b || !s.is_char_boundary(a as usize) || !s.is_char_boundary(b as usize) {
+        return "";
+    }
+    &s[a as usize..b as usize]
+}
+
+/// Deriv's symbol → its base instrument name: the DERIV_INDEX table first
+/// (OTC_NDX → USTEC), then the prefix strip (frxXAUUSD / cryBTCUSD → XAUUSD /
+/// BTCUSD). The shared-cache key (12-03) uses this so deriv/bybit/binance
+/// rings for the same instrument join.
+pub fn deriv_symbol_base(t: &str) -> String {
+    // The hub's own bybit ticker prefix: the instrument is what follows it.
+    // (The explicit per-symbol pairs live in HUB_SYMBOL_MAP config, 12-03.)
+    if let Some(rest) = t.strip_prefix("BYBIT_") {
+        return rest.to_string();
+    }
+    if let Some((_, k)) = DERIV_INDEX.iter().find(|(d, _)| *d == t) {
+        return k.to_string();
+    }
+    let head = py_slice(t, 0, Some(3));
+    if head == "frx" || head == "cry" {
+        return py_slice(t, 3, None).to_string();
+    }
+    t.to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

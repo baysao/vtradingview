@@ -47,7 +47,7 @@ cmd_start() {
     vtv)   bin="$(mise which vtv)" ;;
     redis) bin="$(mise which redis-server)"; set -- --bind 127.0.0.1 --port "${REDIS_PORT:-6379}" --save "" --appendonly no --dir "$RUN_DIR" ;;
     caddy) bin="$(mise which caddy)"; set -- run --config "$ROOT/ops/Caddyfile" --adapter caddyfile ;;
-    sync)  bin="$(mise which sync-commodity)" ;;
+    sync)  bin="$(mise which sync-fireant)" ;;
   esac
   [ -x "$bin" ] || { echo "service: binary for $SVC not found (mise install first)" >&2; exit 2; }
   # FOREGROUND=1 (used by the generated systemd units): exec in the foreground, no nohup and

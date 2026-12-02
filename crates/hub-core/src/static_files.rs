@@ -24,7 +24,16 @@ use tower::ServiceExt;
 use tower_http::services::ServeFile;
 
 const STATIC_EXT: [&str; 10] = [
-    ".html", ".js", ".css", ".png", ".svg", ".ico", ".woff", ".woff2", ".txt", ".webmanifest",
+    ".html",
+    ".js",
+    ".css",
+    ".png",
+    ".svg",
+    ".ico",
+    ".woff",
+    ".woff2",
+    ".txt",
+    ".webmanifest",
 ];
 
 /// The Google Identity Services script origin (`hub/auth.js:9`), reachable only from `hub.html`.
@@ -220,8 +229,8 @@ pub fn resolve(raw_path: &str) -> Option<PathBuf> {
     if parts.iter().any(|p| p.starts_with('.')) {
         return None;
     }
-    let allowed_shape = parts.len() == 1
-        || (parts.len() == 2 && (parts[0] == "vendor" || parts[0] == "brand"));
+    let allowed_shape =
+        parts.len() == 1 || (parts.len() == 2 && (parts[0] == "vendor" || parts[0] == "brand"));
     if !allowed_shape {
         return None;
     }

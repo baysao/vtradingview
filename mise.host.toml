@@ -8,7 +8,7 @@
 #   MISE_ENV=host mise run deploy --from-mise 0.3.12
 #
 # The release workflow (.github/workflows/release.yml), triggered by a vX.Y.Z tag, publishes
-# vtv-vX.Y.Z-linux-{x64,arm64}.tar.gz; sync-commodity ships the same way through the
+# vtv-vX.Y.Z-linux-{x64,arm64}.tar.gz; sync-fireant ships the same way through the
 # self-hosted registry (registry.giaodich.online, /app/registry on the VPS, served by caddy).
 #
 # Why a separate file: a dev box must not try to install a release asset that only exists after
@@ -27,10 +27,10 @@ url = "https://registry.giaodich.online/vtv-v{{ version }}-linux-{{ arch() }}.ta
 # `mise which vtv` (and mise-tasks/service) answers with the installed path.
 rename_exe = "vtv"
 
-[tools."http:sync-commodity"]
+[tools."http:sync-fireant"]
 version = "0.1.2"
-url = "https://registry.giaodich.online/sync-commodity/sync-commodity-v{{ version }}-linux-x64.tar.gz"
-rename_exe = "sync-commodity"
+url = "https://registry.giaodich.online/sync-fireant/sync-fireant-v{{ version }}-linux-x64.tar.gz"
+rename_exe = "sync-fireant"
 
 # redis on Linux: the stock mise tool (vfox builds the source tarball; the Windows-only
 # github:redis-windows repo has no Linux asset). The apt redis-server.service stays a valid

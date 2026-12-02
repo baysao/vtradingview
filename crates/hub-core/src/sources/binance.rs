@@ -5,17 +5,8 @@ use crate::market::{BarsQuery, FeedError};
 use hub_types::market::{Bar, BinanceSymbol, Source, SymbolEntry, SymbolGroup, Tf};
 
 /// The nine Binance entries of `/api/symbols` (`hub/server.py:716-718`).
-pub const CRYPTO: [(&str, &str); 9] = [
-    ("BTCUSD", "Bitcoin"),
-    ("ETHUSD", "Ethereum"),
-    ("SOLUSD", "Solana"),
-    ("BNBUSD", "BNB"),
-    ("XRPUSD", "XRP"),
-    ("DOGEUSD", "Dogecoin"),
-    ("ADAUSD", "Cardano"),
-    ("LINKUSD", "Chainlink"),
-    ("PAXGUSD", "Gold token PAXG (thin trading, not gold spot)"),
-];
+/// The one list lives in hub-types (15-06), shared with sync-binance.
+pub use hub_types::market::BINANCE_CRYPTO as CRYPTO;
 
 /// The Binance entries of `/api/symbols`, in order.
 pub fn crypto_symbols() -> Vec<SymbolEntry> {

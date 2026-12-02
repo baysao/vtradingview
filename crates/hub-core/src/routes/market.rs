@@ -41,6 +41,11 @@ pub async fn status(State(st): State<AppState>) -> Response {
             serde_json::json!({
                 "ok": mxv_ok,
                 "msg": if mxv_ok { "redis feed".to_string() } else { "not mounted (no REDIS_URL)".to_string() },
+                "cache": {
+                    "hits": cm.mxv_hits.load(std::sync::atomic::Ordering::Relaxed),
+                    "misses": cm.mxv_misses.load(std::sync::atomic::Ordering::Relaxed),
+                    "stale_served": cm.mxv_stale_served.load(std::sync::atomic::Ordering::Relaxed),
+                },
             }),
         );
         let bq_ok = st.biquote.is_some();
@@ -191,12 +196,8 @@ pub async fn bars(
     match st.bars.get(&q, Freshness::Cached).await {
         Ok(bars) => {
             if let Some(layer) = &st.redis_bars {
-                layer
-                    .record(q.source.as_str(), q.tf, q.symbol.as_str(), &bars)
-                    .await
-                    .ok();
                 let instrument = st.cache_instrument(q.source, q.symbol.as_str());
-                layer.record_shared(q.tf, &instrument, &bars).await.ok();
+                layer.record_shared_closed(q.tf, &instrument, &bars).await.ok();
             }
             json_ok(&*bars)
         }
@@ -237,18 +238,72 @@ async fn bars_mxv(st: &AppState, p: &HashMap<String, String>) -> Response {
         );
     }
     let tf_raw = p.get("tf").map(|s| s.as_str()).unwrap_or("D1");
-    let Some(_tf) = hub_types::market::Tf::parse(tf_raw) else {
+    let Some(tf) = hub_types::market::Tf::parse(tf_raw) else {
         return api_error(StatusCode::BAD_GATEWAY, &format!("'{tf_raw}'"));
     };
+    // 15-01: MXV has daily bars only. Refuse the other timeframes with the cause, before any
+    // read, so an intraday label can never sit on daily candles.
+    if let Some(msg) = crate::feeds::mxv::tf_refusal(tf) {
+        return api_error(StatusCode::BAD_GATEWAY, &msg);
+    }
     let limit = p
         .get("limit")
         .and_then(|s| s.parse::<usize>().ok())
         .unwrap_or(500)
         .clamp(1, 500);
+    // D1 through the shared ring (Fresh / Stale / Miss): `bars:shared:D1:{base}`, the key the
+    // sync writes. A Miss falls through to `source.bars`, which reads the same key.
+    if let Some(layer) = &st.redis_bars {
+        use crate::market::redis_bars::ReadOutcome;
+        let base = crate::feeds::mxv::MxvSource::base_code(code);
+        let counters = &st.cache_metrics;
+        match layer.read_shared(tf, base).await {
+            Ok(ReadOutcome::Fresh(bars)) => {
+                counters
+                    .mxv_hits
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                return mxv_bars_response(bars, limit, None);
+            }
+            Ok(ReadOutcome::Stale(bars)) => {
+                // A stale ring is served with its age in a header: the body shape is unchanged.
+                counters
+                    .mxv_stale_served
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_secs() as i64)
+                    .unwrap_or(0);
+                let age = bars.last().map(|b| now - b.time).unwrap_or(0);
+                return mxv_bars_response(bars, limit, Some(age));
+            }
+            _ => {
+                counters
+                    .mxv_misses
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            }
+        }
+    }
     match source.bars(code, limit).await {
         Ok(bars) => json_ok(&bars),
         Err(e) => api_error(StatusCode::BAD_GATEWAY, &e),
     }
+}
+
+/// The MXV bar array (the MxvBar shape, oldest first) with the newest `limit` bars. A stale
+/// ring also carries `x-bars-age-s`, the seconds since its newest bar.
+fn mxv_bars_response(
+    bars: Vec<hub_types::market::Bar>,
+    limit: usize,
+    stale_age_s: Option<i64>,
+) -> Response {
+    let start = bars.len().saturating_sub(limit);
+    let mut resp = json_ok(&bars[start..].to_vec());
+    if let Some(age) = stale_age_s {
+        if let Ok(v) = axum::http::HeaderValue::from_str(&age.to_string()) {
+            resp.headers_mut().insert("x-bars-age-s", v);
+        }
+    }
+    resp
 }
 
 /// The biquote bars path (13-01): the 12-cache flow with the REST poller as the
@@ -314,11 +369,7 @@ async fn bars_biquote(st: &AppState, p: &HashMap<String, String>) -> Response {
     match client.ohlc(symbol, tf, limit).await {
         Ok(bars) => {
             if let Some(layer) = &st.redis_bars {
-                layer
-                    .record(crate::feeds::biquote::BIQUOTE_WIRE, tf, symbol, &bars)
-                    .await
-                    .ok();
-                layer.record_shared(tf, symbol, &bars).await.ok();
+                layer.record_shared_closed(tf, symbol, &bars).await.ok();
             }
             json_ok(&bars)
         }

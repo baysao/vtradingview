@@ -2,7 +2,7 @@
 //! (DEBT-060), the alias resolution, and the unmounted-source negatives.
 //!
 //! A live loopback Redis carries the fixtures when `REDIS_TEST_URL` is set (the dev box
-//! runs one for sync-commodity); without it the Redis-dependent cases skip, and every
+//! runs one for sync-fireant); without it the Redis-dependent cases skip, and every
 //! negative case (unmounted source, Origin guard, guard classes) still runs.
 
 #[path = "common/hosted.rs"]
@@ -12,7 +12,6 @@ use futures_util::{SinkExt, StreamExt};
 use hub_core::config::Config;
 use hub_core::sources::Endpoints;
 use hub_core::AppState;
-use redis::AsyncCommands;
 use serde_json::Value;
 use tokio_tungstenite::tungstenite::Message;
 
@@ -65,29 +64,22 @@ async fn maybe_mxv() -> Option<hub_core::feeds::mxv::MxvSource> {
     }
 }
 
-/// Seeds one bar + one quote for ZL (and mirrors them to MZL's key set via the alias
-/// semantics: the hub reads through the base, so only base keys matter).
-async fn seed(st: &hub_core::feeds::mxv::MxvSource) {
-    use redis::AsyncCommands;
+/// Seeds one bar for ZL in the shared ring (aliases read through their base, so only the base key matters).
+async fn seed(_st: &hub_core::feeds::mxv::MxvSource) {
     let candle = serde_json::json!({
         "ts": 1_764_374_400i64, // 2025-11-28 00:00 UTC
         "o": 55.1, "h": 56.2, "l": 54.9, "c": 55.8, "v": 1234,
     })
     .to_string();
-    let quote = serde_json::json!({"last": 55.8, "ts": 1_764_374_400i64}).to_string();
     let client = redis::Client::open(redis_url().unwrap()).unwrap();
     let mut conn = client.get_connection_manager().await.unwrap();
     let _: () = redis::pipe()
         .cmd("DEL")
-        .arg("mxv:bars:ZL")
+        .arg("bars:shared:D1:ZL")
         .ignore()
         .cmd("RPUSH")
-        .arg("mxv:bars:ZL")
+        .arg("bars:shared:D1:ZL")
         .arg(&candle)
-        .ignore()
-        .cmd("SET")
-        .arg("mxv:quote:ZL")
-        .arg(&quote)
         .ignore()
         .query_async::<()>(&mut conn)
         .await
@@ -161,15 +153,14 @@ async fn bars_over_redis_with_alias() {
     assert_eq!(bars[0]["close"], 55.8);
     assert_eq!(bars[0]["time"], 1_764_374_400i64);
 
-    // The alias MZL serves the SAME stream (through its base chain ZS? no — MZL's base is ZS;
-    // the seed only filled ZL. MZL reads ZS's empty ring → empty array, still 200.)
+    // MZL is an alias of ZL (sync-fireant mapping: ZL aliases ["ZLE", "MZL"]), so it serves the SAME
+    // ring: the seeded ZL bar, byte for byte.
     let (status, body) = get_json(port, "/api/bars?source=mxv&symbol=MZL&tf=D1", None).await;
     assert_eq!(status, 200);
-    assert_eq!(
-        body.as_array().unwrap().len(),
-        0,
-        "MZL's base (ZS) has no bars seeded"
-    );
+    let bars = body.as_array().expect("a bare JSON array");
+    assert_eq!(bars.len(), 1, "the alias reads ZL's ring");
+    assert_eq!(bars[0]["close"], 55.8);
+    assert_eq!(bars[0]["time"], 1_764_374_400i64);
 
     // Unknown code: 502 with the exact text.
     let (status, body) = get_json(port, "/api/bars?source=mxv&symbol=NOPE&tf=D1", None).await;
@@ -192,7 +183,7 @@ async fn ws_origin_guard_debt060() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let origin = format!("http://127.0.0.1:{port}");
-    let mut h = hosted::Harness::hosted(&db, &[], &origin, IdpKind::Memory).await;
+    let h = hosted::Harness::hosted(&db, &[], &origin, IdpKind::Memory).await;
     // Mount the harness's app on our port (the harness carries its own Router).
     let app = h.app.clone();
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
@@ -274,4 +265,28 @@ fn guard_classes_fec0_and_nat64() {
         refused_reason(nat, true),
         Some("NAT64 (64:ff9b::/96) address")
     );
+}
+
+/// 15-01 AC-1: every timeframe other than D1 is refused with the cause, on /api/bars.
+#[tokio::test]
+async fn non_d1_is_refused_with_the_cause() {
+    let Some(mxv) = maybe_mxv().await else {
+        eprintln!("skipping (no REDIS_TEST_URL)");
+        return;
+    };
+    let st = AppState::build_with_mxv(cfg_on(0, redis_url()), endpoints(), Some(mxv));
+    let port = spawn(st).await;
+    for tf in ["M1", "M5", "M15", "M30", "H1", "H4"] {
+        let (status, body) = get_json(
+            port,
+            &format!("/api/bars?source=mxv&symbol=ZL&tf={tf}"),
+            None,
+        )
+        .await;
+        assert_eq!(status, 502, "{tf} must be refused");
+        assert_eq!(
+            body["error"],
+            format!("MXV has daily bars only; tf {tf} is not available")
+        );
+    }
 }

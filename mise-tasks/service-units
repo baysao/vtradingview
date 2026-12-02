@@ -26,14 +26,14 @@ if [ "${1:-}" = "--remove" ]; then
 fi
 
 # Every binary must resolve through mise before a boot-time unit depends on them.
-for b in vtv redis-server caddy sync-commodity; do
+for b in vtv redis-server caddy sync-fireant; do
   mise which "$b" >/dev/null 2>&1 || { echo "$b not installed: run 'MISE_ENV=host mise install' first" >&2; exit 2; }
 done
 
 HOME_DIR="$(getent passwd "$USER" | cut -d: -f6)"
 cat <<UNIT | sudo tee "$UNIT_PATH" > /dev/null
 [Unit]
-Description=vtradingview service tree (hub-server, redis, sync-commodity, caddy - all mise-run)
+Description=vtradingview service tree (hub-server, redis, sync-fireant, caddy - all mise-run)
 After=network-online.target
 Wants=network-online.target
 

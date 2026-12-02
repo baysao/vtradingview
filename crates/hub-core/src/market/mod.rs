@@ -3,6 +3,7 @@
 //! 01-01 owns `ticker`, `bars_query`, `instruments`; 01-02 adds `candles`, `feed_health`, `backoff`.
 
 pub mod backoff;
+pub mod budget;
 pub mod bars_query;
 pub mod candles;
 pub mod feed_health;

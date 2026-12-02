@@ -338,7 +338,7 @@ impl Config {
         let rustrak_dsn_bridge = get("RUSTRAK_DSN_MT5_BRIDGE").map(|v| Secret::new(v.trim()));
         let rustrak_environment = get("RUSTRAK_ENVIRONMENT").map(|v| v.trim().to_string());
         // The MXV commodity source (11-02): REDIS_URL present = the source mounts (the hub
-        // reads what sync-commodity writes, docs/commodity-sync.md); absent = no mxv anywhere.
+        // reads what sync-fireant writes, docs/commodity-sync.md); absent = no mxv anywhere.
         let redis_url = get("REDIS_URL").map(|v| v.trim().to_string());
         // The biquote feed (13-01): mounted when REDIS_URL is set (its rings are the read
         // path); BIQUOTE_ENABLED=0 opts the operator out.

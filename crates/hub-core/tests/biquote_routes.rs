@@ -116,13 +116,13 @@ async fn fresh_ring_answers_without_the_upstream() {
         .record(
             "biquote",
             hub_types::market::Tf::M1,
-            &symbol,
+            symbol,
             &[bq_bar(now_ms)],
         )
         .await
         .unwrap();
     layer
-        .record_shared(hub_types::market::Tf::M1, &symbol, &[bq_bar(now_ms)])
+        .record_shared(hub_types::market::Tf::M1, symbol, &[bq_bar(now_ms)])
         .await
         .unwrap();
     let state = AppState::build_with_biquote(
@@ -254,18 +254,20 @@ async fn ws_stream_history_then_error_on_unknown() {
     let layer = hub_core::market::redis_bars::RedisBars::connect(&url)
         .await
         .expect("connect");
-    let symbol = "XAUUSD";
     let now_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_secs() as i64;
+    // A catalog symbol the dev sync never writes: the dev Redis is shared with the live sync, so
+    // XAUUSD already holds real bars and the newest-bar assertion would read those instead.
+    let entries = hub_core::feeds::biquote::BiquoteClient::symbol_entries();
+    let symbol = entries.last().unwrap()["name"].as_str().unwrap().to_string();
+    let symbol = symbol.as_str();
+    // The history seed is the shared ring (closed bars only, 15-04): seed a CLOSED M1 bar, two
+    // minutes back, so it is the newest closed bar the ring can hold.
+    let closed_ts = now_ms / 60 * 60 - 120;
     layer
-        .record(
-            "biquote",
-            hub_types::market::Tf::M1,
-            &symbol,
-            &[bq_bar(now_ms)],
-        )
+        .record_shared(hub_types::market::Tf::M1, symbol, &[bq_bar(closed_ts)])
         .await
         .unwrap();
     let state = AppState::build_with_biquote(
@@ -300,7 +302,7 @@ async fn ws_stream_history_then_error_on_unknown() {
     assert_eq!(v["source"], "biquote");
     // The ring accumulates across runs; the seed is the NEWEST bar.
     let hist_bars = v["bars"].as_array().unwrap();
-    assert_eq!(hist_bars.last().unwrap()["time"], now_ms);
+    assert_eq!(hist_bars.last().unwrap()["time"], closed_ts);
 
     // An unknown symbol: the error frame, then the socket closes.
     let (ws, _) = tokio_tungstenite::connect_async(format!("ws://127.0.0.1:{port}/ws"))
@@ -356,11 +358,14 @@ async fn upstream_failure_serves_the_stale_ring_not_a_502() {
     let layer = hub_core::market::redis_bars::RedisBars::connect(&url)
         .await
         .expect("connect");
-    // A run-unique real symbol: pid%8 picks from the catalog, so this run's
-    // ring starts empty (no prior seed to dedupe against) and the aged seed
-    // lands. The same process's other tests use other symbols.
-    const STALE_UNIVERSE: [&str; 5] = ["XAUUSD", "EURUSD", "MSFT", "USDJPY", "USDCAD"];
-    let symbol = STALE_UNIVERSE[(std::process::id() % 5) as usize];
+    // A catalog symbol from the tail, never the one the WebSocket test uses (last entry), picked by
+    // pid so one process gets one symbol. The dev Redis is shared with the live sync, so the common
+    // symbols already hold real bars; a catalog tail symbol starts with an empty ring.
+    let entries = hub_core::feeds::biquote::BiquoteClient::symbol_entries();
+    let n = entries.len();
+    let idx = n - 2 - (std::process::id() as usize % 5);
+    let symbol = entries[idx]["name"].as_str().unwrap().to_string();
+    let symbol = symbol.as_str();
     // An M1 bar from an hour ago: the ring exists but is Stale (M1's window is 90 s).
     let old_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -372,13 +377,13 @@ async fn upstream_failure_serves_the_stale_ring_not_a_502() {
         .record(
             "biquote",
             hub_types::market::Tf::M1,
-            &symbol,
+            symbol,
             &[bq_bar(old_ms)],
         )
         .await
         .unwrap();
     layer
-        .record_shared(hub_types::market::Tf::M1, &symbol, &[bq_bar(old_ms)])
+        .record_shared(hub_types::market::Tf::M1, symbol, &[bq_bar(old_ms)])
         .await
         .unwrap();
     // The client points at a dead port: the upstream fetch always fails.

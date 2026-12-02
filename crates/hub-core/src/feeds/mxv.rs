@@ -1,11 +1,10 @@
-//! The MXV commodity source (11-02): reads what sync-commodity writes into Redis
+//! The MXV commodity source (11-02): reads what sync-fireant writes into Redis
 //! (docs/commodity-sync.md is the key contract).
 //!
-//! - `mxv:bars:{code}`  — LIST of JSON candles {ts,o,h,l,c,v}, oldest→newest, capped 500
-//! - `mxv:quote:{code}` — JSON {last, ts}
-//! - `mxv:meta:{code}`  — JSON {base_chain, contract_code, exchange, synced_at}
+//! - `bars:shared:D1:{base}` — LIST of JSON candles {ts,o,h,l,c,v}, oldest to newest, capped 500.
+//!   The only key MXV uses. The sync writes it; the hub reads it through `RedisBars::read_shared`.
 //!
-//! The 57 tradable codes come from sync-commodity's pinned mapping (one table for both
+//! The 57 tradable codes come from sync-fireant's pinned mapping (one table for both
 //! crates); the 28 aliases resolve to their base chain before any read. The hub never
 //! calls FireAnt. `REDIS_URL` absent = the source does not mount at all.
 
@@ -28,13 +27,6 @@ pub struct MxvBar {
     pub volume: f64,
 }
 
-/// A quote snapshot as stored by sync-commodity.
-#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
-pub struct MxvQuote {
-    pub last: f64,
-    pub ts: i64,
-}
-
 /// The Redis-backed source. Cheap to clone (a connection manager reconnects itself).
 #[derive(Clone)]
 pub struct MxvSource {
@@ -53,20 +45,20 @@ impl MxvSource {
 
     /// Resolves an alias to its base chain's code (a base code maps to itself).
     pub fn base_code(code: &str) -> &str {
-        sync_commodity::mapping::resolve(code)
+        sync_fireant::mxv::mapping::resolve(code)
             .map(|c| c.code)
             .unwrap_or(code)
     }
 
     /// Whether the hub's symbol set carries this code.
     pub fn has(code: &str) -> bool {
-        sync_commodity::mapping::resolve(code).is_some()
+        sync_fireant::mxv::mapping::resolve(code).is_some()
     }
 
     /// The full 57-code catalog as /api/symbols entries (raw JSON like the mt5 merge):
     /// base rows name the chain, alias rows name their base.
     pub fn symbol_entries() -> Vec<serde_json::Value> {
-        sync_commodity::mapping::CHAIN_TABLE
+        sync_fireant::mxv::mapping::CHAIN_TABLE
             .iter()
             .flat_map(|c| {
                 let base = serde_json::json!({
@@ -90,7 +82,7 @@ impl MxvSource {
 
     /// The stored bars for a code (through its base chain), oldest first.
     pub async fn bars(&self, code: &str, limit: usize) -> Result<Vec<MxvBar>, String> {
-        let key = format!("mxv:bars:{}", Self::base_code(code));
+        let key = format!("bars:shared:D1:{}", Self::base_code(code));
         let mut conn = self.conn.clone();
         let n: isize = conn.llen(&key).await.map_err(|e| e.to_string())?;
         let start = (n.saturating_sub(limit as isize)).max(0);
@@ -115,20 +107,13 @@ impl MxvSource {
         Ok(out)
     }
 
-    /// The quote for a code (through its base chain); the /wait long-poll's trigger value.
-    pub async fn quote(&self, code: &str) -> Result<MxvQuote, String> {
-        let key = format!("mxv:quote:{}", Self::base_code(code));
-        let mut conn = self.conn.clone();
-        let raw: Option<String> = conn.get(&key).await.map_err(|e| e.to_string())?;
-        raw.as_deref()
-            .map(serde_json::from_str::<MxvQuote>)
-            .transpose()
-            .map_err(|e| format!("stored quote did not parse: {e}"))?
-            .ok_or_else(|| "no quote stored yet".to_string())
+    /// The newest stored bar for a code (through its base chain): the /wait long-poll's trigger.
+    pub async fn latest(&self, code: &str) -> Result<Option<MxvBar>, String> {
+        Ok(self.bars(code, 1).await?.pop())
     }
 }
 
-/// The stored candle shape sync-commodity writes ({ts,o,h,l,c,v}).
+/// The stored candle shape sync-fireant writes ({ts,o,h,l,c,v}).
 #[derive(serde::Deserialize)]
 struct StoredCandle {
     ts: i64,
@@ -139,9 +124,42 @@ struct StoredCandle {
     v: i64,
 }
 
+/// MXV serves daily bars only (15-01). Any other timeframe is refused with the cause, never
+/// relabelled. `None` = the request may be served.
+pub fn tf_refusal(tf: hub_types::market::Tf) -> Option<String> {
+    use hub_types::market::Tf;
+    if tf == Tf::D1 {
+        None
+    } else {
+        Some(format!(
+            "MXV has daily bars only; tf {} is not available",
+            tf.as_str()
+        ))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_d1_passes_the_tf_rule() {
+        use hub_types::market::Tf;
+        for tf in [Tf::M1, Tf::M5, Tf::M15, Tf::M30, Tf::H1, Tf::H4] {
+            assert_eq!(
+                tf_refusal(tf).as_deref(),
+                Some(
+                    format!(
+                        "MXV has daily bars only; tf {} is not available",
+                        tf.as_str()
+                    )
+                    .as_str()
+                ),
+                "{tf:?} must be refused with the cause"
+            );
+        }
+        assert!(tf_refusal(Tf::D1).is_none(), "D1 is served");
+    }
 
     #[test]
     fn aliases_resolve_through_the_mapping() {

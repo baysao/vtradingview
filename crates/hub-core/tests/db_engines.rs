@@ -31,9 +31,10 @@ static EDITED: [Migration; 1] = [Migration {
 
 static NONE: [Migration; 0] = [];
 
-/// A file beyond the applied set: versions 1 to 4 applied, then a failing version 5 (0003 applied
-/// since 07-01 and 0004 since 09-01, so the failing probe sits one past the real list).
-static FAILING_THIRD: [Migration; 5] = [
+/// A file beyond the applied set: versions 1 to 5 applied, then a failing version 6. 0003 joined in
+/// 07-01, 0004 in 09-01, 0005 (mt_symbols) in phase 12, so the failing probe sits one past the real list
+/// (a probe at version 5 would clash with the real 0005 and report ChecksumChanged).
+static FAILING_THIRD: [Migration; 6] = [
     Migration {
         version: 1,
         name: "users",
@@ -60,6 +61,12 @@ static FAILING_THIRD: [Migration; 5] = [
     },
     Migration {
         version: 5,
+        name: "mt_symbols",
+        up: include_str!("../migrations/0005_mt_symbols.up.sql"),
+        down: include_str!("../migrations/0005_mt_symbols.down.sql"),
+    },
+    Migration {
+        version: 6,
         name: "broken",
         // The first statement succeeds, the second fails: nothing of version 5 may remain.
         up: "CREATE TABLE t_partial (x bigint PRIMARY KEY);\nCREATE TABLE t_partial (x bigint PRIMARY KEY);",
@@ -71,17 +78,17 @@ engines!(
     fn up_up_down_up(db) {
         let url = db.secret();
         Db::open(&url).await.expect("first open");
-        // Every embedded migration applies on the first open (0003 joined in 07-01, 0004 in 09-01).
-        assert_eq!(versions(db).await, vec![1, 2, 3, 4], "{}: first open", db.engine.name());
+        // Every embedded migration applies on the first open (0003 joined in 07-01, 0004 in 09-01, 0005 in phase 12).
+        assert_eq!(versions(db).await, vec![1, 2, 3, 4, 5], "{}: first open", db.engine.name());
         let second = Db::open(&url).await.expect("second open applies nothing");
-        assert_eq!(versions(db).await, vec![1, 2, 3, 4], "{}: second open", db.engine.name());
+        assert_eq!(versions(db).await, vec![1, 2, 3, 4, 5], "{}: second open", db.engine.name());
         second.migrate_down_all().await.expect("down all");
         assert_eq!(db.count("schema_migrations").await, Ok(0));
         for t in ["users", "identities", "sessions", "desktop_auth_codes", "user_state", "mt5_bridges", "pairing_codes", "mt5_bridge_secrets"] {
             assert!(db.count(t).await.is_err(), "{}: {t} still there after down", db.engine.name());
         }
         Db::open(&url).await.expect("up again");
-        assert_eq!(versions(db).await, vec![1, 2, 3, 4], "{}: up again", db.engine.name());
+        assert_eq!(versions(db).await, vec![1, 2, 3, 4, 5], "{}: up again", db.engine.name());
         assert_eq!(db.count("users").await, Ok(0));
         assert_eq!(db.count("user_state").await, Ok(0));
         assert_eq!(db.count("mt5_bridges").await, Ok(0));
@@ -103,10 +110,10 @@ engines!(
             Err(DbError::UnknownApplied { version: 1 })
         ));
         match Db::open_with(&url, &FAILING_THIRD).await {
-            Err(DbError::Migration { version: 5, .. }) => {}
-            other => panic!("{}: expected Migration {{ version: 5 }}, got {:?}", db.engine.name(), other.err()),
+            Err(DbError::Migration { version: 6, .. }) => {}
+            other => panic!("{}: expected Migration {{ version: 6 }}, got {:?}", db.engine.name(), other.err()),
         }
-        assert_eq!(versions(db).await, vec![1, 2, 3, 4], "{}: no row for the failed file", db.engine.name());
+        assert_eq!(versions(db).await, vec![1, 2, 3, 4, 5], "{}: no row for the failed file", db.engine.name());
         assert!(
             db.count("t_partial").await.is_err(),
             "{}: the first statement of the failed file was kept",

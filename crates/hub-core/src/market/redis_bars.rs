@@ -17,7 +17,7 @@ use hub_types::market::{Bar, Tf};
 use redis::aio::ConnectionManager;
 use redis::AsyncCommands;
 
-/// One stored candle ({ts,o,h,l,c,v} — the same shape sync-commodity writes).
+/// One stored candle ({ts,o,h,l,c,v} — the same shape sync-fireant writes).
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct StoredCandle {
     pub ts: i64,
@@ -26,6 +26,33 @@ pub struct StoredCandle {
     pub l: f64,
     pub c: f64,
     pub v: f64,
+    /// False for a bar still forming (sync-dnse writes it). Missing means closed, so older entries read as before.
+    #[serde(default = "complete_default")]
+    pub complete: bool,
+}
+
+fn complete_default() -> bool {
+    true
+}
+
+/// Parses stored ring entries into bars, oldest first, skipping any bar still forming (15-04 AC-2:
+/// readers never see a forming bar as closed history). Pure.
+pub fn closed_from_raw(raw: &[String]) -> Result<Vec<Bar>, String> {
+    let mut bars = Vec::with_capacity(raw.len());
+    for j in raw {
+        let c: StoredCandle = serde_json::from_str(j).map_err(|e| format!("stored bar did not parse: {e}"))?;
+        if !c.complete {
+            continue;
+        }
+        bars.push(Bar { time: c.ts, open: c.o, high: c.h, low: c.l, close: c.c, volume: c.v });
+    }
+    Ok(bars)
+}
+
+/// The bars whose end (open + one bar) is at or before `now_s`. Pure. A bar still forming is dropped.
+pub fn closed_bars(bars: &[Bar], tf: Tf, now_s: i64) -> Vec<Bar> {
+    let dur = tf.secs();
+    bars.iter().copied().filter(|b| b.time + dur <= now_s).collect()
 }
 
 /// The tf-keyed tuning table (11-03's CONTEXT: caps sized by tf, "smart sizing").
@@ -132,6 +159,22 @@ impl RedisBars {
             .await
     }
 
+    /// Records into the shared ring only the bars whose end has passed: a history reply's
+    /// newest bar is often still forming, and the ring must hold closed bars only (15-04 AC-2).
+    pub async fn record_shared_closed(
+        &self,
+        tf: Tf,
+        instrument: &str,
+        bars: &[Bar],
+    ) -> Result<(), redis::RedisError> {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        let closed = closed_bars(bars, tf, now);
+        self.record_shared(tf, instrument, &closed).await
+    }
+
     async fn record_key(&self, key: &str, tf: Tf, bars: &[Bar]) -> Result<(), redis::RedisError> {
         if bars.is_empty() {
             return Ok(());
@@ -163,6 +206,7 @@ impl RedisBars {
                     l: b.low,
                     c: b.close,
                     v: b.volume,
+                    complete: true,
                 })
                 .unwrap_or_default()
             })
@@ -202,18 +246,9 @@ impl RedisBars {
         if raw.is_empty() {
             return Ok(ReadOutcome::Miss);
         }
-        let mut bars = Vec::with_capacity(raw.len());
-        for j in &raw {
-            let c: StoredCandle =
-                serde_json::from_str(j).map_err(|e| format!("stored bar did not parse: {e}"))?;
-            bars.push(Bar {
-                time: c.ts,
-                open: c.o,
-                high: c.h,
-                low: c.l,
-                close: c.c,
-                volume: c.v,
-            });
+        let bars = closed_from_raw(&raw)?;
+        if bars.is_empty() {
+            return Ok(ReadOutcome::Miss);
         }
         let newest = bars.last().map(|b| b.time).unwrap_or_default();
         let age = std::time::SystemTime::now()
@@ -226,5 +261,43 @@ impl RedisBars {
         } else {
             Ok(ReadOutcome::Stale(bars))
         }
+    }
+}
+
+#[cfg(test)]
+mod closed_filter_tests {
+    use super::*;
+
+    fn bar(time: i64) -> Bar {
+        Bar { time, open: 1.0, high: 1.0, low: 1.0, close: 1.0, volume: 0.0 }
+    }
+
+    #[test]
+    fn the_forming_newest_bar_is_dropped() {
+        // M1: a bar opening at 100 closes at 160. At now=150 it is still forming.
+        let bars = vec![bar(40), bar(100)];
+        let kept = closed_bars(&bars, Tf::M1, 150);
+        assert_eq!(kept.iter().map(|b| b.time).collect::<Vec<_>>(), vec![40]);
+    }
+
+    #[test]
+    fn a_bar_closes_exactly_at_its_end() {
+        let kept = closed_bars(&[bar(100)], Tf::M1, 160);
+        assert_eq!(kept.len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod forming_read_tests {
+    use super::*;
+
+    #[test]
+    fn a_forming_entry_is_skipped_and_a_plain_entry_reads_closed() {
+        let raw = vec![
+            r#"{"ts":100,"o":1,"h":1,"l":1,"c":1,"v":0}"#.to_string(),
+            r#"{"ts":160,"o":2,"h":2,"l":2,"c":2,"v":0,"complete":false}"#.to_string(),
+        ];
+        let bars = closed_from_raw(&raw).unwrap();
+        assert_eq!(bars.iter().map(|b| b.time).collect::<Vec<_>>(), vec![100]);
     }
 }

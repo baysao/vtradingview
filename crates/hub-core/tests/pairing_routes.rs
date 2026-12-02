@@ -650,8 +650,11 @@ engines!(
 
         let ws_url = format!("{}/ws", base.replace("http://", "ws://"));
         let uri: tokio_tungstenite::tungstenite::http::Uri = ws_url.parse().expect("ws uri");
-        let builder =
-            tokio_tungstenite::tungstenite::ClientRequestBuilder::new(uri).with_header("Cookie", cookie);
+        // A browser always sends Origin on a WebSocket handshake; hosted mode refuses a missing or
+        // foreign one before any session resolution (DEBT-060), so the test sends the public origin.
+        let builder = tokio_tungstenite::tungstenite::ClientRequestBuilder::new(uri)
+            .with_header("Cookie", cookie)
+            .with_header("Origin", PUBLIC);
         let (mut ws, _) = tokio_tungstenite::connect_async(builder)
             .await
             .expect("ws handshake");

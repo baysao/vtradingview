@@ -129,14 +129,19 @@ async fn session(
             Parsed::Batch(batch) => {
                 *delivered = true;
                 let clock = hub.clock();
-                let emits = hub.lock().ingest(
-                    key,
-                    epoch,
-                    &batch,
-                    Instant::now(),
-                    clock.true_now_ms(),
-                    clock.local_now_ms(),
-                );
+                let (emits, closed) = {
+                    let mut st = hub.lock();
+                    let emits = st.ingest(
+                        key,
+                        epoch,
+                        &batch,
+                        Instant::now(),
+                        clock.true_now_ms(),
+                        clock.local_now_ms(),
+                    );
+                    (emits, st.drain_closed())
+                };
+                hub.publish_closed(closed);
                 for e in emits {
                     let _ = e.tx.send(frame(&e.msg));
                 }

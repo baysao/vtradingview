@@ -39,6 +39,8 @@ _.file = [".env"]
 # Task-level env does NOT cascade between sibling sub-tasks, so this lives at the project level
 # (owner review 2026-12-01: dev:hub must see what dev:redis starts).
 REDIS_URL = "redis://127.0.0.1:16379"
+# DNSE stock sync symbols (non-secret, versioned). The account keys stay in .env.
+SYNC_DNSE_SYMBOLS = "ACB,BID,CTG,FPT,GAS,GVR,HDB,HPG,MBB,MSN,MWG,SSI,STB,TCB,TPB,VCB,VHM,VIC,VNM,VPB"
 # _.redactions here names an env PLUGIN in this mise version (not value masking); removed.
 # Secrets stay in .env (git-ignored) and are only ever read by the server process.
 

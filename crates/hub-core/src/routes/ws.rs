@@ -317,6 +317,11 @@ async fn mxv_stream(
     if !crate::feeds::mxv::MxvSource::has(&want.symbol) {
         return Err(format!("unknown mxv code '{}'", want.symbol));
     }
+    // 15-01: the same tf rule as /api/bars. A subscribe for an intraday tf gets the cause as
+    // the error frame, never daily candles under that label.
+    if let Some(msg) = crate::feeds::mxv::tf_refusal(want.tf) {
+        return Err(msg);
+    }
     let code = want.symbol.clone();
     let tf = want.tf.as_str().to_string();
     let source = source.clone();
@@ -355,21 +360,21 @@ async fn mxv_stream(
         |(source, code, mut seen, mut tick)| async move {
             // The tick waits INSIDE the loop: the closure runs once per emitted frame,
             // and an unchanged quote must come back around through the interval — a
-            // `loop` with only `continue` here busy-spins GET mxv:quote (the 11-03
+            // `loop` with only `continue` here busy-spins GET on the shared ring (the 11-03
             // checkpoint's infinite-GET storm).
             loop {
                 tick.tick().await;
-                match source.quote(&code).await {
-                    Ok(q) if Some(q.ts) != seen => {
-                        seen = Some(q.ts);
+                match source.latest(&code).await {
+                    Ok(Some(b)) if Some(b.time) != seen => {
+                        seen = Some(b.time);
                         let frame = crate::feeds::hub::frame(&ServerMsg::Bar {
                             bar: hub_types::market::Bar {
-                                time: q.ts,
-                                open: q.last,
-                                high: q.last,
-                                low: q.last,
-                                close: q.last,
-                                volume: 0.0,
+                                time: b.time,
+                                open: b.open,
+                                high: b.high,
+                                low: b.low,
+                                close: b.close,
+                                volume: b.volume,
                             },
                             sent: chrono::Utc::now().timestamp_millis(),
                             trade_ms: None,
@@ -434,26 +439,11 @@ async fn biquote_stream(
                         tf: tf.as_str().to_string(),
                     });
                 }
-                if let Ok(crate::market::redis_bars::ReadOutcome::Fresh(bars)) = layer
-                    .read(crate::feeds::biquote::BIQUOTE_WIRE, tf, &symbol)
-                    .await
-                {
-                    return crate::feeds::hub::frame(&ServerMsg::History {
-                        bars,
-                        source: crate::feeds::biquote::BIQUOTE_WIRE.to_string(),
-                        symbol: symbol.clone(),
-                        tf: tf.as_str().to_string(),
-                    });
-                }
             }
             match client.ohlc(&symbol, tf, 500).await {
                 Ok(bars) => {
                     if let Some((layer, instrument)) = &st_like_cache(&hist_cache) {
-                        layer
-                            .record(crate::feeds::biquote::BIQUOTE_WIRE, tf, &symbol, &bars)
-                            .await
-                            .ok();
-                        layer.record_shared(tf, instrument, &bars).await.ok();
+                        layer.record_shared_closed(tf, instrument, &bars).await.ok();
                     }
                     crate::feeds::hub::frame(&ServerMsg::History {
                         bars,
@@ -462,10 +452,25 @@ async fn biquote_stream(
                         tf: tf.as_str().to_string(),
                     })
                 }
-                Err(e) => crate::feeds::hub::frame(&ServerMsg::Error {
-                    msg: e.0,
-                    kind: None,
-                }),
+                Err(e) => {
+                    // Stale-on-error (15-04 AC-5): an aged shared ring, not an error frame.
+                    if let Some((layer, instrument)) = &st_like_cache(&hist_cache) {
+                        if let Ok(crate::market::redis_bars::ReadOutcome::Stale(bars)) =
+                            layer.read_shared(tf, instrument).await
+                        {
+                            return crate::feeds::hub::frame(&ServerMsg::History {
+                                bars,
+                                source: crate::feeds::biquote::BIQUOTE_WIRE.to_string(),
+                                symbol,
+                                tf: tf.as_str().to_string(),
+                            });
+                        }
+                    }
+                    crate::feeds::hub::frame(&ServerMsg::Error {
+                        msg: e.0,
+                        kind: None,
+                    })
+                }
             }
         }
     };

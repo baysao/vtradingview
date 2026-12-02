@@ -727,3 +727,39 @@ trigger = "event:owner-ui-look"
 status = "done"
 check = { type = "text_present", path = ".paul/phases/14-mt5-chart-schemes/14-02-SUMMARY.md", pattern = "Owner look: done" }
 check_note = "Owner-only: R-11 forbids self-discharge. The agent writes 'Owner look: pending' in 14-02-SUMMARY.md; the owner replaces it with 'Owner look: done' after the visual comparison. Re-anchored from 14-01 by 14-02 Task 3 (R-15): 14-01's checkpoint closed as overtaken, its SUMMARY carries the supersede note."
+
+[[debt]]
+id = "DEBT-067"
+title = "db_engines.rs expects four migrations, but 0005_mt_symbols (added in phase 12, commit 776cf0b) exists: the migration versions and the version-5 failure case are stale, and pgsqlite reports ChecksumChanged for version 5 on the test database"
+kind = "tech"
+origin = "15 apply, full hub-core run with REDIS_TEST_URL (2026-12-02): refuses_edited_unknown_and_partial, up_up_down_up"
+owner = "agent"
+due = "2026-12-31T00:00:00Z"
+trigger = "event:db-engines-test-fixed"
+status = "done"
+check = { type = "command", run = "justrust test -p hub-core --features hub-core/test-idp --test db_engines 2>&1 | grep -q 'justrust: ok' && echo db-engines-green || echo db-engines-red", expect = "db-engines-green" }
+check_note = "Discharged when db_engines passes through justrust. Decide first whether the test or the migration set is wrong, and whether the stored pgsqlite checksum needs resetting (a test database, not prod). Discharged 2026-12-02: the probe moved from version 5 to version 6 and the real 0005_mt_symbols is in the expected sets (versions 1 to 5). db_engines passes through justrust (9 of 9)."
+
+[[debt]]
+id = "DEBT-068"
+title = "the_hosted_ws_bridge_subscribes_with_the_session_cookie (pairing_routes.rs) gets 403 'origin refused' on the websocket handshake, and it fails with REDIS_TEST_URL unset too: the hosted origin setup in the test does not match the origin guard in routes/ws.rs"
+kind = "tech"
+origin = "15 apply, full hub-core run with REDIS_TEST_URL (2026-12-02); not caused by the phase 15 changes (no origin or auth code touched)"
+owner = "agent"
+due = "2026-12-31T00:00:00Z"
+trigger = "event:hosted-ws-test-fixed"
+status = "done"
+check = { type = "command", run = "justrust test -p hub-core --features hub-core/test-idp --test pairing_routes 2>&1 | grep -q 'justrust: ok' && echo pairing-green || echo pairing-red", expect = "pairing-green" }
+check_note = "Discharged when pairing_routes passes through justrust with and without REDIS_TEST_URL. Discharged 2026-12-02: the hosted websocket test now sends Origin with the public origin, as a browser does (DEBT-060). pairing_routes passes through justrust (17 of 17)."
+
+[[debt]]
+id = "DEBT-069"
+title = "mxv_routes.rs:186 has an unnecessary mut on the hosted Harness binding, so clippy -D warnings fails on the test target (present in HEAD before phase 15)"
+kind = "tech"
+origin = "15 apply, clippy on the test targets (2026-12-02)"
+owner = "agent"
+due = "2026-12-31T00:00:00Z"
+trigger = "event:clippy-test-targets"
+status = "done"
+check = { type = "command", run = "justrust clippy -p hub-core --features hub-core/test-idp --test mxv_routes -- -D warnings >/dev/null 2>&1 && echo clippy-mxv-green || echo clippy-mxv-red", expect = "clippy-mxv-green" }
+check_note = "Discharged 2026-12-02: the unnecessary mut was removed at mxv_routes.rs:186; clippy -D warnings on the mxv_routes target passes through justrust (exit 0)."

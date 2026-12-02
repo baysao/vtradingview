@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/hub-types", "crates/hub-core", "crates/hub-server", "crates/mt5-bridge", "crates/sync-commodity"]
+members = ["crates/hub-types", "crates/hub-core", "crates/hub-server", "crates/mt5-bridge", "crates/sync-fireant", "crates/sync-dnse", "crates/sync-biquote", "crates/sync-binance", "crates/sync-bybit", "crates/sync-deriv"]
 # vendor/pgsqlite (the database, built separately) is its own workspace.
 exclude = ["vendor"]
 

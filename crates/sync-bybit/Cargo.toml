@@ -1,0 +1,20 @@
+[package]
+name = "sync-bybit"
+version = "0.1.0"
+description = "Bybit kline sync: fetches each closed bar for the configured symbols into bars:shared:{tf}:{symbol}"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+hub-types.workspace = true
+tokio.workspace = true
+reqwest.workspace = true
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+chrono.workspace = true
+dotenvy.workspace = true
+redis = { version = "0.27", default-features = false, features = ["tokio-comp", "connection-manager"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util", "macros", "rt"] }

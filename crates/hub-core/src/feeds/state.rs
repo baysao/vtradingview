@@ -95,6 +95,15 @@ impl Refusal {
     }
 }
 
+/// A closed bar produced by a rollover, for the shared-ring write-behind (15-04 AC-1).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ClosedBar {
+    pub source: Source,
+    pub symbol: String,
+    pub tf: Tf,
+    pub bar: Bar,
+}
+
 struct Series {
     builder: BarBuilder,
     throttle: Throttle,
@@ -166,6 +175,9 @@ pub struct UpstreamView {
 
 pub struct HubState {
     limits: Limits,
+    /// True only when SHARED_CACHE_LIVE=1: closed bars are collected for the write-behind.
+    collect_closed: bool,
+    closed_out: Vec<ClosedBar>,
     upstreams: HashMap<UpstreamKey, Upstream>,
     sockets: HashMap<IpAddr, u16>,
     next_epoch: Epoch,
@@ -177,11 +189,23 @@ impl HubState {
     pub fn new(limits: Limits) -> HubState {
         HubState {
             limits,
+            collect_closed: false,
+            closed_out: Vec::new(),
             upstreams: HashMap::new(),
             sockets: HashMap::new(),
             next_epoch: 1,
             retired: BTreeMap::new(),
         }
+    }
+
+    /// Turns closed-bar collection on or off (SHARED_CACHE_LIVE, 15-04).
+    pub fn set_collect_closed(&mut self, on: bool) {
+        self.collect_closed = on;
+    }
+
+    /// Takes the closed bars produced since the last drain.
+    pub fn drain_closed(&mut self) -> Vec<ClosedBar> {
+        std::mem::take(&mut self.closed_out)
     }
 
     pub fn limits(&self) -> Limits {
@@ -329,7 +353,7 @@ impl HubState {
         let min_interval = up.rules.min_interval;
         let late = up.rules.late;
         let mut out = Vec::new();
-        for series in up.series.values_mut() {
+        for (tf, series) in up.series.iter_mut() {
             let mut closed: Vec<Bar> = Vec::new();
             let mut changed = false;
             for t in &batch.ticks {
@@ -352,6 +376,16 @@ impl HubState {
                 lag_ms: lag,
             };
             let rolled = !closed.is_empty();
+            if self.collect_closed {
+                for c in &closed {
+                    self.closed_out.push(ClosedBar {
+                        source: key.source,
+                        symbol: key.symbol.as_str().to_string(),
+                        tf: *tf,
+                        bar: *c,
+                    });
+                }
+            }
             for c in closed {
                 out.push(Emit {
                     tx: series.tx.clone(),
@@ -810,6 +844,36 @@ mod tests {
                 Ok(false),
                 "loopback is not counted while auth is off"
             );
+        }
+    }
+
+    /// 15-04 AC-1: a rollover yields one closed bar for the shared ring, and only when collection
+    /// is on. The forming bar (no rollover) is never collected.
+    #[test]
+    fn rollover_collects_only_the_closed_bar_when_enabled() {
+        let t0 = Instant::now();
+        let a = key("BTCUSD");
+        let tick = |p: f64, ms: i64| TickBatch {
+            ticks: vec![Tick { price: p, qty: 1.0, ts_ms: ms }],
+            src_ms: ms,
+        };
+        let seed = Bar { time: 0, open: 1.0, high: 1.0, low: 1.0, close: 1.0, volume: 0.0 };
+        for enabled in [false, true] {
+            let mut s = HubState::new(limits(10));
+            s.set_collect_closed(enabled);
+            let j = s.join(&a, binance::RULES, Tf::M1, Some(seed), t0).unwrap();
+            s.ingest(&a, j.epoch, &tick(2.0, 10_000), t0, 10_050.0, 10_050);
+            assert!(s.drain_closed().is_empty(), "no rollover yet, nothing closed");
+            s.ingest(&a, j.epoch, &tick(4.0, 61_000), t0, 61_050.0, 61_050);
+            let closed = s.drain_closed();
+            if enabled {
+                assert_eq!(closed.len(), 1);
+                assert_eq!(closed[0].tf, Tf::M1);
+                assert_eq!(closed[0].symbol, a.symbol.as_str());
+                assert_eq!(closed[0].bar.time, 0, "the previous bucket is the closed one");
+            } else {
+                assert!(closed.is_empty(), "collection off by default");
+            }
         }
     }
 

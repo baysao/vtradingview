@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Run the biquote sync in the foreground, one source only.
+#
+#   mise run sync_biquote
+#
+# Writes closed bars to bars:shared:{tf}:{symbol} and nothing else. Env comes from [env] in
+# mise.toml (REDIS_URL, BIQUOTE_SYNC_SYMBOLS, BIQUOTE_SYNC_TFS) plus VTV_ENV_FILE (default
+# /etc/vtv/env on the host, .env locally). The installed binary is used when mise has one;
+# otherwise the crate is built from source.
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+env_source() {
+  local f="${VTV_ENV_FILE:-/etc/vtv/env}"
+  [ -f "$f" ] || f="$ROOT/.env"
+  [ -f "$f" ] || { echo "sync_biquote: no env file (/etc/vtv/env or .env): set VTV_ENV_FILE" >&2; exit 2; }
+  set -a; . "$f"; set +a
+}
+
+env_source
+cd "$ROOT"
+bin="$(mise which sync-biquote 2>/dev/null || true)"
+if [ -x "$bin" ]; then
+  exec "$bin" "$@"
+fi
+if [ ! -f "$ROOT/crates/sync-biquote/Cargo.toml" ]; then
+  echo "sync_biquote: crates/sync-biquote is not in this tree" >&2
+  exit 2
+fi
+exec cargo run --release -q -p sync-biquote -- "$@"

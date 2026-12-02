@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Run the bybit sync in the foreground, one source only.
+#
+#   mise run sync_bybit
+#
+# Writes closed bars to bars:shared:{tf}:{symbol} and nothing else. Env comes from [env] in
+# mise.toml (REDIS_URL, SYNC_BYBIT_SYMBOLS, SYNC_BYBIT_TFS) plus VTV_ENV_FILE (default
+# /etc/vtv/env on the host, .env locally). The installed binary is used when mise has one;
+# otherwise the crate is built from source.
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+env_source() {
+  local f="${VTV_ENV_FILE:-/etc/vtv/env}"
+  [ -f "$f" ] || f="$ROOT/.env"
+  [ -f "$f" ] || { echo "sync_bybit: no env file (/etc/vtv/env or .env): set VTV_ENV_FILE" >&2; exit 2; }
+  set -a; . "$f"; set +a
+}
+
+env_source
+cd "$ROOT"
+bin="$(mise which sync-bybit 2>/dev/null || true)"
+if [ -x "$bin" ]; then
+  exec "$bin" "$@"
+fi
+if [ ! -f "$ROOT/crates/sync-bybit/Cargo.toml" ]; then
+  echo "sync_bybit: crates/sync-bybit is not in this tree" >&2
+  exit 2
+fi
+exec cargo run --release -q -p sync-bybit -- "$@"

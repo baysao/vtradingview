@@ -4,6 +4,7 @@
 //!
 //! TTL 5 s for the newest window (no `to`), 10 min for scroll-back pages. Errors are never cached.
 
+use crate::market::budget::Budget;
 use crate::market::{BarsQuery, FeedError};
 use crate::sources::HistoryFetch;
 use hub_types::market::{Bar, Source};
@@ -86,6 +87,46 @@ struct Inner {
     slots: Mutex<LruCache<BarsQuery, Slot>>,
     fetch: Arc<dyn HistoryFetch>,
     counters: [Counters; 3],
+    /// One request budget per source, shared by every history caller (15-04 AC-4).
+    budgets: [Mutex<Budget>; 3],
+}
+
+/// Default requests per second per source; `BARS_BUDGET_RPS` overrides it.
+pub const DEFAULT_RPS: f64 = 5.0;
+/// Longest a fetch waits for a budget token before it fails.
+pub const BUDGET_WAIT: Duration = Duration::from_secs(10);
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+/// Waits for one token from `budget`, up to `BUDGET_WAIT`. Fails rather than queueing forever.
+async fn acquire(budget: &Mutex<Budget>) -> Result<(), FeedError> {
+    let deadline = Instant::now() + BUDGET_WAIT;
+    loop {
+        let wait = {
+            let mut b = budget.lock().unwrap_or_else(|p| p.into_inner());
+            if b.try_take(now_ms()) {
+                return Ok(());
+            }
+            b.wait_ms()
+        };
+        let wait = Duration::from_millis(wait.max(10) as u64);
+        if Instant::now() + wait > deadline {
+            return Err(FeedError::new(
+                "request budget exhausted for this source; retry shortly",
+            ));
+        }
+        tokio::time::sleep(wait).await;
+    }
+}
+
+/// True when an upstream error is a rate limit (HTTP 429 or "Too Many Requests").
+fn is_rate_limited(e: &FeedError) -> bool {
+    e.0.contains("429") || e.0.contains("Too Many Requests")
 }
 
 fn index(s: Source) -> usize {
@@ -98,6 +139,13 @@ fn index(s: Source) -> usize {
 
 impl BarsCache {
     pub fn new(fetch: Arc<dyn HistoryFetch>) -> BarsCache {
+        let rps = std::env::var("BARS_BUDGET_RPS")
+            .ok()
+            .and_then(|v| v.parse::<f64>().ok())
+            .filter(|v| *v > 0.0)
+            .unwrap_or(DEFAULT_RPS);
+        let now = now_ms();
+        let budget = || Mutex::new(Budget::new(rps, rps * 2.0, now));
         BarsCache {
             inner: Arc::new(Inner {
                 slots: Mutex::new(LruCache::new(
@@ -105,6 +153,7 @@ impl BarsCache {
                 )),
                 fetch,
                 counters: Default::default(),
+                budgets: [budget(), budget(), budget()],
             }),
         }
     }
@@ -141,11 +190,22 @@ impl BarsCache {
             }
         };
         let counters = &self.inner.counters[index(q.source)];
+        let budget = &self.inner.budgets[index(q.source)];
         let fetch = self.inner.fetch.clone();
         let res = cell
             .get_or_try_init(|| async {
+                acquire(budget).await?;
                 counters.upstream_calls.fetch_add(1, Ordering::Relaxed);
-                fetch.fetch(q).await.map(Arc::new)
+                let out = fetch.fetch(q).await;
+                if let Err(e) = &out {
+                    if is_rate_limited(e) {
+                        budget
+                            .lock()
+                            .unwrap_or_else(|p| p.into_inner())
+                            .on_rate_limited(now_ms());
+                    }
+                }
+                out.map(Arc::new)
             })
             .await
             .cloned();

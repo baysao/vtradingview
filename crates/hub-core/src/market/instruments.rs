@@ -8,18 +8,8 @@ use crate::sources::bybit::BybitTicker;
 use hub_types::market::{Broker, Instrument, InstrumentsResponse, Source, SymbolEntry, Variant};
 use indexmap::IndexMap;
 
-const DERIV_INDEX: [(&str, &str); 10] = [
-    ("OTC_NDX", "USTEC"),
-    ("OTC_DJI", "US30"),
-    ("OTC_SPC", "US500"),
-    ("OTC_FTSE", "UK100"),
-    ("OTC_GDAXI", "DE30"),
-    ("OTC_FCHI", "FR40"),
-    ("OTC_N225", "JP225"),
-    ("OTC_HSI", "HK50"),
-    ("OTC_AS51", "AUS200"),
-    ("OTC_SX5E", "STOXX50"),
-];
+pub use hub_types::market::DERIV_INDEX;
+pub use hub_types::market::py_slice;
 
 /// Main market first: perpetual, USDC perpetual, spot, inverse, dated futures, then mark and
 /// index price.
@@ -38,18 +28,6 @@ pub fn variant_rank(label: &str) -> u32 {
         }
     }
     0
-}
-
-/// Python `s[a:b]` on an ASCII string, with Python's clamping for out-of-range and negative bounds.
-fn py_slice(s: &str, start: isize, end: Option<isize>) -> &str {
-    let len = s.len() as isize;
-    let norm = |i: isize| if i < 0 { (len + i).max(0) } else { i.min(len) };
-    let a = norm(start);
-    let b = end.map(norm).unwrap_or(len);
-    if a >= b || !s.is_char_boundary(a as usize) || !s.is_char_boundary(b as usize) {
-        return "";
-    }
-    &s[a as usize..b as usize]
 }
 
 /// `(key, variant label)` for a symbol, or `None` when it has no cross-broker meaning.
@@ -137,26 +115,7 @@ pub struct BiquoteInstrument {
     pub group: String,
 }
 
-
-/// Deriv's symbol → its base instrument name: the DERIV_INDEX table first
-/// (OTC_NDX → USTEC), then the prefix strip (frxXAUUSD / cryBTCUSD → XAUUSD /
-/// BTCUSD). The shared-cache key (12-03) uses this so deriv/bybit/binance
-/// rings for the same instrument join.
-pub fn deriv_symbol_base(t: &str) -> String {
-    // The hub's own bybit ticker prefix: the instrument is what follows it.
-    // (The explicit per-symbol pairs live in HUB_SYMBOL_MAP config — 12-03.)
-    if let Some(rest) = t.strip_prefix("BYBIT_") {
-        return rest.to_string();
-    }
-    if let Some((_, k)) = DERIV_INDEX.iter().find(|(d, _)| *d == t) {
-        return k.to_string();
-    }
-    let head = py_slice(t, 0, Some(3));
-    if head == "frx" || head == "cry" {
-        return py_slice(t, 3, None).to_string();
-    }
-    t.to_string()
-}
+pub use hub_types::market::deriv_symbol_base;
 
 /// Builds the response from the symbols in Python's order: Deriv, Bybit, Binance,
 /// then the mxv catalog (11-03: the picker reads /api/instruments, so a feed absent

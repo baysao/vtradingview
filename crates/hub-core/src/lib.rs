@@ -126,6 +126,10 @@ pub struct CacheMetricsInner {
     pub hits: std::sync::atomic::AtomicU64,
     pub misses: std::sync::atomic::AtomicU64,
     pub stale_served: std::sync::atomic::AtomicU64,
+    /// MXV's own counters (15-01): the shared ones above mix every source.
+    pub mxv_hits: std::sync::atomic::AtomicU64,
+    pub mxv_misses: std::sync::atomic::AtomicU64,
+    pub mxv_stale_served: std::sync::atomic::AtomicU64,
 }
 
 pub type CacheMetrics = std::sync::Arc<CacheMetricsInner>;
@@ -158,7 +162,7 @@ pub struct AppState {
     /// The biquote poller registry (13-01): one 5 s poller per (symbol, tf) want.
     pub biquote_pollers: feeds::biquote::BiquotePollers,
     /// The MXV commodity source (11-02): present only when REDIS_URL is set; reads what
-    /// sync-commodity writes (docs/commodity-sync.md). The hub never calls FireAnt.
+    /// sync-fireant writes (docs/commodity-sync.md). The hub never calls FireAnt.
     pub mxv: Option<feeds::mxv::MxvSource>,
     /// The smart tick cache's Redis layer (12-02): present only when REDIS_URL is
     /// set; /api/bars and ws history read it first, upstream on miss.
@@ -572,7 +576,7 @@ impl AppState {
         // code, not a chain), with the base named in the alias's name.
         if mxv.is_some() {
             catalog.set_mxv(
-                sync_commodity::mapping::CHAIN_TABLE
+                sync_fireant::mxv::mapping::CHAIN_TABLE
                     .iter()
                     .flat_map(|c| {
                         std::iter::once(market::instruments::MxvInstrument {

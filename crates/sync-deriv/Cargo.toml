@@ -1,0 +1,21 @@
+[package]
+name = "sync-deriv"
+version = "0.1.0"
+description = "Deriv candle sync: fetches each closed candle for the configured symbols into bars:shared:{tf}:{instrument}"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+hub-types.workspace = true
+tokio.workspace = true
+tokio-tungstenite.workspace = true
+futures-util.workspace = true
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+serde_json.workspace = true
+chrono.workspace = true
+dotenvy.workspace = true
+redis = { version = "0.27", default-features = false, features = ["tokio-comp", "connection-manager"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util", "macros", "rt"] }

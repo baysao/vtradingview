@@ -20,7 +20,7 @@ after v0.3.
 
 ## Current Position
 
-Milestone: v0.4 — COMPLETE (phases 11 + 12 + 13 + patch 14)
+Milestone: v0.4 — REOPENED for phase 15 (11 + 12 + 13 + patch 14 complete)
 Phase: 14 (MT5 chart color schemes) — COMPLETE (14-01 + 14-02; 14-02 unified)
 Plan: 14-02 DEPLOYED — v0.3.13 (the two-level model + brand marks) is LIVE on
 vtradingview.com (2026-12-02); the superseded 14-01 surface is retired
@@ -32,12 +32,25 @@ theme.js carries chartPreset, /brand/* 200, all pages 200, log clean.
 Deploy gotchas recorded in 14-DEPLOY-SUMMARY.md: mise 2026.11.13 skipped
 rename_exe (fixed by hand); host repo origin was the OLD public repo
 (repointed to baysao/vtradingview).
-Last activity: 2026-12-02T16:00+07:00 — v0.3.13 deployed and verified live.
+Last activity: 2026-12-02 — Phase 15 (MXV on the smart cache) applied in code (15-01..15-08 in the working
+tree, not committed). Live checkpoints still open (see Phase 15 status below). DEBT-067/068/069 discharged.
+Prior: 2026-12-02T16:00+07:00 — v0.3.13 deployed and verified live.
 
 Progress:
 - Milestone v0.4: [██████████] 100% (11 + 12 + 13 complete; 14 = patch)
 - Phase 14: [██████████] 100% COMPLETE (14-01 shipped/superseded + 14-02
   corrective landed, gated, owner-approved, unified; DEBT-066 discharged)
+
+Phase 15 status (2026-12-02, uncommitted):
+- Code: 15-01 through 15-08 applied. Full run with REDIS_TEST_URL set (justrust, hub-core + sync-fireant,
+  --no-fail-fast): 314 of 314 passing.
+- Open checkpoints (owner, staging): 15-03 DNSE live in trading hours; 15-04 SHARED_CACHE_LIVE=1 on staging;
+  15-05 biquote, 15-06 binance, 15-07 bybit, 15-08 deriv staging runs, with measurement tables in
+  docs/*-sync.md (all "not run" today); 15-05 chart check before BIQUOTE_SYNC=1; 15-08 pool size.
+- Decided: mxv.cache field kept in the contract fixture; Bybit scope = all categories keyed by hub ticker;
+  Deriv with no list = all active symbols in the hub groups, refreshed hourly.
+- Open debt: DEBT-063 (FireAnt credentials; presence check passes on prod, row still waiting for owner to close).
+  DEBT-014, DEBT-064, DEBT-065 remain open from earlier phases.
 
 ## Loop Position
 
@@ -57,7 +70,8 @@ chart-only MT5 dropdown with `none`, fresh default Light + none) and the brand
 marks (favicon, bar icon, engine lockups) are on main, uncommitted; the phase
 commit lands at the transition. v0.3.12 on vtradingview.com still runs the
 superseded 14-01 grouped-dropdown surface until the owner deploys.
-Next action: Route B — the milestone choice is the owner's (next milestone /
+Next action (phase 15): the owner runs the staging checkpoints above; then the phase commit and UNIFY.
+Route B (older note, phase 14): the milestone choice is the owner's (next milestone /
 review / stop). Out-of-scope carries: DEBT-064/065 (2026-12-31), DEBT-047
 (phase-09 exit), FireAnt password rotation (DEBT-063, vacuous-flag noted),
 MIRROR_TOKEN rotation (owner call).
@@ -228,6 +242,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Accumulated Context
 
 ### Decisions
+| Added Phase 15: MXV on the smart cache | Phase 14 | Extends v0.4 scope; `bars_mxv` ignores `tf` (live defect); MXV moves onto the Phase 12 `redis_bars` layer; chosen over a Phase 12 patch |
 | Added Phase 10: Auto tunnel and callback pairing | Phase 10 | Extends milestone scope; bore rejected (unencrypted data plane, no mapping API); callback URL replaces the OTP |
 | D-037 | The two pairing paths (`/api/me/mt5/pair`, `/api/me/mt5/paired/{id}/revoke`) authenticate by a body secret and are exempt from the gate's Origin rule, matched structurally in `gate.rs::is_secret_authenticated`; the session-gated mint keeps the rule | Phase 09 | D-010 stops a cookie-riding page, and these paths never read the cookie; the Rust manager app sends no Origin. AC-3 vs AC-5 collided and this is the resolution. Written at 09-01 UNIFY. |
 | D-034 | Plans carry `parallel_agents: false` here: the harness has no worktree isolation, so an APPLY wave runs task-by-task in plan order | Phase 07 | reflect outcome at 07-04; a parallel schedule without isolated copies races on the shared tree |

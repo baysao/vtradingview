@@ -279,6 +279,16 @@ impl Drop for BiquoteSub {
     }
 }
 
+/// True when sync-biquote owns the fetch (15-05, BIQUOTE_SYNC=1): the hub starts no poll loop
+/// and charts read the shared ring. Off by default, so the hub is unchanged until the owner turns it on.
+pub fn sync_owned_from(value: Option<&str>) -> bool {
+    matches!(value.map(str::trim), Some("1") | Some("true"))
+}
+
+pub fn sync_owned() -> bool {
+    sync_owned_from(std::env::var("BIQUOTE_SYNC").ok().as_deref())
+}
+
 impl BiquotePollers {
     /// Join the want's poller, starting it when this is the first viewer.
     /// `cache` (the phase-12 layer + the symbol-map resolution) records every
@@ -303,7 +313,7 @@ impl BiquotePollers {
             .clone();
         entry.subs.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let mut task = entry.task.lock().unwrap_or_else(|p| p.into_inner());
-        if task.is_none() {
+        if task.is_none() && !sync_owned() {
             *task = Some(poll_loop(
                 symbol.to_string(),
                 tf,
@@ -352,8 +362,7 @@ fn poll_loop(
             match client.ohlc(&symbol, tf, 2).await {
                 Ok(bars) => {
                     if let Some((layer, instrument)) = &cache {
-                        layer.record("biquote", tf, &symbol, &bars).await.ok();
-                        layer.record_shared(tf, instrument, &bars).await.ok();
+                        layer.record_shared_closed(tf, instrument, &bars).await.ok();
                     }
                     // The newest bar (the poller fetches 2 so a just-closed bar
                     // and the forming one both arrive) is what charts redraw.
@@ -410,6 +419,14 @@ mod tests {
         for tf in Tf::ALL {
             assert!(!interval(tf).is_empty());
         }
+    }
+
+    #[test]
+    fn sync_flag_is_off_unless_set_to_one() {
+        assert!(!sync_owned_from(None));
+        assert!(!sync_owned_from(Some("0")));
+        assert!(sync_owned_from(Some("1")));
+        assert!(sync_owned_from(Some(" true ")));
     }
 
     #[test]
