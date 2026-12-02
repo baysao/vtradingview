@@ -17,8 +17,6 @@ pub const DEFAULT_DEMAND_RECONCILE_SECS: i64 = 3;
 pub struct Config {
     pub url: String,
     pub tfs: Vec<&'static str>,
-    /// Empty means "all active symbols" (resolved at start).
-    pub symbols: Vec<String>,
     pub pool: usize,
     pub demand_lease_secs: i64,
     pub demand_reconcile_secs: i64,
@@ -50,21 +48,7 @@ pub fn parse_tfs(spec: &str) -> Result<Vec<&'static str>, String> {
     Ok(out)
 }
 
-/// Deriv symbols keep their case (frxEURUSD), so only blanks are dropped; dedupe and sort.
 /// An empty spec returns an empty list: main then uses every active symbol in the hub's groups.
-pub fn parse_symbols(spec: &str) -> Result<Vec<String>, String> {
-    let mut out: Vec<String> = spec.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
-    if out.is_empty() {
-        return Ok(out);
-    }
-    if let Some(bad) = out.iter().find(|s| s.len() > 40 || !s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')) {
-        return Err(format!("SYNC_DERIV_SYMBOLS has an invalid symbol {bad:?}"));
-    }
-    out.sort();
-    out.dedup();
-    Ok(out)
-}
-
 pub fn parse_pool(spec: &str) -> Result<usize, String> {
     if spec.trim().is_empty() {
         return Ok(DEFAULT_POOL);
@@ -79,7 +63,6 @@ pub fn from_env() -> Result<Config, String> {
     Ok(Config {
         url: std::env::var("SYNC_DERIV_URL").unwrap_or_else(|_| DERIV_URL.to_string()),
         tfs: parse_tfs(&std::env::var("SYNC_DERIV_TFS").unwrap_or_default())?,
-        symbols: parse_symbols(&std::env::var("SYNC_DERIV_SYMBOLS").unwrap_or_default())?,
         pool: parse_pool(&std::env::var("SYNC_DERIV_POOL").unwrap_or_default())?,
         demand_lease_secs: parse_secs(
             "SYNC_DERIV_DEMAND_LEASE_SECS",
@@ -102,12 +85,6 @@ mod tests {
     fn zero_pool_refuses_start() {
         assert!(parse_pool("0").is_err());
         assert_eq!(parse_pool("").unwrap(), DEFAULT_POOL);
-    }
-
-    #[test]
-    fn symbols_keep_their_case_and_empty_means_all_active() {
-        assert_eq!(parse_symbols("frxEURUSD, OTC_NDX").unwrap(), vec!["OTC_NDX", "frxEURUSD"]);
-        assert!(parse_symbols(" , ").unwrap().is_empty());
     }
 
     #[test]

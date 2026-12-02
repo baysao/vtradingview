@@ -7,6 +7,8 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use sync_binance::budget::Budget;
+use sync_binance::catalog;
+use sync_binance::jobs::{self, Job};
 use sync_binance::client::{closed_only, fetch};
 use sync_binance::config::from_env;
 use sync_binance::demand;
@@ -19,15 +21,6 @@ const LIMIT: usize = 2;
 const COST: f64 = 2.0;
 /// Source budget in weight per second, and the burst.
 const WEIGHT_PER_S: f64 = 5.0;
-
-struct Job {
-    symbol: String,
-    tf: &'static str,
-    next_at: i64,
-    retried: bool,
-    /// Set by the demand reconciler: only demanded jobs are fetched (15-05 AC-3).
-    demanded: bool,
-}
 
 fn now_secs() -> i64 {
     chrono::Utc::now().timestamp()
@@ -76,12 +69,18 @@ async fn main() -> ExitCode {
 
     let now = now_secs();
     let mut jobs: Vec<Job> = Vec::new();
-    for symbol in &cfg.symbols {
-        for tf in &cfg.tfs {
-            jobs.push(Job { symbol: symbol.clone(), tf, next_at: now, retried: false, demanded: false });
+    let mut symbols: Vec<String> = match catalog::load(&mut conn).await {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("sync-binance: catalog read failed at start ({e}); polling nothing until it answers");
+            Vec::new()
         }
+    };
+    if symbols.is_empty() {
+        eprintln!("sync-binance: no symbols selected; set {} to poll", catalog::limit_key());
     }
-    eprintln!("sync-binance: {} job(s): {} symbol(s) x {} timeframe(s)", jobs.len(), cfg.symbols.len(), cfg.tfs.len());
+    let (added, removed) = jobs::reconcile(&mut jobs, &symbols, &cfg.tfs, now);
+    eprintln!("sync-binance: catalog {} symbol(s) x {} timeframe(s): +{added} -{removed} job(s)", symbols.len(), cfg.tfs.len());
     eprintln!(
         "sync-binance: demand lease {} s, reconcile every {} s",
         cfg.demand_lease_secs, cfg.demand_reconcile_secs
@@ -92,6 +91,16 @@ async fn main() -> ExitCode {
         let now = now_secs();
         if now >= next_reconcile {
             next_reconcile = now + cfg.demand_reconcile_secs;
+            match catalog::load(&mut conn).await {
+                Ok(v) => {
+                    if v != symbols {
+                        symbols = v;
+                        let (added, removed) = jobs::reconcile(&mut jobs, &symbols, &cfg.tfs, now);
+                        eprintln!("sync-binance: catalog now {} symbol(s): +{added} -{removed} job(s)", symbols.len());
+                    }
+                }
+                Err(e) => eprintln!("sync-binance: catalog read failed ({e}); keeping the last selection"),
+            }
             match demand::reconcile(&mut conn, now, cfg.demand_lease_secs).await {
                 Ok(set) => {
                     for job in jobs.iter_mut() {

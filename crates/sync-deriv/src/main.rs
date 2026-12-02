@@ -9,7 +9,8 @@ use std::time::Duration;
 
 use hub_types::market::deriv_symbol_base;
 use sync_deriv::budget::Budget;
-use sync_deriv::client::diff_symbols;
+use sync_deriv::catalog;
+use sync_deriv::jobs::{self, Job};
 use sync_deriv::client::{closed_only, fetch};
 use sync_deriv::config::from_env;
 use sync_deriv::demand;
@@ -22,17 +23,6 @@ const COUNT: i64 = 2;
 /// Requests per second for the source. Cost 1 per call until measured (see docs/deriv-sync.md).
 const RPS: f64 = 5.0;
 /// How often the active list is re-read when no symbol list is configured (15-08 AC-3).
-const REFRESH_EVERY_S: i64 = 3600;
-
-struct Job {
-    symbol: String,
-    tf: &'static str,
-    next_at: i64,
-    retried: bool,
-    /// Set by the demand reconciler: only demanded jobs are fetched (15-05 AC-3).
-    demanded: bool,
-}
-
 fn now_secs() -> i64 {
     chrono::Utc::now().timestamp()
 }
@@ -80,29 +70,21 @@ async fn main() -> ExitCode {
     let pool = RpcPool::new(cfg.url.clone(), cfg.pool);
     let mut budget = Budget::new(RPS, RPS * 2.0, now_ms());
 
-    // No configured list means every active symbol in the hub's groups (15-08 AC-1).
-    let symbols = if cfg.symbols.is_empty() {
-        match sync_deriv::client::active_symbols(&pool).await {
-            Ok(list) => list,
-            Err(e) => {
-                eprintln!("sync-deriv: could not list active symbols: {e}");
-                return ExitCode::from(1);
-            }
-        }
-    } else {
-        cfg.symbols.clone()
-    };
-
     let now = now_secs();
     let mut jobs: Vec<Job> = Vec::new();
-    for symbol in &symbols {
-        for tf in &cfg.tfs {
-            jobs.push(Job { symbol: symbol.clone(), tf, next_at: now, retried: false, demanded: false });
+    let mut symbols: Vec<String> = match catalog::load(&mut conn).await {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("sync-deriv: catalog read failed at start ({e}); polling nothing until it answers");
+            Vec::new()
         }
+    };
+    if symbols.is_empty() {
+        eprintln!("sync-deriv: no symbols selected; set {} to poll", catalog::limit_key());
     }
+    let (added, removed) = jobs::reconcile(&mut jobs, &symbols, &cfg.tfs, now);
     eprintln!(
-        "sync-deriv: {} job(s): {} symbol(s) x {} timeframe(s), pool {}",
-        jobs.len(),
+        "sync-deriv: catalog {} symbol(s) x {} timeframe(s): +{added} -{removed} job(s), pool {}",
         symbols.len(),
         cfg.tfs.len(),
         cfg.pool
@@ -112,12 +94,21 @@ async fn main() -> ExitCode {
         cfg.demand_lease_secs, cfg.demand_reconcile_secs
     );
 
-    let mut next_refresh = now + REFRESH_EVERY_S;
     let mut next_reconcile = now;
     loop {
         let now = now_secs();
         if now >= next_reconcile {
             next_reconcile = now + cfg.demand_reconcile_secs;
+            match catalog::load(&mut conn).await {
+                Ok(v) => {
+                    if v != symbols {
+                        symbols = v;
+                        let (added, removed) = jobs::reconcile(&mut jobs, &symbols, &cfg.tfs, now);
+                        eprintln!("sync-deriv: catalog now {} symbol(s): +{added} -{removed} job(s)", symbols.len());
+                    }
+                }
+                Err(e) => eprintln!("sync-deriv: catalog read failed ({e}); keeping the last selection"),
+            }
             match demand::reconcile(&mut conn, now, cfg.demand_lease_secs).await {
                 Ok(set) => {
                     for job in jobs.iter_mut() {
@@ -131,27 +122,6 @@ async fn main() -> ExitCode {
                     }
                 }
                 Err(e) => eprintln!("sync-deriv: demand read failed ({e}); keeping the last demanded set"),
-            }
-        }
-        if cfg.symbols.is_empty() && now >= next_refresh {
-            next_refresh = now + REFRESH_EVERY_S;
-            match sync_deriv::client::active_symbols(&pool).await {
-                Ok(listed) => {
-                    let mut current: Vec<String> = jobs.iter().map(|j| j.symbol.clone()).collect();
-                    current.sort();
-                    current.dedup();
-                    let (added, removed) = diff_symbols(&current, &listed);
-                    for symbol in &added {
-                        for tf in &cfg.tfs {
-                            jobs.push(Job { symbol: symbol.clone(), tf, next_at: now, retried: false, demanded: false });
-                        }
-                    }
-                    jobs.retain(|j| !removed.contains(&j.symbol));
-                    if !added.is_empty() || !removed.is_empty() {
-                        eprintln!("sync-deriv: active list changed: +{} -{}", added.len(), removed.len());
-                    }
-                }
-                Err(e) => eprintln!("sync-deriv: symbol refresh failed ({e}); keeping the current list"),
             }
         }
         let due: Vec<usize> = (0..jobs.len()).filter(|&i| jobs[i].demanded && jobs[i].next_at <= now).collect();

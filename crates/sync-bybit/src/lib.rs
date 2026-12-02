@@ -3,8 +3,10 @@
 //! publicTrade and tickers paths. Spot, inverse, mark and index klines are not written here.
 
 pub mod budget;
+pub mod catalog;
 pub mod client;
 pub mod config;
 pub mod demand;
+pub mod jobs;
 pub mod schedule;
 pub mod sink;

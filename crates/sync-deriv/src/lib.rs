@@ -4,9 +4,11 @@
 //! live ticks path.
 
 pub mod budget;
+pub mod catalog;
 pub mod client;
 pub mod config;
 pub mod demand;
+pub mod jobs;
 pub mod pool;
 pub mod schedule;
 pub mod sink;
