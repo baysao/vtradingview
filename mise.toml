@@ -114,3 +114,7 @@ run = "bash mise-tasks/deploy --from-mise vtv@${1}"
 [tasks."lint:env"]
 description = "Check the sync env names are set (names only, no values): mise run lint:env"
 run = "bash mise-tasks/lint-env"
+
+[tasks."symbols:loop"]
+description = "Refresh the per-source symbol sets in Redis on an interval (SYMBOLS_INTERVAL, default 3600 s)"
+run = "bash mise-tasks/symbols-loop"

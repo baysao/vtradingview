@@ -129,3 +129,7 @@ rename_exe = "sync-dnse"
 [tasks."sync:dnse"]
 description = "sync-dnse (DNSE OpenAPI stock bars -> shared ring): start|stop|restart|status|logs. Not started: needs SYNC_DNSE_ACCOUNTS and SYNC_DNSE_SYMBOLS in /etc/vtv/env."
 run = "bash mise-tasks/service sync-dnse"
+
+[tasks."symbols:loop"]
+description = "Refresh the per-source symbol sets in Redis on an interval (SYMBOLS_INTERVAL, default 3600 s)"
+run = "bash mise-tasks/symbols-loop"
