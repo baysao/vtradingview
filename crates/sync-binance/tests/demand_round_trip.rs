@@ -7,8 +7,8 @@ async fn a_fresh_view_is_demanded_then_expires_after_the_lease() {
     let url = std::env::var("REDIS_TEST_URL").expect("REDIS_TEST_URL must be set for the live demand test");
     let client = redis::Client::open(url.as_str()).unwrap();
     let mut conn = redis::aio::ConnectionManager::new(client).await.unwrap();
-    let member = "1m:ZZDEMANDRT";
-    let want = ("1m".to_string(), "ZZDEMANDRT".to_string());
+    let member = "M1:ZZDEMANDRT";
+    let want = ("M1".to_string(), "ZZDEMANDRT".to_string());
     let now: i64 = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
     let _: i64 = redis::cmd("ZADD").arg(DEMAND_KEY).arg(now).arg(member).query_async(&mut conn).await.unwrap();
 
