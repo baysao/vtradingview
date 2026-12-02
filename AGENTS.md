@@ -75,3 +75,8 @@ Run when touching server or pages. Run before claiming done.
 - Test-idp needs all three: `--features test-idp`, debug build, `VTV_TEST_IDP=1`. Release never serves `/__test-idp/*`.
 - Design gates run served, never `file://`: `python .paul/runs/gate_all.py --check-receipts` (receipts in `.paul/ds-receipts/04-03/`). Pages fetching at load measure empty from `file://`.
 - Claim-bearing commands run bare. A pipe reports last stage's exit, not the check's.
+
+## Deploy
+
+- Any deploy (host, staging or production) must load and follow the skill `mise-best-practice` first. Mise owns tool versions, env and tasks, so the deploy runs through mise tasks and `[env]`, not ad hoc commands.
+- Secrets stay in git-ignored `.env` or the host env file, never in `mise.toml`, and never printed in logs or output.
