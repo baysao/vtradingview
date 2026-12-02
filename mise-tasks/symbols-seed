@@ -31,9 +31,6 @@ replace_set() {
   echo "symbols-seed: $source: $(rc SCARD "$key") member(s)"
 }
 
-# MXV (FireAnt commodities): the 29 base chains (the poller's CHAIN_TABLE codes). The full FireAnt
-# instrument list is symbols:fireant, loaded separately (it needs the account, not this repo).
-grep -E '^\s*code: "' "$ROOT/crates/sync-fireant/src/mxv/mapping.rs" | sed -E 's/.*code: "([^"]+)".*/\1/' | replace_set mxv
 
 # Biquote: the first column of the bundled catalog (symbol, name, exchange, type, digits, currency).
 CATALOG="$ROOT/crates/hub-core/src/feeds/biquote_catalog.json"
