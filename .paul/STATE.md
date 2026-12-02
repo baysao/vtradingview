@@ -32,8 +32,7 @@ theme.js carries chartPreset, /brand/* 200, all pages 200, log clean.
 Deploy gotchas recorded in 14-DEPLOY-SUMMARY.md: mise 2026.11.13 skipped
 rename_exe (fixed by hand); host repo origin was the OLD public repo
 (repointed to baysao/vtradingview).
-Last activity: 2026-12-02 — Phase 15 (MXV on the smart cache) applied in code (15-01..15-08 in the working
-tree, not committed). Live checkpoints still open (see Phase 15 status below). DEBT-067/068/069 discharged.
+Last activity: 2026-12-02 — Phase 15 (MXV on the smart cache) code committed (9cc1f58); SUMMARYs for 15-05..15-08 written from the committed code, with redis tests re-run against dev Redis. Live checkpoints still open (see Phase 15 status below). DEBT-067/068/069 discharged.
 Prior: 2026-12-02T16:00+07:00 — v0.3.13 deployed and verified live.
 
 Progress:
@@ -41,9 +40,8 @@ Progress:
 - Phase 14: [██████████] 100% COMPLETE (14-01 shipped/superseded + 14-02
   corrective landed, gated, owner-approved, unified; DEBT-066 discharged)
 
-Phase 15 status (2026-12-02, uncommitted):
-- Code: 15-01 through 15-08 applied. Full run with REDIS_TEST_URL set (justrust, hub-core + sync-fireant,
-  --no-fail-fast): 314 of 314 passing.
+Phase 15 status (2026-12-02; code committed 9cc1f58, SUMMARYs for 15-05..08 unstaged):
+- Code: 15-01 through 15-08 applied and committed. Full hub-core + sync-fireant run with REDIS_TEST_URL set: 314 of 314 passing (earlier run). Plans 15-05..08 had no SUMMARY until 2026-12-02; now written.
 - Open checkpoints (owner, staging): 15-03 DNSE live in trading hours; 15-04 SHARED_CACHE_LIVE=1 on staging;
   15-05 biquote, 15-06 binance, 15-07 bybit, 15-08 deriv staging runs, with measurement tables in
   docs/*-sync.md (all "not run" today); 15-05 chart check before BIQUOTE_SYNC=1; 15-08 pool size.
@@ -70,7 +68,10 @@ chart-only MT5 dropdown with `none`, fresh default Light + none) and the brand
 marks (favicon, bar icon, engine lockups) are on main, uncommitted; the phase
 commit lands at the transition. v0.3.12 on vtradingview.com still runs the
 superseded 14-01 grouped-dropdown surface until the owner deploys.
-Next action (phase 15): the owner runs the staging checkpoints above; then the phase commit and UNIFY.
+UNIFY (2026-12-02): run, not closed. Plans 15-05..08 carry SUMMARYs with AC tables and an UNIFY Status section. Hold: AC-3 built per D-041 (DEBT-076 done; unit-tested, live round trip open as DEBT-078); live/measured ACs need the owner's staging runs (DEBT-070..075); unverified ACs (DEBT-077). Next action (phase 15): APPLY complete for 15-01..15-08 (SUMMARYs + must-not-break red/green written 2026-12-02). Loop held at APPLY on the owner's staging checkpoints (DEBT-070..075, blocking phase-15-exit). Do not route to UNIFY until those are discharged; then UNIFY per plan, then the phase commit. Uncommitted: the 15-05..08 SUMMARYs, the 15-01..08 mnb files, the sync-deriv closed_only_guard test, and this STATE edit.
+DUE NOW: checkpoint:human-verify (15-03..15-08, owner, staging) - the staging runs for DNSE, shared cache,
+biquote, binance, bybit, deriv; carried by DEBT-070..075 (blocking phase-15-exit). Owner fills the docs/*-sync.md
+measurement rows (or writes 15-03/15-04-live-evidence.md); then UNIFY per plan and the phase commit.
 Route B (older note, phase 14): the milestone choice is the owner's (next milestone /
 review / stop). Out-of-scope carries: DEBT-064/065 (2026-12-31), DEBT-047
 (phase-09 exit), FireAnt password rotation (DEBT-063, vacuous-flag noted),
@@ -242,6 +243,8 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Accumulated Context
 
 ### Decisions
+| D-042 | 15-08 AC-7 walk clause moved to the hub: the sync asks for 2 bars and never walks; pinned by empty_windows_leave_the_ring_unchanged | Phase 15 | agent, under owner instruction; reversible |
+| D-041 | Phase 15 AC-3 built: demand reconciler in biquote, binance, bybit, deriv (hub writes demand:shared on view; syncs fetch only demanded symbols; DNSE stays dropped) | Phase 15 | owner answer at /paul-unify; live round trip still untested (DEBT-078) |
 | Added Phase 15: MXV on the smart cache | Phase 14 | Extends v0.4 scope; `bars_mxv` ignores `tf` (live defect); MXV moves onto the Phase 12 `redis_bars` layer; chosen over a Phase 12 patch |
 | Added Phase 10: Auto tunnel and callback pairing | Phase 10 | Extends milestone scope; bore rejected (unencrypted data plane, no mapping API); callback URL replaces the OTP |
 | D-037 | The two pairing paths (`/api/me/mt5/pair`, `/api/me/mt5/paired/{id}/revoke`) authenticate by a body secret and are exempt from the gate's Origin rule, matched structurally in `gate.rs::is_secret_authenticated`; the session-gated mint keeps the rule | Phase 09 | D-010 stops a cookie-riding page, and these paths never read the cookie; the Rust manager app sends no Origin. AC-3 vs AC-5 collided and this is the resolution. Written at 09-01 UNIFY. |

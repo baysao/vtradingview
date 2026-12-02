@@ -1,0 +1,14 @@
+green-at: b980efc470edb444b2dba7148bf1af2e1a4d1320
+covers: crates/sync-biquote/src
+justrust: reflink probe failed; isolated build slots cannot be seeded or refreshed (no artifact copies)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\sync_biquote-a4395f6d322f9543.exe (pid 27844)
+
+justrust: ok: 18 tests passed in 1.4s
+  time    startup 1.41s | compile 0.00s | tests 0.02s
+  units   0 compiled (0 local, 0 deps, 0 build scripts), 122 fresh
+  tests   18 passed, 0 failed, 0 ignored, 0 filtered out, 1 binary in 0.02s
+  cpu     4.9s total (sampled process lower bound), avg 3.4/peak 5.4 of 8 cores; others used 1.5 cores
+  memory  peak 83 MB build, 0 MB largest rustc, 2.3 GB free; stalls not measured (no PSI on this machine)
+  waste   none detected
+  more    `justrust log 20261202-213212813-7040` full output, `justrust show 20261202-213212813-7040` full profile
+exit 0

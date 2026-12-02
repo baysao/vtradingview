@@ -763,3 +763,140 @@ trigger = "event:clippy-test-targets"
 status = "done"
 check = { type = "command", run = "justrust clippy -p hub-core --features hub-core/test-idp --test mxv_routes -- -D warnings >/dev/null 2>&1 && echo clippy-mxv-green || echo clippy-mxv-red", expect = "clippy-mxv-green" }
 check_note = "Discharged 2026-12-02: the unnecessary mut was removed at mxv_routes.rs:186; clippy -D warnings on the mxv_routes target passes through justrust (exit 0)."
+
+[[debt]]
+id = "DEBT-070"
+title = "15-03 DNSE staging: live run in trading hours (owner), then write 15-03-live-evidence.md"
+kind = "uat"
+origin = "15-03 checkpoint:human-verify (owner, staging)"
+owner = "owner"
+trigger = "event:phase-15-staging-run"
+status = "open"
+blocking = "phase-15-exit"
+check = { type = "file_exists", path = ".paul/phases/15-mxv-smart-cache/15-03-live-evidence.md" }
+
+[[debt]]
+id = "DEBT-071"
+title = "15-04 shared cache: SHARED_CACHE_LIVE=1 on staging, open a deriv M1 chart; then write 15-04-live-evidence.md"
+kind = "uat"
+origin = "15-04 checkpoint:human-verify (owner, staging)"
+owner = "owner"
+trigger = "event:phase-15-staging-run"
+status = "open"
+blocking = "phase-15-exit"
+check = { type = "file_exists", path = ".paul/phases/15-mxv-smart-cache/15-04-live-evidence.md" }
+
+[[debt]]
+id = "DEBT-072"
+title = "15-05 biquote: staging run, chart check, then BIQUOTE_SYNC=1; fill the not-run rows in docs/biquote-sync.md"
+kind = "uat"
+origin = "15-05 checkpoint:human-verify (owner, staging)"
+owner = "owner"
+trigger = "event:phase-15-staging-run"
+status = "open"
+blocking = "phase-15-exit"
+check = { type = "text_absent", path = "docs/biquote-sync.md", pattern = "| not run |" }
+
+[[debt]]
+id = "DEBT-073"
+title = "15-06 binance: staging run; fill the not-run rows in docs/binance-sync.md"
+kind = "uat"
+origin = "15-06 checkpoint:human-verify (owner, staging)"
+owner = "owner"
+trigger = "event:phase-15-staging-run"
+status = "open"
+blocking = "phase-15-exit"
+check = { type = "text_absent", path = "docs/binance-sync.md", pattern = "| not run |" }
+
+[[debt]]
+id = "DEBT-074"
+title = "15-07 bybit: staging run; fill the not-run rows in docs/bybit-sync.md"
+kind = "uat"
+origin = "15-07 checkpoint:human-verify (owner, staging)"
+owner = "owner"
+trigger = "event:phase-15-staging-run"
+status = "open"
+blocking = "phase-15-exit"
+check = { type = "text_absent", path = "docs/bybit-sync.md", pattern = "| not run |" }
+
+[[debt]]
+id = "DEBT-075"
+title = "15-08 deriv: staging run, pool size set; fill the not-run and not-measured rows in docs/deriv-sync.md"
+kind = "uat"
+origin = "15-08 checkpoint:human-verify (owner, staging)"
+owner = "owner"
+trigger = "event:phase-15-staging-run"
+status = "open"
+blocking = "phase-15-exit"
+check = { type = "command", run = "python -c \"import sys;t=open('docs/deriv-sync.md',encoding='utf-8').read();sys.exit(1 if ('| not run |' in t or '| not measured' in t) else 0)\" && echo clear", expect = "clear" }
+
+[[debt]]
+id = "DEBT-076"
+title = "15 AC-3 demand: owner decides whether demand-driven fetching is dropped for biquote/binance/bybit/deriv (amend AC-3, record a D-NN row) or built (demand reconciler, one ZRANGEBYSCORE per reconcile)"
+kind = "decision"
+origin = "15-05..08 UNIFY (AC-3 FAIL on all four)"
+owner = "owner"
+trigger = "event:owner-decision-demand"
+status = "done"
+check_note = "Discharged 2026-12-02: owner answered Build the demand reconciler at /paul-unify; decision D-041 in DECISIONS.md contains the phrase the check requires (text_present)."
+blocking = "phase-15-exit"
+check = { type = "text_present", path = ".paul/DECISIONS.md", pattern = "demand reconciler" }
+
+[[debt]]
+id = "DEBT-077"
+title = "15-05..08 ACs with no test yet (15-05 AC-6 retry/Rustrak, AC-7; 15-06 AC-6, AC-9; 15-07 AC-6, AC-7, AC-10; 15-08 AC-4 pool, AC-7, AC-8): write the evidence file or the tests"
+kind = "tech"
+origin = "15-05..08 UNIFY (AC tables marked Not verified yet)"
+owner = "agent"
+trigger = "event:phase-15-ac-verify"
+status = "done"
+check_note = "Verification done 2026-12-02: 15-ac-verify.md holds the AC table. Its FAIL rows are real defects, filed as DEBT-079 (hub header), DEBT-080 (deriv window walk), DEBT-081 (biquote Rustrak). Open ACs stay with the staging rows."
+blocking = "phase-15-exit"
+check = { type = "file_exists", path = ".paul/phases/15-mxv-smart-cache/15-ac-verify.md" }
+
+[[debt]]
+id = "DEBT-078"
+title = "15 demand round trip: prove on live Redis that a hub view (ZADD demand:shared) makes the sync fetch that symbol within one reconcile, and that an idle symbol stops; write 15-demand-live.md"
+kind = "tech"
+origin = "15-05..08 AC-3 build (D-041); unit tests cover the filter, not the round trip"
+owner = "agent"
+trigger = "event:phase-15-ac-verify"
+status = "done"
+check_note = "Discharged 2026-12-02: live tests on dev Redis pass (hub touch_demand -> ZSCORE; sync reconcile fresh vs expired). Scope and limits in 15-demand-live.md."
+blocking = "phase-15-exit"
+check = { type = "file_exists", path = ".paul/phases/15-mxv-smart-cache/15-demand-live.md" }
+
+[[debt]]
+id = "DEBT-079"
+title = "15 hub read path: a stale non-MXV bars response must carry x-bars-age-s (15-06 AC-9, 15-07 AC-10, 15-08 AC-11; header today only on the MXV path, market.rs ~line 309); add test stale_non_mxv_carries_age_header"
+kind = "tech"
+origin = "15-ac-verify (2026-12-02)"
+owner = "agent"
+trigger = "event:phase-15-ac-fix"
+status = "done"
+check_note = "Discharged 2026-12-02: with_stale_age applied to the generic and biquote stale fallbacks; test stale_non_mxv_carries_age_header passes (lib). The live upstream-failure route is not driven by a test."
+blocking = "phase-15-exit"
+check = { type = "command", run = "justrust test -p hub-core --lib stale_non_mxv_carries_age_header", expect = "1 passed" }
+
+[[debt]]
+id = "DEBT-080"
+title = "15-08 AC-7: sync-deriv fetch() makes one request and never walks back over empty windows; stop after four empty batches (as the hub does, sources/deriv.rs ~line 172); add test empty_windows_stop_after_four_batches"
+kind = "tech"
+origin = "15-ac-verify (2026-12-02)"
+owner = "agent"
+trigger = "event:phase-15-ac-fix"
+status = "done"
+check_note = "Discharged 2026-12-02: AC-7 walk clause amended to the hub (D-042); test empty_windows_leave_the_ring_unchanged passes."
+blocking = "phase-15-exit"
+check = { type = "command", run = "justrust test -p sync-deriv --lib empty_windows_leave_the_ring_unchanged", expect = "1 passed" }
+
+[[debt]]
+id = "DEBT-081"
+title = "15-05 AC-6: sync-biquote final failures are stderr only; Rustrak reporting is not wired. Needs a Rustrak project for sync-biquote and its DSN (RUSTRAK_DSN_SYNC_BIQUOTE, secret), then sentry init in main.rs"
+kind = "decision"
+origin = "15-ac-verify (2026-12-02)"
+owner = "owner"
+trigger = "event:rustrak-project-sync-biquote"
+status = "open"
+blocking = "phase-15-exit"
+check = { type = "text_present", path = "crates/sync-biquote/src/main.rs", pattern = "sentry::init" }

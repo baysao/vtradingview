@@ -1,0 +1,54 @@
+green-at: b980efc470edb444b2dba7148bf1af2e1a4d1320
+covers: crates/sync-deriv/src
+# planted: closed_only returns all bars (forming bar kept as closed); guard test closed_only_guard::closed_only_drops_the_forming_bar added to sync-deriv (uncommitted)
+warning: unreachable expression
+   --> crates\sync-deriv\src\client.rs:139:5
+    |
+137 |     return bars.to_vec(); // PLANTED DEFECT: forming bar kept as closed
+    |     -------------------- any code following this expression is unreachable
+138 |
+139 |     bars.iter().copied().filter(|b| b.complete).collect()
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unreachable expression
+    |
+    = note: `#[warn(unreachable_code)]` (part of `#[warn(unused)]`) on by default
+
+justrust: test process started: C:\Users\Dell\AppData\Local\Temp\claude\c93fcc4dac9e36bd\43ceb2c8-65db-4c73-9ccb-4417019922c3\scratchpad\mnb-red-08b\target\debug\deps\sync_deriv-c7e6a10eb74317e8.exe (pid 32836)
+test client::closed_only_guard::closed_only_drops_the_forming_bar ... FAILED <0.002s>
+
+failures:
+
+---- client::closed_only_guard::closed_only_drops_the_forming_bar stdout ----
+
+thread 'client::closed_only_guard::closed_only_drops_the_forming_bar' (32024) panicked at crates\sync-deriv\src\client.rs:220:9:
+assertion `left == right` failed: forming bar must not survive closed_only
+  left: 2
+ right: 1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+failures:
+    client::closed_only_guard::closed_only_drops_the_forming_bar
+
+test result: FAILED. 20 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed: C:\Users\Dell\AppData\Local\Temp\claude\c93fcc4dac9e36bd\43ceb2c8-65db-4c73-9ccb-4417019922c3\scratchpad\mnb-red-08b\target\debug\deps\sync_deriv-c7e6a10eb74317e8.exe exited with code 101 (justrust ran test binaries in parallel; JUSTRUST_TEST_PARALLEL=0 runs them one at a time)
+
+justrust: FAILED: 1 of 21 tests failed [your code] in 20.8s
+  time    startup 1.22s | compile 17.31s | gaps 2.21s | tests 0.01s | after 0.03s
+  idle    gaps: shim 1.4s, cargo 0.8s | startup: cargo 1.2s | shim 7.2s of job time over 141 units (key 4.9s, args 1.8s, store 0.2s)
+  avoided estimated task time avoided 458.89s (471.08s original - 12.19s measured hit overhead). Not CPU time, wall-clock savings, or a stock comparison.
+  units   141 compiled (2 local, 121 deps, 18 build scripts), 0 fresh, depcache 133 hit/6 miss (original ~471.1s of rustc), localcache 0 hit/2 miss
+  phases  compiler timings for 0/141 compiled units; missing phase data is not zero compiler work. `justrust show 20261202-213307982-38544` explains coverage
+          rustls                             3.68s  cpu   9.1s      9 MB
+          hub_types                          3.10s  cpu   3.2s      9 MB
+          sync_deriv (test)                  2.05s  cpu   3.3s      9 MB
+          ring                               1.79s  cpu   3.2s      9 MB
+  tests   20 passed, 1 failed, 0 ignored, 0 filtered out, 1 binary in 0.01s
+  cpu     395.3s total (sampled process lower bound), avg 19.0/peak 8.0 of 8 cores; others used 0.6 cores (2 other rustc)
+  memory  peak 605 MB build, 9 MB largest rustc, 1.2 GB free; stalls not measured (no PSI on this machine)
+  output  1 warnings shown, 0 hidden; 286 progress and 20 passing-test lines hidden
+  waste   3 issues (estimated cost each; they can overlap):
+          ~  8.6s  rebuilt 121 registry dependencies and 18 build scripts (8.6s)
+          ~  2.2s  2.2s inside the build with no compiler running (build scripts or scheduling)
+          ~  1.8s  6 dependency units missed the shared dependency cache and compiled (10.9s of rustc); they are cached now, so other target dirs, slots, and checkouts reuse them. Why: 5 native-lib (9s), 1 flags (2s) (`justrust cache --misses` lists them)
+  more    `justrust log 20261202-213307982-38544` full output, `justrust show 20261202-213307982-38544` full profile
+exit 101
