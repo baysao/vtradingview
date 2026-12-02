@@ -3,7 +3,7 @@
 # symbol names. A write builds symbols:{source}:staging and RENAMEs it into place, so a reader sees
 # the old set or the new one, never a partial one. Empty input is refused: it never clears a set.
 #
-#   mise run symbols-seed            # every source this task knows (mxv, biquote, binance)
+#   mise run symbols-seed            # every source this task knows (biquote, binance, bybit, deriv, dnse, fireant)
 #   REDIS_URL=redis://127.0.0.1:16379 bash mise-tasks/symbols-seed
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -44,7 +44,7 @@ fi
 sed -n '/pub const BINANCE_CRYPTO/,/^];/p' "$ROOT/crates/hub-types/src/market.rs" | grep -oE '\("[A-Z0-9]+"' | tr -d '("' | replace_set binance
 
 # Poll caps: a cap is created at 0 (poll nothing) only when missing, so a live cap is never overwritten.
-for src in mxv biquote binance bybit deriv dnse fireant; do
+for src in biquote binance bybit deriv dnse fireant; do
   rc SETNX "symbols:limit:$src" 0 >/dev/null
 done
 echo "symbols-seed: caps ensured (existing values kept): $(rc MGET symbols:limit:biquote symbols:limit:binance symbols:limit:bybit symbols:limit:deriv symbols:limit:dnse symbols:limit:fireant | tr '
