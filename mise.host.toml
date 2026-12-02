@@ -133,3 +133,8 @@ run = "bash mise-tasks/service sync-dnse"
 [tasks."symbols:loop"]
 description = "Refresh the per-source symbol sets in Redis on an interval (SYMBOLS_INTERVAL, default 3600 s)"
 run = "bash mise-tasks/symbols-loop"
+
+[tools."http:sync-biquote"]
+version = "0.2.0"
+url = "https://registry.giaodich.online/sync-biquote/sync-biquote-v{{ version }}-linux-x64.tar.gz"
+rename_exe = "sync-biquote"
