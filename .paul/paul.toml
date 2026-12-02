@@ -19,6 +19,7 @@ number = 14
 name = "MT5 chart color schemes"
 status = "complete"
 plans_completed = 2
+# milestone v0.4 complete (11-14); the owner picks the next milestone
 
 [loop]
 position = "IDLE"
