@@ -81,6 +81,10 @@ pub async fn symbols(
     if st.biquote.is_some() {
         extra.extend(crate::feeds::biquote::BiquoteClient::symbol_entries());
     }
+    // The DNSE catalog: the synced set `symbols:dnse` (empty or unreadable adds nothing).
+    if let Some(layer) = &st.redis_bars {
+        extra.extend(dnse_symbol_entries(layer).await);
+    }
     if let Some(user) = owner {
         if !st.cfg.auth.is_local() {
             extra.extend(bridge_symbol_entries(&st, user).await);
@@ -91,6 +95,36 @@ pub async fn symbols(
         return json_ok(&st.catalog.symbols());
     }
     json_ok(&st.catalog.symbols_with(extra))
+}
+
+/// The DNSE symbol entries, read from the synced set `symbols:dnse` (sorted by name).
+async fn dnse_symbol_entries(layer: &crate::market::redis_bars::RedisBars) -> Vec<serde_json::Value> {
+    let mut conn = layer.conn.clone();
+    let members: Result<Vec<String>, redis::RedisError> = redis::cmd("SMEMBERS")
+        .arg("symbols:dnse")
+        .query_async(&mut conn)
+        .await;
+    match members {
+        Ok(mut names) => {
+            names.sort();
+            names
+                .into_iter()
+                .map(|s| {
+                    serde_json::json!({
+                        "name": s,
+                        "desc": s,
+                        "exchange": "DNSE",
+                        "type": "stock",
+                        "source": DNSE_WIRE,
+                    })
+                })
+                .collect()
+        }
+        Err(e) => {
+            tracing::warn!(target: "server", "symbols: dnse catalog unreadable: {e}");
+            Vec::new()
+        }
+    }
 }
 
 /// The session owner's cached bridge symbols, as D-032a's entries: the bridge's `/symbols`

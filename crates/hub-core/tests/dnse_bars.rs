@@ -85,6 +85,15 @@ async fn dnse_bars_come_only_from_the_shared_ring() {
     let body = resp.text().await.unwrap();
     assert!(body.contains("123456.5"), "the shared ring did not answer: {body}");
 
+    // The listing carries the DNSE symbol with its source.
+    let listing = reqwest::get(format!("http://127.0.0.1:{port}/api/symbols"))
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(listing.contains("ZZTESTDNSE") && listing.contains("\"source\":\"dnse\""), "listing: {listing}");
+
     let _: Result<i64, _> = conn.srem("symbols:dnse", symbol).await;
     let _: Result<i64, _> = conn.del("bars:shared:M1:ZZTESTDNSE").await;
     let _: Result<i64, _> = conn.zrem("demand:shared", "M1:ZZTESTDNSE").await;
