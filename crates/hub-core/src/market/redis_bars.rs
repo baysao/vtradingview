@@ -93,7 +93,7 @@ pub enum ReadOutcome {
 pub const DEMAND_KEY: &str = "demand:shared";
 
 /// The sources the four shared-ring syncs serve (binance, bybit, deriv, biquote).
-pub const DEMAND_SOURCES: [&str; 4] = ["binance", "bybit", "deriv", "biquote"];
+pub const DEMAND_SOURCES: [&str; 5] = ["binance", "bybit", "deriv", "biquote", "dnse"];
 
 /// The symbol a sync keys its demand on. The hub's bybit ticker may carry the `BYBIT_` prefix,
 /// but the bybit sync is configured with bare symbols, so the prefix is dropped here.

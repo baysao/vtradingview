@@ -157,6 +157,9 @@ pub async fn bars(
     }
     // The biquote path (13-01): the cache-first flow with the REST poller as the
     // upstream of last resort.
+    if p.get("source").map(|s| s.as_str()) == Some(DNSE_WIRE) {
+        return bars_dnse(&st, &p).await;
+    }
     if p.get("source").map(|s| s.as_str()) == Some(crate::feeds::biquote::BIQUOTE_WIRE) {
         return bars_biquote(&st, &p).await;
     }
@@ -433,6 +436,77 @@ async fn bars_biquote(st: &AppState, p: &HashMap<String, String>) -> Response {
             }
             api_error(StatusCode::BAD_GATEWAY, &e.0)
         }
+    }
+}
+
+/// The wire name of the DNSE source (sync-dnse writes `bars:shared:{tf}:{symbol}`).
+const DNSE_WIRE: &str = "dnse";
+
+/// The DNSE bars path. The hub has no DNSE upstream: sync-dnse writes the shared ring, and a view
+/// is demand for it. A symbol outside the synced set (`symbols:dnse`) is refused, and a symbol with
+/// no ring yet says so (404). No bar is ever made up.
+async fn bars_dnse(st: &AppState, p: &HashMap<String, String>) -> Response {
+    let Some(layer) = &st.redis_bars else {
+        return api_error(StatusCode::SERVICE_UNAVAILABLE, "dnse bars need REDIS_URL");
+    };
+    let symbol = p
+        .get("symbol")
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .unwrap_or("");
+    if symbol.is_empty() {
+        return api_error(StatusCode::BAD_REQUEST, "symbol is required");
+    }
+    let tf_raw = p.get("tf").map(|s| s.as_str()).unwrap_or("M1");
+    let Some(tf) = hub_types::market::Tf::parse(tf_raw) else {
+        return api_error(StatusCode::BAD_REQUEST, &format!("'{tf_raw}'"));
+    };
+    let limit = p
+        .get("limit")
+        .and_then(|s| s.parse::<usize>().ok())
+        .unwrap_or(500)
+        .clamp(1, 1000);
+    let mut conn = layer.conn.clone();
+    let known: Result<bool, redis::RedisError> = redis::cmd("SISMEMBER")
+        .arg("symbols:dnse")
+        .arg(symbol)
+        .query_async(&mut conn)
+        .await;
+    match known {
+        Ok(true) => {}
+        Ok(false) => {
+            return api_error(StatusCode::NOT_FOUND, &format!("unknown dnse symbol '{symbol}'"));
+        }
+        Err(e) => {
+            return api_error(StatusCode::SERVICE_UNAVAILABLE, &format!("dnse catalog unreadable: {e}"));
+        }
+    }
+    // The view is demand for the DNSE sync (15-05).
+    layer.touch_demand(DNSE_WIRE, tf, symbol).await;
+    match layer.read_shared(tf, symbol).await {
+        Ok(crate::market::redis_bars::ReadOutcome::Fresh(bars)) => {
+            st.cache_metrics
+                .hits
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            json_ok(&tail(bars, limit))
+        }
+        Ok(crate::market::redis_bars::ReadOutcome::Stale(bars)) => {
+            st.cache_metrics
+                .stale_served
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let newest = bars.last().map(|b| b.time);
+            with_stale_age(json_ok(&tail(bars, limit)), newest)
+        }
+        Ok(crate::market::redis_bars::ReadOutcome::Miss) => {
+            st.cache_metrics
+                .misses
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            api_error(
+                StatusCode::NOT_FOUND,
+                &format!("no dnse bars recorded yet for '{symbol}' {}", tf.as_str()),
+            )
+        }
+        Err(e) => api_error(StatusCode::SERVICE_UNAVAILABLE, &format!("dnse ring unreadable: {e}")),
     }
 }
 
