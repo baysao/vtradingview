@@ -35,4 +35,9 @@ replace_set() {
 grep -E '^\s*code: "' "$ROOT/crates/sync-fireant/src/mxv/mapping.rs" | sed -E 's/.*code: "([^"]+)".*/\1/' | replace_set fireant
 
 # Biquote: the first column of the bundled catalog (symbol, name, exchange, type, digits, currency).
-jq -r '.[] | .[0]' "$ROOT/crates/hub-core/src/feeds/biquote_catalog.json" | replace_set biquote
+CATALOG="$ROOT/crates/hub-core/src/feeds/biquote_catalog.json"
+if command -v jq >/dev/null 2>&1; then
+  jq -r '.[] | .[0]' "$CATALOG" | replace_set biquote
+else
+  python3 -c 'import json,sys; [print(r[0]) for r in json.load(open(sys.argv[1]))]' "$CATALOG" | replace_set biquote
+fi
