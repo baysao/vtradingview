@@ -31,7 +31,7 @@ url = "https://registry.giaodich.online/vtv-v{{ version }}-linux-{{ arch() }}.ta
 rename_exe = "vtv"
 
 [tools."http:sync-fireant"]
-version = "0.1.2"
+version = "0.1.0"
 url = "https://registry.giaodich.online/sync-fireant/sync-fireant-v{{ version }}-linux-x64.tar.gz"
 rename_exe = "sync-fireant"
 
