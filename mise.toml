@@ -19,7 +19,7 @@ min_version = "2024.11.0"
 # the Linux source tarball and fails to unpack here); Linux and macOS use the stock `redis` tool.
 # On Windows the binary is installed with `mise use -g github:redis-windows/redis-windows@latest`
 # (kept global in ~/.config/mise so every project shares it); the version pin below matches it.
-"github:redis-windows/redis-windows" = { version = "8.12.0", os = ["windows"] }
+"github:redis-windows/redis-windows" = { version = "8.12.0", os = ["windows"], asset_pattern = "Redis-*-Windows-x64-msys2.zip" }
 redis = { version = "latest", os = ["linux", "macos"] }
 
 # pgsqlite (the dev database, D-011): pinned to the baysao fork's v0.0.22 release per OS.

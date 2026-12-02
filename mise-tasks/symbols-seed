@@ -8,7 +8,8 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REDIS_URL="${REDIS_URL:-redis://127.0.0.1:6379}"
-rc() { redis-cli -u "$REDIS_URL" "$@"; }
+RC="${REDIS_CLI:-redis-cli}"
+rc() { "$RC" -u "$REDIS_URL" "$@"; }
 
 replace_set() {
   local source="$1" key="symbols:$1" staging="symbols:$1:staging" n=0
