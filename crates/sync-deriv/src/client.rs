@@ -204,3 +204,19 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod closed_only_guard {
+    use super::*;
+
+    // Must-not-break check for 15-08: the forming candle (complete == false) is never written.
+    #[test]
+    fn closed_only_drops_the_forming_bar() {
+        let closed = Bar { ts: 1, o: 1.0, h: 2.0, l: 0.5, c: 1.5, v: 10.0, complete: true };
+        let forming = Bar { ts: 2, o: 1.5, h: 1.6, l: 1.4, c: 1.55, v: 3.0, complete: false };
+        let out = closed_only(&[closed, forming]);
+        assert_eq!(out.len(), 1, "forming bar must not survive closed_only");
+        assert_eq!(out[0].ts, 1);
+        assert!(out.iter().all(|b| b.complete));
+    }
+}

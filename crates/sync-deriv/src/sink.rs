@@ -58,6 +58,13 @@ pub async fn write_closed(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn empty_windows_leave_the_ring_unchanged() {
+        // 15-08 AC-7 (amended by D-042): an empty response writes nothing and never LTRIMs to empty.
+        assert!(newer_than(Some(100), &[]).is_empty());
+        assert!(newer_than(None, &[]).is_empty());
+    }
+
 
     fn bar(ts: i64) -> Bar {
         Bar { ts, o: 1.0, h: 1.0, l: 1.0, c: 1.0, v: 0.0, complete: true }

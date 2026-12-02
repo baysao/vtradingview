@@ -159,6 +159,12 @@ impl FeedHub {
         let history_err =
             |e: String| Refusal::History(format!("{} history failed: {e}", source.display()));
         let ticker = Ticker::parse(source, &want.symbol).map_err(|e| history_err(e.0))?;
+        // An open live subscription is a view: it is demand for the syncs (15-05).
+        if let Some(layer) = &self.inner.redis_bars {
+            layer
+                .touch_demand(source.as_str(), want.tf, ticker.as_str())
+                .await;
+        }
         let key = UpstreamKey {
             source,
             symbol: ticker.clone(),

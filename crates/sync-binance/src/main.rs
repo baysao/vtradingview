@@ -9,6 +9,7 @@ use std::time::Duration;
 use sync_binance::budget::Budget;
 use sync_binance::client::{closed_only, fetch};
 use sync_binance::config::from_env;
+use sync_binance::demand;
 use sync_binance::schedule::{next_fetch, JITTER_SECS};
 use sync_binance::sink::write_closed;
 
@@ -24,6 +25,8 @@ struct Job {
     tf: &'static str,
     next_at: i64,
     retried: bool,
+    /// Set by the demand reconciler: only demanded jobs are fetched (15-05 AC-3).
+    demanded: bool,
 }
 
 fn now_secs() -> i64 {
@@ -75,17 +78,40 @@ async fn main() -> ExitCode {
     let mut jobs: Vec<Job> = Vec::new();
     for symbol in &cfg.symbols {
         for tf in &cfg.tfs {
-            jobs.push(Job { symbol: symbol.clone(), tf, next_at: now, retried: false });
+            jobs.push(Job { symbol: symbol.clone(), tf, next_at: now, retried: false, demanded: false });
         }
     }
     eprintln!("sync-binance: {} job(s): {} symbol(s) x {} timeframe(s)", jobs.len(), cfg.symbols.len(), cfg.tfs.len());
+    eprintln!(
+        "sync-binance: demand lease {} s, reconcile every {} s",
+        cfg.demand_lease_secs, cfg.demand_reconcile_secs
+    );
 
+    let mut next_reconcile = now;
     loop {
         let now = now_secs();
-        let due: Vec<usize> = (0..jobs.len()).filter(|&i| jobs[i].next_at <= now).collect();
+        if now >= next_reconcile {
+            next_reconcile = now + cfg.demand_reconcile_secs;
+            match demand::reconcile(&mut conn, now, cfg.demand_lease_secs).await {
+                Ok(set) => {
+                    for job in jobs.iter_mut() {
+                        let on = set.contains(&(job.tf.to_string(), job.symbol.clone()));
+                        // A symbol that becomes demanded is due at once, not at its old close.
+                        if on && !job.demanded {
+                            job.next_at = now;
+                            job.retried = false;
+                        }
+                        job.demanded = on;
+                    }
+                }
+                Err(e) => eprintln!("sync-binance: demand read failed ({e}); keeping the last demanded set"),
+            }
+        }
+        let due: Vec<usize> = (0..jobs.len()).filter(|&i| jobs[i].demanded && jobs[i].next_at <= now).collect();
         if due.is_empty() {
-            let soonest = jobs.iter().map(|j| j.next_at).min().unwrap_or(now + 1);
-            tokio::time::sleep(Duration::from_secs((soonest - now).clamp(1, 5) as u64)).await;
+            let soonest = jobs.iter().filter(|j| j.demanded).map(|j| j.next_at).min().unwrap_or(now + cfg.demand_reconcile_secs);
+            let wait = (soonest - now).min(cfg.demand_reconcile_secs).max(1);
+            tokio::time::sleep(Duration::from_secs(wait as u64)).await;
             continue;
         }
         for i in due {

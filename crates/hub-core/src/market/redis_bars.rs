@@ -89,6 +89,27 @@ pub enum ReadOutcome {
     Miss,
 }
 
+/// The sorted set the syncs read for demand (15-03 Decision 5). Members are `{tf}:{symbol}`.
+pub const DEMAND_KEY: &str = "demand:shared";
+
+/// The sources the four shared-ring syncs serve (binance, bybit, deriv, biquote).
+pub const DEMAND_SOURCES: [&str; 4] = ["binance", "bybit", "deriv", "biquote"];
+
+/// The symbol a sync keys its demand on. The hub's bybit ticker may carry the `BYBIT_` prefix,
+/// but the bybit sync is configured with bare symbols, so the prefix is dropped here.
+pub fn demand_symbol<'a>(source: &str, symbol: &'a str) -> &'a str {
+    if source == "bybit" {
+        symbol.strip_prefix("BYBIT_").unwrap_or(symbol)
+    } else {
+        symbol
+    }
+}
+
+/// The member a view writes and a sync reads: `{tf}:{symbol}`.
+pub fn demand_member(tf: Tf, symbol: &str) -> String {
+    format!("{}:{symbol}", tf.as_str())
+}
+
 /// The Redis-backed bars cache. Cheap to clone (a connection manager reconnects
 /// itself).
 #[derive(Clone)]
@@ -133,6 +154,25 @@ impl RedisBars {
     /// record dedupe — gaps fill from whichever source answers.
     pub fn shared_key(tf: Tf, instrument: &str) -> String {
         format!("bars:shared:{}:{instrument}", tf.as_str())
+    }
+
+    /// Records a view for the demand reconciler (15-05 Decision 5): `ZADD demand:shared "{tf}:{symbol}"
+    /// <now>`. Only the four shared-ring sources write demand. Best effort: a failure is logged and
+    /// never fails the caller's request.
+    pub async fn touch_demand(&self, source: &str, tf: Tf, symbol: &str) {
+        if !DEMAND_SOURCES.contains(&source) {
+            return;
+        }
+        let member = demand_member(tf, demand_symbol(source, symbol));
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        let mut conn = self.conn.clone();
+        let res: Result<i64, redis::RedisError> = conn.zadd(DEMAND_KEY, member.as_str(), now).await;
+        if let Err(e) = res {
+            tracing::warn!("demand write failed for {source} {symbol} {}: {e}", tf.as_str());
+        }
     }
 
     /// Appends only candles newer than the last stored ts (the accumulate rule),
@@ -299,5 +339,32 @@ mod forming_read_tests {
         ];
         let bars = closed_from_raw(&raw).unwrap();
         assert_eq!(bars.iter().map(|b| b.time).collect::<Vec<_>>(), vec![100]);
+    }
+}
+
+#[cfg(test)]
+mod demand_tests {
+    use super::*;
+
+    #[test]
+    fn a_view_is_written_as_tf_colon_symbol() {
+        assert_eq!(demand_member(Tf::M1, "BTCUSDT"), "M1:BTCUSDT");
+        assert_eq!(DEMAND_KEY, "demand:shared");
+    }
+
+    #[test]
+    fn only_bybit_drops_its_hub_prefix() {
+        assert_eq!(demand_symbol("bybit", "BYBIT_BTCUSDT"), "BTCUSDT");
+        assert_eq!(demand_symbol("bybit", "BTCUSDT"), "BTCUSDT");
+        assert_eq!(demand_symbol("deriv", "frxXAUUSD"), "frxXAUUSD");
+    }
+
+    #[test]
+    fn the_four_sync_sources_write_demand_and_others_do_not() {
+        for s in ["binance", "bybit", "deriv", "biquote"] {
+            assert!(DEMAND_SOURCES.contains(&s), "{s}");
+        }
+        assert!(!DEMAND_SOURCES.contains(&"mxv"));
+        assert!(!DEMAND_SOURCES.contains(&"mt5"));
     }
 }

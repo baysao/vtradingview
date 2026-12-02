@@ -164,6 +164,12 @@ pub async fn bars(
         Ok(q) => q,
         Err(e) => return api_error(StatusCode::BAD_GATEWAY, &e.0),
     };
+    // The view is demand for the syncs (15-05): a symbol nobody views is not fetched.
+    if let Some(layer) = &st.redis_bars {
+        layer
+            .touch_demand(q.source.as_str(), q.tf, q.symbol.as_str())
+            .await;
+    }
     // The smart tick cache (12-02): a fresh ring answers without the upstream; an
     // upstream failure serves the stale ring instead of the 502; a successful fetch
     // records into the ring (write-through).
@@ -212,7 +218,7 @@ pub async fn bars(
                     st.cache_metrics
                         .stale_served
                         .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    return json_ok(&bars);
+                    return with_stale_age(json_ok(&bars), bars.last().map(|b| b.time));
                 }
             }
             api_error(StatusCode::BAD_GATEWAY, &e.0)
@@ -291,6 +297,46 @@ async fn bars_mxv(st: &AppState, p: &HashMap<String, String>) -> Response {
 
 /// The MXV bar array (the MxvBar shape, oldest first) with the newest `limit` bars. A stale
 /// ring also carries `x-bars-age-s`, the seconds since its newest bar.
+/// Stale-on-error responses carry `x-bars-age-s`, the seconds since the newest bar (AC-9 of 15-06,
+/// AC-10 of 15-07, AC-11 of 15-08). The MXV path sets it through mxv_bars_response; this is the same
+/// header for the other sources' stale fallbacks.
+fn with_stale_age(mut resp: Response, newest_bar_time: Option<i64>) -> Response {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    if let Some(t) = newest_bar_time {
+        if let Ok(v) = axum::http::HeaderValue::from_str(&(now - t).to_string()) {
+            resp.headers_mut().insert("x-bars-age-s", v);
+        }
+    }
+    resp
+}
+
+#[cfg(test)]
+mod stale_header_tests {
+    use super::*;
+
+    #[test]
+    fn stale_non_mxv_carries_age_header() {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs() as i64;
+        let bars = vec![Bar { time: now - 120, open: 1.0, high: 1.0, low: 1.0, close: 1.0, volume: 1.0 }];
+        let resp = with_stale_age(json_ok(&bars), bars.last().map(|b| b.time));
+        let age: i64 = resp
+            .headers()
+            .get("x-bars-age-s")
+            .expect("stale non-MXV response must carry x-bars-age-s")
+            .to_str()
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert!((age - 120).abs() <= 2, "age {age} should be about 120 s");
+    }
+}
+
 fn mxv_bars_response(
     bars: Vec<hub_types::market::Bar>,
     limit: usize,
@@ -338,6 +384,12 @@ async fn bars_biquote(st: &AppState, p: &HashMap<String, String>) -> Response {
         .and_then(|s| s.parse::<usize>().ok())
         .unwrap_or(500)
         .clamp(1, 1000);
+    // The view is demand for the biquote sync (15-05).
+    if let Some(layer) = &st.redis_bars {
+        layer
+            .touch_demand(crate::feeds::biquote::BIQUOTE_WIRE, tf, symbol)
+            .await;
+    }
     if let Some(layer) = &st.redis_bars {
         // The shared ring first (12-03's read order), then the per-source ring.
         if let Ok(crate::market::redis_bars::ReadOutcome::Fresh(bars)) =
@@ -384,7 +436,8 @@ async fn bars_biquote(st: &AppState, p: &HashMap<String, String>) -> Response {
                     st.cache_metrics
                         .stale_served
                         .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    return json_ok(&tail(bars, limit));
+                    let newest = bars.last().map(|b| b.time);
+                    return with_stale_age(json_ok(&tail(bars, limit)), newest);
                 }
             }
             api_error(StatusCode::BAD_GATEWAY, &e.0)

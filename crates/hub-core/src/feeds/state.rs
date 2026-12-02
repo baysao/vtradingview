@@ -540,7 +540,7 @@ mod tests {
     use super::*;
     use crate::market::candles::Tick;
     use crate::market::Ticker;
-    use crate::sources::{binance, deriv};
+    use crate::sources::{binance, bybit, deriv};
     use std::net::Ipv4Addr;
 
     fn key(sym: &str) -> UpstreamKey {
@@ -874,6 +874,34 @@ mod tests {
             } else {
                 assert!(closed.is_empty(), "collection off by default");
             }
+        }
+    }
+
+    /// 15-06 AC-6, 15-07 AC-7, 15-08 AC-8: with collection on, live ticks inside one bucket never
+    /// reach the write-behind, under each source's rules.
+    #[test]
+    fn live_forming_bar_is_never_collected_under_any_source_rules() {
+        let t0 = Instant::now();
+        let tick = |p: f64, ms: i64| TickBatch {
+            ticks: vec![Tick { price: p, qty: 1.0, ts_ms: ms }],
+            src_ms: ms,
+        };
+        let seed = Bar { time: 0, open: 1.0, high: 1.0, low: 1.0, close: 1.0, volume: 0.0 };
+        let cases = [
+            (binance::RULES, key("BTCUSD")),
+            (bybit::RULES, UpstreamKey {
+                source: Source::Bybit,
+                symbol: Ticker::parse(Source::Bybit, "BTCUSDT").unwrap(),
+            }),
+            (deriv::RULES, deriv("R_100")),
+        ];
+        for (rules, a) in cases {
+            let mut s = HubState::new(limits(10));
+            s.set_collect_closed(true);
+            let j = s.join(&a, rules, Tf::M1, Some(seed), t0).unwrap();
+            s.ingest(&a, j.epoch, &tick(2.0, 10_000), t0, 10_050.0, 10_050);
+            s.ingest(&a, j.epoch, &tick(3.0, 30_000), t0, 30_050.0, 30_050);
+            assert!(s.drain_closed().is_empty(), "{:?}: a forming bar is never collected", a.source);
         }
     }
 

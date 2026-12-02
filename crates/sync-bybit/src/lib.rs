@@ -5,5 +5,6 @@
 pub mod budget;
 pub mod client;
 pub mod config;
+pub mod demand;
 pub mod schedule;
 pub mod sink;

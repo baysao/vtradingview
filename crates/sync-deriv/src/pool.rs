@@ -89,3 +89,51 @@ async fn round_trip(ws: &mut Ws, text: &str, rid: u64) -> Result<Value, String> 
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::AtomicUsize;
+    use std::sync::Arc;
+    use tokio::net::TcpListener;
+
+    /// A local WebSocket server that answers each request with its `req_id` and counts the sockets
+    /// it accepts. Plain `ws://`, so no TLS in the test.
+    async fn spawn_server() -> (String, Arc<AtomicUsize>) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let accepted = Arc::new(AtomicUsize::new(0));
+        let count = accepted.clone();
+        tokio::spawn(async move {
+            while let Ok((tcp, _)) = listener.accept().await {
+                count.fetch_add(1, Ordering::SeqCst);
+                tokio::spawn(async move {
+                    let Ok(mut ws) = tokio_tungstenite::accept_async(tcp).await else { return };
+                    while let Some(Ok(msg)) = ws.next().await {
+                        let Message::Text(t) = msg else { continue };
+                        let req: Value = serde_json::from_str(&t).unwrap();
+                        let reply = json!({"req_id": req["req_id"], "echo": req["ticks_history"]});
+                        if ws.send(Message::Text(reply.to_string().into())).await.is_err() {
+                            break;
+                        }
+                    }
+                });
+            }
+        });
+        (format!("ws://{addr}"), accepted)
+    }
+
+    /// 15-08 AC-4: the sync serves its cycle one request at a time, so N requests reuse one socket.
+    #[tokio::test]
+    async fn sequential_requests_reuse_one_socket() {
+        let (url, accepted) = spawn_server().await;
+        let pool = RpcPool::new(url, 2);
+        for i in 0..5 {
+            let sym = format!("S{i}");
+            let r = pool.request(json!({"ticks_history": sym})).await.unwrap();
+            assert_eq!(r["echo"], sym, "the reply matches the request");
+        }
+        assert_eq!(accepted.load(Ordering::SeqCst), 1, "five requests, one socket");
+        assert_eq!(pool.idle_count(), 1);
+    }
+}
