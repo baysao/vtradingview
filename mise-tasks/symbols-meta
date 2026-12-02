@@ -13,10 +13,14 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REDIS_URL="${REDIS_URL:-redis://127.0.0.1:6379}"
 REDIS_CLI="${REDIS_CLI:-redis-cli}"
 PYPROG="$(mktemp)"
-trap 'rm -f "$PYPROG"' EXIT
+METAKEYS="$(mktemp)"
+GROUPKEYS="$(mktemp)"
+trap 'rm -f "$PYPROG" "$METAKEYS" "$GROUPKEYS"' EXIT
 cat > "$PYPROG" <<'PY'
 import re, sys, collections
 src = sys.argv[1]
+old_meta = set(open(sys.argv[2]).read().split())
+old_groups = set(open(sys.argv[3]).read().split())
 rows = []
 for line in sys.stdin:
     parts = line.rstrip("\n").split("\t")
@@ -45,7 +49,14 @@ for g, members in sorted(groups.items()):
     for i in range(0, len(members), 500):
         cmd("SADD", key + ":staging", *members[i:i + 500])
     cmd("RENAME", key + ":staging", key)
+keep_meta = {f"symbols:meta:{src}:{sym}" for sym, _, _ in rows}
+keep_groups = {f"symbols:group:{src}:{g}" for g in groups}
+for key in sorted(old_meta - keep_meta) + sorted(old_groups - keep_groups):
+    cmd("DEL", key)
 sys.stdout.buffer.write(out)
 sys.stderr.write(f"symbols-meta: {src}: {len(rows)} symbol(s), {len(groups)} group(s)\n")
 PY
-python3 "$PYPROG" "$SRC" | "$REDIS_CLI" -u "$REDIS_URL" --pipe
+# Keys left by an earlier load are listed first, so a symbol the list dropped is deleted, not kept.
+"$REDIS_CLI" -u "$REDIS_URL" --scan --pattern "symbols:meta:$SRC:*" > "$METAKEYS"
+"$REDIS_CLI" -u "$REDIS_URL" --scan --pattern "symbols:group:$SRC:*" > "$GROUPKEYS"
+python3 "$PYPROG" "$SRC" "$METAKEYS" "$GROUPKEYS" | "$REDIS_CLI" -u "$REDIS_URL" --pipe
