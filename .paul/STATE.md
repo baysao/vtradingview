@@ -357,10 +357,9 @@ PLAN ──▶ APPLY ──▶ UNIFY
 | /rsi | yes | no candidate; DEBT-016/017 carry the two that need building |
 
 ### Git State
-Last commit: 6870567 feat(10): auto tunnel and typed-code pairing - the phase commit
+Last commit: 7f5a4b9 feat(14): the two-level theme model + brand marks - the phase commit
 Branch: main, remote baysao/vtradingview; NOT pushed (CI-unproven on this tree per R-12; push deferred)
-Uncommitted: post-commit bookkeeping only (the session-reset handoff + marker, the DEBT-054/055
-status flips, STATE continuity); the phase-10 surface is fully committed
+Uncommitted: none of the phase-14 surface (all committed in 7f5a4b9)
 
 ### Blockers/Concerns
 - Design doc Blockers still in the spec: C1, C2, R1 to R7 (see ROADMAP.md gates and
