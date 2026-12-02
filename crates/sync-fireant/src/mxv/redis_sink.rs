@@ -106,17 +106,28 @@ impl Sink for RedisSink {
     }
 }
 
-/// Union of the stored ring and a backfill, oldest first, one candle per ts. Incoming wins on a
-/// clash; the newest `cap` candles are kept. Pure, so the merge rule is tested without Redis.
-pub fn merge_candles(existing: &[Candle], incoming: &[Candle], cap: usize) -> Vec<Candle> {
-    let mut by_ts: std::collections::BTreeMap<i64, Candle> = std::collections::BTreeMap::new();
-    for c in existing {
-        by_ts.insert(c.ts, c.clone());
+/// Union of the stored ring (raw JSON rows, kept verbatim) and a backfill, oldest first, one row
+/// per ts. Incoming wins on a clash. A stored row that does not parse as a candle is kept as-is,
+/// never dropped: a backfill must not delete history it cannot read. Keeps the newest `cap` rows.
+pub fn merge_raw(existing: &[String], incoming: &[Candle], cap: usize) -> Vec<String> {
+    let mut keyed: std::collections::BTreeMap<i64, String> = std::collections::BTreeMap::new();
+    let mut unkeyed: Vec<String> = Vec::new();
+    for raw in existing {
+        match serde_json::from_str::<serde_json::Value>(raw)
+            .ok()
+            .and_then(|v| v.get("ts").and_then(|t| t.as_i64()))
+        {
+            Some(ts) => {
+                keyed.insert(ts, raw.clone());
+            }
+            None => unkeyed.push(raw.clone()),
+        }
     }
     for c in incoming {
-        by_ts.insert(c.ts, c.clone());
+        keyed.insert(c.ts, serde_json::to_string(c).unwrap_or_default());
     }
-    let mut out: Vec<Candle> = by_ts.into_values().collect();
+    let mut out = unkeyed;
+    out.extend(keyed.into_values());
     if out.len() > cap {
         out.drain(..out.len() - cap);
     }
@@ -124,30 +135,22 @@ pub fn merge_candles(existing: &[Candle], incoming: &[Candle], cap: usize) -> Ve
 }
 
 impl RedisSink {
-    /// One-shot backfill write (not the poll path). Reads the ring, merges it with `incoming`,
-    /// and replaces the list in one MULTI/EXEC, so a reader never sees the list half written.
-    /// Returns how many candles the ring holds afterwards.
+    /// One-shot backfill write (not the poll path). Reads the ring as raw rows, merges them with
+    /// `incoming`, and replaces the list in one MULTI/EXEC, so a reader never sees it half written.
+    /// Returns how many rows the ring holds afterwards.
     pub async fn merge_backfill(&self, code: &str, incoming: &[Candle]) -> Result<usize, redis::RedisError> {
         let key = shared_d1_key(code);
         let mut conn = self.conn.clone();
-        let raw: Vec<String> = redis::cmd("LRANGE")
+        let existing: Vec<String> = redis::cmd("LRANGE")
             .arg(&key)
             .arg(0)
             .arg(-1)
             .query_async(&mut conn)
             .await?;
-        let existing: Vec<Candle> = raw
-            .iter()
-            .filter_map(|j| serde_json::from_str::<Candle>(j).ok())
-            .collect();
-        let merged = merge_candles(&existing, incoming, BARS_CAP);
+        let merged = merge_raw(&existing, incoming, BARS_CAP);
         if merged.is_empty() {
             return Ok(0);
         }
-        let jsons: Vec<String> = merged
-            .iter()
-            .map(|c| serde_json::to_string(c).unwrap_or_default())
-            .collect();
         redis::pipe()
             .atomic()
             .cmd("DEL")
@@ -155,7 +158,7 @@ impl RedisSink {
             .ignore()
             .cmd("RPUSH")
             .arg(&key)
-            .arg(&jsons)
+            .arg(&merged)
             .ignore()
             .query_async::<()>(&mut conn)
             .await?;
@@ -171,21 +174,40 @@ mod merge_tests {
         Candle { ts, o: close, h: close, l: close, c: close, v: 1 }
     }
 
-    #[test]
-    fn union_is_oldest_first_and_incoming_wins_a_clash() {
-        let existing = [c(100, 1.0), c(200, 2.0)];
-        let incoming = [c(50, 0.5), c(200, 9.0), c(300, 3.0)];
-        let out = merge_candles(&existing, &incoming, 500);
-        let ts: Vec<i64> = out.iter().map(|x| x.ts).collect();
-        assert_eq!(ts, vec![50, 100, 200, 300]);
-        assert_eq!(out[2].c, 9.0, "incoming wins on the same ts");
+    fn ts_of(row: &str) -> i64 {
+        serde_json::from_str::<serde_json::Value>(row).unwrap()["ts"].as_i64().unwrap()
     }
 
     #[test]
-    fn keeps_only_the_newest_cap_candles() {
+    fn union_is_oldest_first_and_incoming_wins_a_clash() {
+        let existing = vec![c(100, 1.0), c(200, 2.0)]
+            .iter()
+            .map(|x| serde_json::to_string(x).unwrap())
+            .collect::<Vec<_>>();
+        let incoming = [c(50, 0.5), c(200, 9.0), c(300, 3.0)];
+        let out = merge_raw(&existing, &incoming, 500);
+        let ts: Vec<i64> = out.iter().map(|r| ts_of(r)).collect();
+        assert_eq!(ts, vec![50, 100, 200, 300]);
+        assert!(out[2].contains("\"c\":9.0"), "incoming wins on the same ts: {}", out[2]);
+    }
+
+    #[test]
+    fn a_stored_row_with_a_float_volume_is_kept_not_dropped() {
+        let existing = vec![
+            r#"{"ts":100,"o":1.0,"h":1.0,"l":1.0,"c":1.0,"v":3600.0}"#.to_string(),
+            "not json at all".to_string(),
+        ];
+        let out = merge_raw(&existing, &[c(200, 2.0)], 500);
+        assert_eq!(out.len(), 3, "no stored row may be lost: {out:?}");
+        assert!(out.iter().any(|r| r.contains("3600.0")));
+        assert!(out.iter().any(|r| r == "not json at all"));
+    }
+
+    #[test]
+    fn keeps_only_the_newest_cap_rows() {
         let incoming: Vec<Candle> = (0..10).map(|i| c(i, i as f64)).collect();
-        let out = merge_candles(&[], &incoming, 3);
-        let ts: Vec<i64> = out.iter().map(|x| x.ts).collect();
+        let out = merge_raw(&[], &incoming, 3);
+        let ts: Vec<i64> = out.iter().map(|r| ts_of(r)).collect();
         assert_eq!(ts, vec![7, 8, 9]);
     }
 }
