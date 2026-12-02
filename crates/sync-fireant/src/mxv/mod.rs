@@ -3,3 +3,4 @@
 pub mod mapping;
 pub mod poller;
 pub mod redis_sink;
+pub mod backfill;

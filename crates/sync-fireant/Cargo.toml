@@ -1,6 +1,6 @@
 [package]
 name = "sync-fireant"
-version = "0.1.0"
+version = "0.1.1"
 description = "Background MXV price sync: polls FireAnt's documented REST API for the 29 base commodity chains and writes all 44 MXV codes into Redis under the pinned mapping"
 edition.workspace = true
 license.workspace = true

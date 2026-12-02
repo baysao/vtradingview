@@ -43,6 +43,17 @@ fn main() {
         .build()
         .expect("tokio runtime");
     // 15-02: the stock daily job runs beside the MXV poller, and only when switched on.
+    let backfill_mode = std::env::args().position(|a| a == "--backfill-mxv" || a == "--backfill-all");
+    if let Some(pos) = backfill_mode {
+        let all = std::env::args().nth(pos).as_deref() == Some("--backfill-all");
+        let days = std::env::args()
+            .nth(pos + 1)
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(sync_fireant::mxv::backfill::DEFAULT_DAYS);
+        let code = runtime.block_on(backfill_once(&cfg, days, all));
+        drop(guard);
+        std::process::exit(code);
+    }
     let stock_cfg = match stock::StockConfig::from_env() {
         Ok(c) => c,
         Err(e) => {
@@ -85,4 +96,41 @@ async fn stock_job(
     let errors: Arc<dyn sync_fireant::mxv::poller::ErrorSink> =
         Arc::new(sync_fireant::mxv::poller::SentryErrorSink);
     Some(stock::run_daily(api, sink, errors, stock_cfg))
+}
+
+/// The backfill modes: `--backfill-mxv` crawls the 29 MXV chains, `--backfill-all` crawls every
+/// instrument FireAnt lists. One pass, printed to stdout, then exit.
+async fn backfill_once(cfg: &config::Config, days: i64, all: bool) -> i32 {
+    let Some(account) = cfg.accounts.first() else {
+        eprintln!("sync-fireant: backfill needs one account in SYNC_FIREANT_ACCOUNTS");
+        return 1;
+    };
+    let api = sync_fireant::fireant::FireAntApi::new(account.username.clone(), account.password.clone());
+    let symbols: Vec<String> = if all {
+        match api.instruments().await {
+            Ok(list) => {
+                let mut seen = std::collections::BTreeSet::new();
+                list.into_iter().map(|i| i.symbol).filter(|s| seen.insert(s.clone())).collect()
+            }
+            Err(e) => {
+                eprintln!("sync-fireant: instruments: {e}");
+                return 1;
+            }
+        }
+    } else {
+        sync_fireant::mxv::mapping::CHAIN_TABLE.iter().map(|c| c.code.to_string()).collect()
+    };
+    println!("backfill: {} symbol(s), {days} day(s) each", symbols.len());
+    let sink = match sync_fireant::mxv::redis_sink::RedisSink::connect(&cfg.redis_url).await {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("sync-fireant: redis: {e}");
+            return 1;
+        }
+    };
+    // --backfill-all never merges into an existing ring; the MXV chains are its own rings.
+    for line in sync_fireant::mxv::backfill::run(&api, &sink, days, &symbols, all).await {
+        println!("{line}");
+    }
+    0
 }
