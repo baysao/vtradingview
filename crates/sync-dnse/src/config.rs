@@ -90,37 +90,3 @@ mod tests {
     }
 }
 
-/// `SYNC_DNSE_SYMBOLS`: comma-separated tickers, e.g. `FPT,VIC,HPG`. Uppercased, deduplicated,
-/// sorted. Each ticker is 1 to 12 ASCII letters or digits; anything else refuses start.
-pub fn parse_symbols(spec: &str) -> Result<Vec<String>, String> {
-    let mut out: Vec<String> = Vec::new();
-    for raw in spec.split(',').map(str::trim).filter(|s| !s.is_empty()) {
-        let sym = raw.to_ascii_uppercase();
-        if sym.len() > 12 || !sym.chars().all(|c| c.is_ascii_alphanumeric()) {
-            return Err(format!("SYNC_DNSE_SYMBOLS has an invalid ticker at position {}", out.len() + 1));
-        }
-        out.push(sym);
-    }
-    out.sort();
-    out.dedup();
-    if out.is_empty() {
-        return Err("SYNC_DNSE_SYMBOLS is empty: no tickers to sync".into());
-    }
-    Ok(out)
-}
-
-#[cfg(test)]
-mod symbol_tests {
-    use super::*;
-
-    #[test]
-    fn symbols_are_uppercased_deduped_and_sorted() {
-        assert_eq!(parse_symbols("vic, FPT,fpt").unwrap(), vec!["FPT", "VIC"]);
-    }
-
-    #[test]
-    fn empty_or_invalid_symbols_refuse_start() {
-        assert!(parse_symbols(" , ").is_err());
-        assert!(parse_symbols("FPT,BAD-ONE").is_err());
-    }
-}

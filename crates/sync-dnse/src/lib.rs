@@ -2,6 +2,7 @@
 //! Closed and forming bars. The forming candle replaces the ring tail in place (AC-4); it is
 //! stored with complete=false until its end has passed (AC-5).
 
+pub mod catalog;
 pub mod client;
 pub mod config;
 pub mod rest;
