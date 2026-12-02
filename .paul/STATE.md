@@ -22,18 +22,17 @@ after v0.3.
 
 Milestone: v0.4 — COMPLETE (phases 11 + 12 + 13 + patch 14)
 Phase: 14 (MT5 chart color schemes) — COMPLETE (14-01 + 14-02; 14-02 unified)
-Plan: 14-02 UNIFIED — the two-level model + brand marks are the phase's final surface; DEBT-066 discharged
-Status: the two-level theme model is live on the dev tree: three system buttons
-(shell) + a chart-only MT5 override dropdown with `none`, dual-field settings
-(preset/chartPreset) with 14-01 migration, fresh default Light + none. Brand
-integration rode along (owner ask): favicon + bar icon + engine lockup marks
-(hub/brand/, static_files resolve extended, tests 7/7, clippy clean). hub.html
-8/8 gates green; the 21 engine failures are exactly DEBT-064/065's recorded
-rows. 14-01 marked SUPERSEDED; DEBT-066 re-anchored to 14-02-SUMMARY.md
-(validate-creation red). v0.3.12 (the superseded 14-01 surface) stays live
-until the owner deploys.
-Last activity: 2026-12-02 — 14-02 applied (theme.js dual field + migration,
-hub.html two controls, gates/mnb/bookkeeping, brand integration, SUMMARY).
+Plan: 14-02 DEPLOYED — v0.3.13 (the two-level model + brand marks) is LIVE on
+vtradingview.com (2026-12-02); the superseded 14-01 surface is retired
+Status: the production host runs hub-server binary 0.3.13 (musl zigbuild,
+systemd pin repointed to http-vtv/0.3.13) and the static tree at
+/app/vtradingview/repo checked out at v0.3.13 (223294a) with a real
+SOURCE.txt offer. Public verification: health green, SOURCE names the rev,
+theme.js carries chartPreset, /brand/* 200, all pages 200, log clean.
+Deploy gotchas recorded in 14-DEPLOY-SUMMARY.md: mise 2026.11.13 skipped
+rename_exe (fixed by hand); host repo origin was the OLD public repo
+(repointed to baysao/vtradingview).
+Last activity: 2026-12-02T16:00+07:00 — v0.3.13 deployed and verified live.
 
 Progress:
 - Milestone v0.4: [██████████] 100% (11 + 12 + 13 complete; 14 = patch)
@@ -58,11 +57,16 @@ chart-only MT5 dropdown with `none`, fresh default Light + none) and the brand
 marks (favicon, bar icon, engine lockups) are on main, uncommitted; the phase
 commit lands at the transition. v0.3.12 on vtradingview.com still runs the
 superseded 14-01 grouped-dropdown surface until the owner deploys.
-Next action: the phase commit (transition step), then Route B: the milestone
-choice is the owner's (next milestone / review / stop). Out-of-scope carries:
-DEBT-064/065 (2026-12-31), DEBT-047 (phase-09 exit), deploy of the 14-02
-surface, FireAnt password rotation (DEBT-063, vacuous-flag noted).
-Resume file: .paul/phases/14-mt5-chart-schemes/14-02-SUMMARY.md
+Next action: Route B — the milestone choice is the owner's (next milestone /
+review / stop). Out-of-scope carries: DEBT-064/065 (2026-12-31), DEBT-047
+(phase-09 exit), FireAnt password rotation (DEBT-063, vacuous-flag noted),
+MIRROR_TOKEN rotation (owner call).
+Resume file: .paul/phases/14-mt5-chart-schemes/14-DEPLOY-SUMMARY.md
+Resume context:
+- Deploy mechanics live in 14-DEPLOY-SUMMARY.md: zigbuild via pip ziglang,
+  mise rename_exe gotcha, host repo origin repoint, SOURCE.txt rewrite, the
+  systemd ExecStart pin (NOT mise.toml alone) is the live binary selector.
+- Rollback one-liner: repoint ExecStart to http-vtv/0.3.11/vtv + restart.
 Resume context:
 - D-040 governs: system (shell) and chart (canvas) are independent levels; an
   MT5 scheme must never recolour shell chrome; `none` resets the chart.
@@ -357,9 +361,9 @@ PLAN ──▶ APPLY ──▶ UNIFY
 | /rsi | yes | no candidate; DEBT-016/017 carry the two that need building |
 
 ### Git State
-Last commit: 7f5a4b9 feat(14): the two-level theme model + brand marks - the phase commit
-Branch: main, remote baysao/vtradingview; NOT pushed (CI-unproven on this tree per R-12; push deferred)
-Uncommitted: none of the phase-14 surface (all committed in 7f5a4b9)
+Last commit: 223294a chore(14): session-reset handoff + manifest sync at the milestone boundary
+Branch: main, remote baysao/vtradingview; PUSHED + tag v0.3.13 pushed (2026-12-02, deploy)
+Uncommitted: the deploy bookkeeping (STATE/ledger/paul.toml/14-DEPLOY-SUMMARY.md) — commit next
 
 ### Blockers/Concerns
 - Design doc Blockers still in the spec: C1, C2, R1 to R7 (see ROADMAP.md gates and
