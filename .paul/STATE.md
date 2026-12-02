@@ -20,130 +20,63 @@ after v0.3.
 
 ## Current Position
 
-Milestone: v0.4 — COMPLETE (phases 11 + 12 + 13); patch phase 14 opens
-Phase: 14 (MT5 chart color schemes) — Planning
-Plan: 14-01 created, awaiting approval
-Status: PLAN created, ready for APPLY
-Last activity: 2026-12-01 — Created .paul/phases/14-mt5-chart-schemes/14-01-PLAN.md
+Milestone: v0.4 — COMPLETE (phases 11 + 12 + 13 + patch 14)
+Phase: 14 (MT5 chart color schemes) — COMPLETE (14-01 + 14-02; 14-02 unified)
+Plan: 14-02 UNIFIED — the two-level model + brand marks are the phase's final surface; DEBT-066 discharged
+Status: the two-level theme model is live on the dev tree: three system buttons
+(shell) + a chart-only MT5 override dropdown with `none`, dual-field settings
+(preset/chartPreset) with 14-01 migration, fresh default Light + none. Brand
+integration rode along (owner ask): favicon + bar icon + engine lockup marks
+(hub/brand/, static_files resolve extended, tests 7/7, clippy clean). hub.html
+8/8 gates green; the 21 engine failures are exactly DEBT-064/065's recorded
+rows. 14-01 marked SUPERSEDED; DEBT-066 re-anchored to 14-02-SUMMARY.md
+(validate-creation red). v0.3.12 (the superseded 14-01 surface) stays live
+until the owner deploys.
+Last activity: 2026-12-02 — 14-02 applied (theme.js dual field + migration,
+hub.html two controls, gates/mnb/bookkeeping, brand integration, SUMMARY).
 
 Progress:
 - Milestone v0.4: [██████████] 100% (11 + 12 + 13 complete; 14 = patch)
-- Phase 14: [░░░░░░░░░░] 0%
+- Phase 14: [██████████] 100% COMPLETE (14-01 shipped/superseded + 14-02
+  corrective landed, gated, owner-approved, unified; DEBT-066 discharged)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [14-01 created: the 4 MT5 chart schemes ported
-                            from branch 503917d + grouped preset dropdown
-                            (white first) + default Color on White]```
+  ✓        ✓        ✓     [14-02 UNIFIED: two-level theme model + brand
+                            marks landed and owner-approved; loop closed.
+                            Phase 14 complete: 14-01 superseded by 14-02.
+                            Next: the phase commit (transition), then
+                            Route B (next milestone / review / stop)]```
 ## Session Continuity
 
-Last session: 2026-12-01 (phase-14 patch discussed → planned)
-Stopped at: 14-01 created (fresh port of the 4 MT5 chart presets from
-branch 503917d, grouped preset dropdown white-first, default
-mt5-color-on-white)
-Next action: /paul:apply .paul/phases/14-mt5-chart-schemes/14-01-PLAN.md
-Resume file: .paul/phases/14-mt5-chart-schemes/14-01-PLAN.md
+Last session: 2026-12-02 (14-02 applied end to end, checkpoint approved, UNIFY complete, transition)
+Stopped at: Phase 14 COMPLETE. The two-level theme model (3 system buttons +
+chart-only MT5 dropdown with `none`, fresh default Light + none) and the brand
+marks (favicon, bar icon, engine lockups) are on main, uncommitted; the phase
+commit lands at the transition. v0.3.12 on vtradingview.com still runs the
+superseded 14-01 grouped-dropdown surface until the owner deploys.
+Next action: the phase commit (transition step), then Route B: the milestone
+choice is the owner's (next milestone / review / stop). Out-of-scope carries:
+DEBT-064/065 (2026-12-31), DEBT-047 (phase-09 exit), deploy of the 14-02
+surface, FireAnt password rotation (DEBT-063, vacuous-flag noted).
+Resume file: .paul/phases/14-mt5-chart-schemes/14-02-SUMMARY.md
 Resume context:
-- Owner decisions 2026-12-01: fresh port (not cherry-pick), patch on v0.4,
-  preset picker becomes a grouped dropdown (white-background group first,
-  then black), default preset = Color on White.
-- Source of truth: `git show 503917d:hub/theme.js` on phase-14-design; copy
-  ONLY the four mt5-* presets + the HubThemeApply upVol/lines override; the
-  TradingView presets stay rejected.
+- D-040 governs: system (shell) and chart (canvas) are independent levels; an
+  MT5 scheme must never recolour shell chrome; `none` resets the chart.
+- The four MT5 preset colour objects in theme.js are the chart-colour source
+  of truth; CHART_KEYS (theme.js) is the overlay allowlist.
+- Brand: hub/brand/ assets; theme.js HubLogoIcon/HubLogoLockup swap
+  img[data-hub-logo] sources by theme mode; static_files resolve() serves
+  brand/<file> only (one segment, web extensions) - tests pin the shapes.
+- Gotchas: keep hub pages LF (CRLF breaks the inline-script CSP hash);
+  restart hub-server after editing a page (CSP scans at boot); the light
+  preset's accentInk is now #1a1407 (4.92:1 on the amber accent).
+- Engine gate failures (21 checks) are exactly DEBT-064/065; do not chase
+  them in a theme plan.
 - Standing rule: do not re-propose the TradingView design system.
-- DEBT-064 (vela.html gate failures) named out-of-scope in 14-01; its rows
-  are the recorded waiver in the gate sweep.
-Resume context:
-- The time-unit bug class: the hub wire's Bar.time is epoch SECONDS; any
-  new feed MUST divide its ms stamps by 1000 (biquote did not, first
-  build). read_key's age math then reads Fresh forever, silently
-  disabling stale-on-error.
-- The serde-casing bug class (11-03's again): pin third-party wire casing
-  explicitly; tickVolume needed rename = "tickVolume".
-- The dev redis carries real rings; the biquote test suite isolates via a
-  run-unique DB (/{pid%15+1}) + run-unique catalog symbols.
-- Deploy recipe: zigbuild gnu (PATH prepend zig 0.17.1, target dir
-  target-zigbuild), tarball to registry BOTH paths, wipe the mise install
-  dir, sed the unit's versioned path, daemon-reload, restart, SOURCE.txt.
-- v0.3 close-out still stands: DEBT-047 (phase-09 owner gate), the FireAnt
-  password rotation (DEBT-063).
-Resume context:
-- The owner's three decisions: all sources cached; Redis-first reads (upstream
-  on miss/expiry only); per-key caps sized by tf. Plus stale-on-error,
-  restart-proof, limit clamp to 1000.
-- 12-01 = the standalone layer (tests REDIS_TEST_URL-skipped); 12-02 = wiring +
-  /api/status metrics + host deploy v0.3.8 + the owner checkpoint.
-- The trigger bug class: deriv relays its own rate limit verbatim; limit=10000
-  reaches Deriv unclamped ("Input validation failed: start").
-
-Last session: 2026-11-30 (11-03 applied → diagnosed live → checkpoint APPROVED → unified)
-Stopped at: PHASE 11 COMPLETE pending the phase commit. The chain is live:
-sync v0.1.2 (accumulating), hub v0.3.7 (picker + ws cadence), 57 mxv
-instruments public, SSC/LHC chartable (LME Sunday data; CBOT fills Monday).
-Next action: the phase-11 close — the phase commit (the whole 11 surface +
-.paul bookkeeping, ~130 files), then Route B (next milestone / review / stop).
-Resume file: .paul/phases/11-mxv-commodity-feed/11-03-SUMMARY.md
-Last session: 2026-11-30 (resumed → UNIFY 11-01/11-02 → APPLY 11-03 through Task 4;
-paused at the DEBT-063 owner gate before the sync start + checkpoint)
-Stopped at: 11-03's host deploy complete except the credential-gated final leg —
-Redis 6.0.16 live loopback-only (apt; external probe refused); sync-commodity
-v0.1.0 (musl, zigbuild, sha b8ab94fb…) in the registry + mise tool + systemd unit
-STAGED (starts and exits with the exact "SYNC_FIREANT_ACCOUNTS is not set" error,
-then disabled); hub v0.3.5 deployed (sha e6d3dfb2…, commit f6ab962, mxv 57 in
-/api/symbols local AND public, /bars ZL D1 200 empty, SOURCE.txt v0.3.5);
-RUSTRAK_DSN_SYNC_COMMODITY (Rustrak project id 5) + REDIS_URL in /etc/vtv/env;
-DEBT-041/049/062 discharged (done=46, waiting=14, validate-creation 0 vacuous);
-11-03-SUMMARY.md written with 5 deviations.
-Stopped at (final): 11-03's APPLY is COMPLETE — the chain is live end to end.
-  The login failure's REAL root cause (found after the earlier wrong "creds
-  rejected" read): LoginResponse lacked serde's camelCase rename, so every
-  SUCCESSFUL FireAnt login read accessToken as null; plus totalVolume arrives
-  as 0.0 (float) on some chains, and parse_accounts now trims. v0.1.1 (sha
-  158fc7ff) is in the registry + mise + the active unit. Evidence: 57 mxv:meta
-  keys (all chains); SSC/LHC bars+quotes in Redis; /api/bars?symbol=SSC&tf=D1
-  returns candles local AND public; a public ws history frame carries the
-  contract field set. It is SUNDAY: CBOT/ICE/NYMEX chains fill after Monday's
-  open; LME chains are chartable now.
-Next action: the blocking human-verify checkpoint (the owner opens a chart for
-  SSC or LHC and sees candles; alias MZL mirrors ZS after Monday's open) →
-  "approved" → /paul:unify 11-03 → the phase-11 close (the phase commit carries
-  the whole 11 surface). Owner follow-up: rotate the FireAnt password (the
-  value crossed a diagnostic output once; see 11-03-SUMMARY's incident note).
-  History semantics (owner decision): the bars ring ACCUMULATES — write_bars
-  dedupes by last ts and appends (v0.1.2 live); 500-candle cap fills over ~2
-  years of trading days.
-Resume file: .paul/phases/11-mxv-commodity-feed/11-03-SUMMARY.md
-Git strategy: main (WIP commit f6ab962, 2026-11-30, 126 files; not pushed per R-12;
-the phase commit lands at phase close per the loop)
-Resume context:
-- The count correction: 57 tradable codes = 29 base chains + 28 aliases; CHAIN_TABLE
-  pins 57/28; CONTEXT.md reads 57/28.
-- The host deploy gotchas (11-03-SUMMARY deviations 2-4): zig via mise installs to
-  AppData\Local\mise (prepend to PATH in-session); hub-server builds gnu (musl was
-  sync-commodity only); /app/.mise.toml's vtv url template is the FLAT registry
-  layout (the tarball also lands at the registry root); vtv.service's ExecStart pins
-  a literal versioned path — bumping the version needs the unit sed + daemon-reload.
-- /api/bars mxv route names timeframes D1/M1, not 1D (502 "error":"'1D'").
-- DEBT-062 was flipped done (not re-anchored): its obligation is met by f6ab962
-  (deviation 5); DEBT-041's --validate-creation found it vacuous-green, which was
-  the honest signal the row was already satisfied.
-- The must-not-break's planted defect (redis bind 0.0.0.0) was deliberately NOT run
-  against the live host; the proof is the bind config + external-refused probe pair
-  (11-03-SUMMARY must-not-break section).
-- 11-01 + 11-02 UNIFYs are complete (both SUMMARYs carry UNIFY sections); 11-03's
-  UNIFY runs after the checkpoint.
-Resume context:
-- Discovery measured (DISCOVERY.md): api.fireant.vn documented REST API — login +
-  refresh-token endpoints, OHLC historical-quotes, MXV contract catalog; restv2 401s
-  anonymous; firecrawl rejected by the owner; websocket undocumented.
-- Owner decisions 2026-11-30: Rust runtime; Redis + sync as mise services on the host;
-  full feed source (not a dashboard page); multi-account credentials in one env var
-  SYNC_FIREANT_ACCOUNTS = "user1:pass1|user2:pass2".
-- DEBT-063 pre-registered (owner credentials); 11-02 carries DEBT-060; 11-03 carries
-  DEBT-041 + DEBT-049.
 
 ## Prior position (v0.3 close-out, unchanged)
 

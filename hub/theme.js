@@ -11,7 +11,7 @@ window.HubPresets = {
     up: "#e3a33a", down: "#b4472f", ok: "#8fb36a", bad: "#c9553c" },
   light: { label: "Light (white)", mode: "light",
     bg: "#ffffff", panel: "#f6f4f0", raised: "#ebe7e0", line: "#dcd6cc", grid: "transparent",
-    text: "#1d1b18", dim: "#6f685e", faint: "#b3ab9f", accent: "#b8761a", accentInk: "#ffffff",
+    text: "#1d1b18", dim: "#6f685e", faint: "#b3ab9f", accent: "#b8761a", accentInk: "#1a1407",
     up: "#1d1b18", down: "#c0442b", ok: "#4e7d2c", bad: "#c0442b" },
   // The four MT5 schemes (owner request 2026-12-01, MT5 color-settings captures).
   // Values are EXACT MT5 colors where MT5 defines one; panel/raised/line/dim/faint are
@@ -57,6 +57,9 @@ window.HubFonts = {
   inter: { label: "Inter (neutral)", css: '"Inter", "Segoe UI", sans-serif', gf: "Inter:wght@400;600;700" },
 };
 window.HubThemeKeys = ["bg", "panel", "raised", "line", "grid", "text", "dim", "faint", "accent", "accentInk", "up", "down", "ok", "bad"];
+// Chart-canvas keys an MT5 scheme may override. Shell chrome (bg/panel/text/...) is
+// never in this list: it stays on the system preset.
+const CHART_KEYS = ["up", "upBody", "down", "upVol", "downVol", "lines", "grid"];
 
 function hexA(hex, a) { // "#rrggbb" + alpha -> rgba()
   const n = parseInt(hex.slice(1), 16);
@@ -65,7 +68,17 @@ function hexA(hex, a) { // "#rrggbb" + alpha -> rgba()
 window.HubSettingsLoad = () => {
   let s = {};
   try { s = JSON.parse(localStorage.getItem("chartHubTheme") || "{}"); } catch (_) {}
-  return { preset: HubPresets[s.preset] ? s.preset : "mt5-color-on-white", font: HubFonts[s.font] ? s.font : "system", overrides: s.overrides || {}, indicatorBars: !!s.indicatorBars };
+  const known = (k) => Object.prototype.hasOwnProperty.call(HubPresets, k);
+  let preset = s.preset, chartPreset = s.chartPreset;
+  // 14-01 saved one combined preset: an mt5-* value there was both shell and chart.
+  // Move it to the chart layer and restore the system preset from its mode.
+  if (known(preset) && String(preset).startsWith("mt5-") && !chartPreset) {
+    chartPreset = preset;
+    preset = HubPresets[preset].mode === "light" ? "light" : "graphite";
+  }
+  if (!known(preset) || String(preset).startsWith("mt5-")) preset = "light";
+  if (chartPreset !== "none" && !(known(chartPreset) && String(chartPreset).startsWith("mt5-"))) chartPreset = "none";
+  return { preset, chartPreset, font: HubFonts[s.font] ? s.font : "system", overrides: s.overrides || {}, indicatorBars: !!s.indicatorBars };
 };
 window.HubSettingsSave = (s) => { try { localStorage.setItem("chartHubTheme", JSON.stringify(s)); } catch (_) {} };
 
@@ -73,8 +86,14 @@ window.HubSettingsSave = (s) => { try { localStorage.setItem("chartHubTheme", JS
 window.HubThemeApply = () => {
   const s = HubSettingsLoad(), base = HubPresets[s.preset], f = HubFonts[s.font];
   const t = Object.assign({}, base, s.overrides);
-  t.preset = s.preset; t.fontKey = s.font; t.font = f.css;
+  t.preset = s.preset; t.chartPreset = s.chartPreset; t.fontKey = s.font; t.font = f.css;
   t.mono = '"Cascadia Mono", Consolas, "SFMono-Regular", monospace';
+  // A chart override restyles the canvas only: chart colours come from the MT5
+  // preset, shell chrome stays on the system theme.
+  if (s.chartPreset !== "none") {
+    const cp = HubPresets[s.chartPreset];
+    for (const k of CHART_KEYS) if (cp[k] !== undefined) t[k] = cp[k];
+  }
   // Presets may carry exact volume colors (MT5 schemes); derive the translucent default otherwise.
   t.upVol = t.upVol || hexA(t.up, 0.42); t.downVol = t.downVol || hexA(t.down, 0.42);
   t.lines = t.lines || (t.mode === "light" ? ["#1d1b18", t.accent, "#8a7f6e", "#c0442b"] : [t.text, t.accent, "#9c8f7a", "#c97a4a"]);
@@ -87,6 +106,11 @@ window.HubThemeApply = () => {
     const l = document.createElement("link"); l.id = "gf-" + s.font; l.rel = "stylesheet";
     l.href = `https://fonts.googleapis.com/css2?family=${f.gf}&display=swap`; document.head.appendChild(l);
   }
+  // Brand marks follow the shell theme: dark wordmark on light themes, white on dark.
+  // HubLogoIcon = the square mark for the hub bar; HubLogoLockup = icon + wordmark for the engines.
+  window.HubLogoIcon = t.mode === "light" ? "brand/icon-light.png" : "brand/icon-dark.png";
+  window.HubLogoLockup = t.mode === "light" ? "brand/logo-light.png" : "brand/logo-dark.png";
+  document.querySelectorAll("img[data-hub-logo]").forEach((img) => { img.src = img.dataset.hubLogo === "lockup" ? window.HubLogoLockup : window.HubLogoIcon; });
   return t;
 };
 HubThemeApply();

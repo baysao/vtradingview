@@ -1,5 +1,10 @@
 <!doctype html>
 <html><head><meta charset="utf-8"><title>VTradingView - KLineChart Pro engine</title>
+<link rel="icon" href="brand/favicon.ico" sizes="32x32">
+<link rel="icon" type="image/png" sizes="16x16" href="brand/favicon-16x16.png">
+<link rel="icon" type="image/png" sizes="32x32" href="brand/favicon-32x32.png">
+<link rel="apple-touch-icon" href="brand/apple-touch-icon.png">
+<link rel="manifest" href="brand/site.webmanifest">
 <link rel="stylesheet" href="vendor/klinecharts-pro.css">
 <style>
   html,body{margin:0;height:100%;background:#0f161d;color:#d6dee5;font:13px system-ui,Segoe UI,sans-serif}
@@ -56,11 +61,18 @@ const datafeed = {
 };
 
 const pro = new klinechartspro.KLineChartPro({
-  container: document.getElementById("chart"), theme: HubTheme.mode, locale: "en-US",
+  container: document.getElementById("chart"), theme: HubTheme.mode, locale: "en-US", watermark: "",
   symbol: SYMBOLS.find((s) => s.ticker === LabDefaultSymbol) || SYMBOLS[0], period: PERIODS[LabTF.list.indexOf(LabDefaultTF)] || PERIODS[0], periods: PERIODS, datafeed,
   subIndicators: ["VOL"], timezone: "UTC",
 });
 
+// Site brand mark, bottom-left of the chart (theme-following; theme.js swaps the src).
+(() => {
+  const img = document.createElement("img");
+  img.src = window.HubLogoLockup || "brand/logo-dark.png"; img.alt = ""; img.dataset.hubLogo = "lockup";
+  Object.assign(img.style, { position: "absolute", left: "58px", bottom: "30px", width: "52px", height: "auto", zIndex: "12", pointerEvents: "none", opacity: ".8" });
+  document.body.appendChild(img);
+})();
 // Candle, grid and axis colours from the theme (KLineChart draws on canvas, so CSS alone does not reach them).
 function applyTheme() {
   const HubT = HubTheme; pro.setTheme(HubT.mode);

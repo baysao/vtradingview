@@ -58,7 +58,7 @@ Full details: `.paul/MILESTONES.md`, archives: `.paul/milestones/`.
 | v0.1 Hosted launch | 01 to 04 | the public site with live charts and Google sign-in |
 | v0.2 Accounts everywhere | 05 to 07 | synced state, desktop app, per-user MT5 |
 | v0.3 Bridge platform | 08 to 10 | Rust bridge via mise, Tauri manager app on the MT5 VPS, auto tunnel and callback pairing |
-| v0.4 Commodity feed | 11 to 13 (+14 patch) | MXV commodity contracts chartable; the smart tick cache; the biquote feed (gold/forex, REST); patch phase 14: the 4 MT5 chart color schemes + grouped preset picker |
+| v0.4 Commodity feed | 11 to 14 | MXV commodity contracts chartable; the smart tick cache; the biquote feed (gold/forex, REST); phase 14: the two-level theme model (3 system themes + the 4 MT5 schemes as chart-only overrides with `none`) + brand marks |
 
 **Launch note:** the hosted site stays at v0.1.1; promoting it to the v0.2 build waits on the owner
 rows (data terms Q2, trademark Q3, privacy text Q9 — DEBT-020/026; DEBT-013 and DEBT-018 are
@@ -81,6 +81,7 @@ discharged).
 | 11 | MXV commodity feed | v0.4 | 3 (11-01..11-03) | Planning (all 3 plans created 2026-11-30) | - |
 | 12 | Smart tick cache | v0.4 | 2 (12-01..12-02) | Complete (owner checkpoint approved 2026-12-01) | 2026-12-01 |
 | 13 | Biquote feed | v0.4 | 1 (13-01) | Complete | 2026-12-01 |
+| 14 | MT5 chart schemes (patch) | v0.4 | 2 (14-01, 14-02) | Complete (14-01 superseded by 14-02; owner-approved) | 2026-12-02 |
 
 ## Phase Details
 
@@ -388,24 +389,27 @@ stay outside v0.3.
 - **Depends on:** the host's Redis unit (11-03) + the cache layer (12) —
   both running.
 
-### Phase 14: MT5 chart color schemes (patch on v0.4, added 2026-12-01)
+### Phase 14: MT5 chart color schemes (patch on v0.4, added 2026-12-01) — COMPLETE (2026-12-02)
 
-- **Goal:** the four MT5 color schemes from the owner's captures return as
-  chart presets (fresh port of branch 503917d's theme.js block; the
-  TradingView restyle they rode in with stays rejected and reverted). The
-  Settings preset picker becomes a grouped dropdown (white-background
-  schemes first, then black; 7 presets total); the default preset becomes
-  MT5 Color on White.
-- **Plans:** 14-01 the whole patch (presets + dropdown + default + gates +
-  owner checkpoint).
+- **Goal:** the two-level theme model (owner direction 2026-12-02, superseding
+  14-01): the three stock themes (Graphite & amber, Pure black, Light) are the
+  SYSTEM choice for the hub shell, restored as the original three-button row;
+  the four MT5 color schemes (fresh port of branch 503917d's theme.js block)
+  are a CHART-canvas-only override in a separate button-triggered dropdown
+  with `none` (chart follows the system theme). Fresh default: Light + none.
+- **Plans:** 14-01 shipped the superseded grouped-dropdown surface (v0.3.12
+  live); 14-02 is the corrective plan that replaces it with the two-level
+  model (presets kept verbatim, dual-field settings with migration, gates +
+  owner checkpoint re-anchored).
 - **Context:** .paul/phases/14-mt5-chart-schemes/CONTEXT.md.
 - **Owner decisions (CONTEXT.md):** fresh port, not cherry-pick; patch on
-  v0.4; dropdown white-first; default Color on White.
-- **Out of scope:** any TradingView design-system surface; DEBT-064 (vela
-  gate failures, scheduled 2026-12-31); per-line price-line theming.
+  v0.4; system/chart split; 3 buttons + dropdown with `none`; fresh default
+  Light + none; 14-01 superseded, not revised in place.
+- **Out of scope:** any TradingView design-system surface; DEBT-064/065
+  (engine gate failures, scheduled 2026-12-31); per-line price-line theming.
 
 ---
 *Roadmap created: 2026-11-23*
 
-*Last updated: 2026-12-01 phase 14 (MT5 chart schemes patch) planned: 14-01 created. Phases 11-13 complete = milestone v0.4 core done.*
+*Last updated: 2026-12-02 phase 14 COMPLETE (14-02 two-level model landed, owner-approved, unified; 14-01 superseded). Milestone v0.4 fully done (11-14).*
  (10-01..10-04 applied + unified; the reflect ran; DEBT-047 still holds phase 09's exit)*

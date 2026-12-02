@@ -26,8 +26,8 @@ scripts kept in their Google account.
 |-----------|-------|
 | Type | Application (complex) |
 | Version | 0.3.0 |
-| Status | Milestone v0.4: phases 11 (MXV feed), 12 (smart tick cache) and 13 (biquote feed) complete; phase 09's exit holds on DEBT-047 (the owner host run) |
-| Last Updated | 2026-11-29 |
+| Status | Milestone v0.4 complete: phases 11 (MXV feed), 12 (smart tick cache), 13 (biquote feed) and 14 (MT5 chart schemes patch: the two-level theme model + brand marks) shipped; phase 09's exit still holds on DEBT-047 (the owner host run) |
+| Last Updated | 2026-12-02 after Phase 14 |
 
 ## Requirements
 

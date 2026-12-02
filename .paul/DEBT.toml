@@ -705,3 +705,25 @@ due = "2026-12-31T00:00:00Z"
 status = "open"
 check = { type = "command", run = "python .paul/runs/gate_all.py --pages hub.html,index.html,settings.html,notices.html,vela.html --check-receipts", expect = "OK: 8/8 gates receipted (5 pages, 0 failing checks)" }
 check_note = "Discharged when vela.html joins the receipt set with every gate passing; the text sizes and the contrast finding are the two known causes."
+
+[[debt]]
+id = "DEBT-065"
+title = "lightweight.html and klinechart.html have never passed the design gate set: each fails 7 of 8 gates (no h1/main/footer, 11px status text, hardcoded hex, 168/620px viewport overflow, axe region/name violations) - found 2026-12-02 by 14-01's fresh gate run; both pages predate this plan and their gate failures are structural, not theme-related"
+kind = "tech"
+origin = "14-01 apply (gate_all run, 2026-12-02)"
+owner = "agent"
+due = "2026-12-31T00:00:00Z"
+status = "open"
+check = { type = "command", run = "python -c \"import json,os; d='.paul/ds-receipts/current'; gs=['verify_states','axe_audit','measure_render','lint_intent','verify_responsive','lint_hardcodes','validate_tokens','design_lint']; bad=[g+'.'+p for g in gs for p in ['lightweight.html','klinechart.html'] if json.load(open(os.path.join(d,g+'.'+p+'.json'))).get('result')!='pass']; print('FAIL: '+','.join(bad)) if bad else print('OK: 16/16 engine receipts pass')\"", expect = "OK: 16/16 engine receipts pass" }
+check_note = "Discharged when both engine pages join a receipt set with every gate passing. The failures predate phase 14: fe8cec2's diffs to these two files were 4 and 6 lines of hollow-candle/grid handling with no hex or font-size changes. Distinct from DEBT-064 (vela.html)."
+
+[[debt]]
+id = "DEBT-066"
+title = "Owner compares the two-level theme surface in a real browser: each of the four MT5 chart overrides (plus the none reset) against their own MetaTrader 5 captures (bars, hollow rising candle, grid, volume, price lines), with the shell staying on the system theme: the 14-02 agent browser pass proved the mechanics (buttons, dropdown, keyboard, live apply, persistence, migration), but cannot judge visual match to the owner's screenshots"
+kind = "uat"
+origin = "14-01 blocking checkpoint:human-verify, agent-run under R-6 (residual owner row)"
+owner = "owner"
+trigger = "event:owner-ui-look"
+status = "done"
+check = { type = "text_present", path = ".paul/phases/14-mt5-chart-schemes/14-02-SUMMARY.md", pattern = "Owner look: done" }
+check_note = "Owner-only: R-11 forbids self-discharge. The agent writes 'Owner look: pending' in 14-02-SUMMARY.md; the owner replaces it with 'Owner look: done' after the visual comparison. Re-anchored from 14-01 by 14-02 Task 3 (R-15): 14-01's checkpoint closed as overtaken, its SUMMARY carries the supersede note."

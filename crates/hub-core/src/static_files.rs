@@ -23,8 +23,8 @@ use std::path::{Path, PathBuf};
 use tower::ServiceExt;
 use tower_http::services::ServeFile;
 
-const STATIC_EXT: [&str; 9] = [
-    ".html", ".js", ".css", ".png", ".svg", ".ico", ".woff", ".woff2", ".txt",
+const STATIC_EXT: [&str; 10] = [
+    ".html", ".js", ".css", ".png", ".svg", ".ico", ".woff", ".woff2", ".txt", ".webmanifest",
 ];
 
 /// The Google Identity Services script origin (`hub/auth.js:9`), reachable only from `hub.html`.
@@ -220,7 +220,8 @@ pub fn resolve(raw_path: &str) -> Option<PathBuf> {
     if parts.iter().any(|p| p.starts_with('.')) {
         return None;
     }
-    let allowed_shape = parts.len() == 1 || (parts.len() == 2 && parts[0] == "vendor");
+    let allowed_shape = parts.len() == 1
+        || (parts.len() == 2 && (parts[0] == "vendor" || parts[0] == "brand"));
     if !allowed_shape {
         return None;
     }
@@ -403,6 +404,9 @@ mod tests {
             ("/VELA.BUNDLE.JS", "VELA.BUNDLE.JS"),
             ("/SOURCE.txt", "SOURCE.txt"),
             ("/NOTICE-vela.txt", "NOTICE-vela.txt"),
+            ("/brand/favicon.ico", "brand/favicon.ico"),
+            ("/brand/logo-light.png", "brand/logo-light.png"),
+            ("/brand/site.webmanifest", "brand/site.webmanifest"),
         ];
         for (raw, want) in allowed {
             assert_eq!(resolve(raw), Some(PathBuf::from(want)), "{raw}");
@@ -422,6 +426,7 @@ mod tests {
             "/tests/pine_convert_harness.js",
             "/../SOURCE.txt",
             "/a/b/SOURCE.txt",
+            "/brand/sub/logo.png",
         ];
         for raw in refused {
             assert_eq!(resolve(raw), None, "{raw}");

@@ -1,5 +1,10 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>VTradingView</title>
+<link rel="icon" href="brand/favicon.ico" sizes="32x32">
+<link rel="icon" type="image/png" sizes="16x16" href="brand/favicon-16x16.png">
+<link rel="icon" type="image/png" sizes="32x32" href="brand/favicon-32x32.png">
+<link rel="apple-touch-icon" href="brand/apple-touch-icon.png">
+<link rel="manifest" href="brand/site.webmanifest">
 <!-- sync.js FIRST, before anything else: it wraps Storage.prototype, and theme.js below reads
      localStorage at parse time and this page JSON.parses "chartHub" in the body. Loaded later,
      the first reads and writes of a session would slip past the wrapper. -->
@@ -17,7 +22,7 @@
     --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px;
     --hair: 1px; --ring: 2px; --bar-h: 38px; --status-h: 22px; --rail-w: 40px;
     --icon: 14px; --icon-lg: 18px; --icon-lg-2: 16px; --avatar: 26px;
-    --ctl-h: 28px; --q-w: 240px; --q-h: 36px; --dot: 6px; --badge-h: 10px;
+    --ctl-h: 28px; --q-w: 220px; --q-h: 36px; --dot: 6px; --badge-h: 10px;
     --menu-w: 272px; --dock-w: 300px; --dock-wide: 560px; --dialog-w: 880px; --dlg-w: 440px;
     --list-w: 440px; --dlg-h: 640px; --pe-min: 200px; --pe-name-h: 34px; --pe-log-h: 110px;
     --pe-gut-w: 42px; --nav-w: 200px; --col-w: 84px; --col-w2: 110px; --sub-w: 260px;
@@ -50,7 +55,8 @@
      outside this box, so it is never behind the scrolled content and never covers it either. */
   #barScroll { display:flex; align-items:center; gap:var(--sp-2); flex:1 1 auto; min-width:0;
                overflow-x:auto; overflow-y:hidden; scrollbar-width:none }
-  #brand { font:700 var(--fs-lg)/1 var(--font); letter-spacing:.01em; color:var(--text); margin:0 var(--brand-ms) 0 0 }
+  #brand { margin:0 var(--brand-ms) 0 0; display:flex; align-items:center }
+  #brand img { height:calc(var(--bar-h) - 2 * var(--brand-ms) - var(--logo-ms)); width:auto; display:block }
   .sep { width:var(--hair); height:var(--sep-h); background:var(--line); flex:none }
   .seg { display:flex; flex:none; gap:var(--hair) }
   .seg button { background:transparent; color:var(--dim); border:0; border-radius:var(--r-sm); padding:var(--ctl-m) var(--sp-2); font:inherit; cursor:pointer }
@@ -94,7 +100,8 @@
   .set .presets { display:flex; gap:var(--ctl-p); flex-wrap:wrap }
   .set .presets button { flex:1; min-width:var(--set-w); padding:var(--sp-2) var(--ctl-p); border:var(--hair) solid var(--line); border-radius:var(--r-md); cursor:pointer; font:inherit; font-size:var(--fs-sm) }
   .set .presets button.on { outline:var(--ring) solid var(--accent); outline-offset:var(--hair) }
-  /* Theme preset dropdown (phase 14): trigger + ARIA listbox, grouped by background. */
+  .set .presets + .psel { margin-top:var(--ctl-p) }
+  /* Chart-scheme dropdown (phase 14): trigger + ARIA listbox. */
   .set .psel { position:relative }
   .set .psel > button { display:flex; align-items:center; gap:var(--sp-2); width:100%; padding:var(--sp-2) var(--ctl-p); border:var(--hair) solid var(--line); border-radius:var(--r-md); background:var(--raised); color:var(--text); cursor:pointer; font:inherit; font-size:var(--fs-sm) }
   .set .psel > button:focus-visible { outline:var(--ring) solid var(--accent); outline-offset:var(--hair) }
@@ -284,7 +291,7 @@
 <div id="syncNotices" role="region" aria-label="Sync notices"></div>
 <header id="bar">
   <div id="barScroll">
-  <h1 id="brand">VTradingView</h1><span class="sep"></span>
+  <h1 id="brand"><img data-hub-logo alt="VTradingView" src="brand/icon-light.png"></h1><span class="sep"></span>
   <div id="pick"><input id="q" spellcheck="false" autocomplete="off" placeholder="Search instrument"><div id="list" hidden></div></div>
   <div class="seg" id="brokers" title="Broker: same instrument, different price source"></div>
   <select id="variant" title="Market type at this broker" hidden></select>
@@ -480,36 +487,42 @@ function renderSettings() {
   const s = HubSettingsLoad(), t = HubTheme, d = $("dock");
   d.innerHTML = "<h3>Settings</h3>";
   const sec = (title) => { const x = document.createElement("div"); x.className = "set"; x.innerHTML = `<h4>${title}</h4>`; d.appendChild(x); return x; };
-  // Theme preset dropdown (phase 14): a button trigger + ARIA listbox (never a native
-  // <select>), grouped by the presets' mode field: light = white background first,
-  // dark = black background. Full keyboard parity: Enter/Space open, arrows + Home/End
-  // move, Enter/Space select, Escape closes and refocuses the trigger.
-  const pre = sec("Theme"), sel = document.createElement("div"); sel.className = "psel"; pre.appendChild(sel);
-  const GROUPS = [["light", "White background"], ["dark", "Black background"]];
-  const entries = Object.entries(HubPresets);
-  let cur = s.preset;
-  sel.innerHTML = `<button type="button" aria-haspopup="listbox" aria-expanded="false"><span class="chip"></span><span class="lbl"></span><span class="chev" aria-hidden="true">&#9662;</span></button><ul class="pop" role="listbox" aria-label="Theme preset" hidden></ul>`;
+  // System level = the hub shell: the original three-button row.
+  const pre = sec("Theme"), sys = document.createElement("div"); sys.className = "presets"; pre.appendChild(sys);
+  Object.entries(HubPresets).filter(([k]) => !k.startsWith("mt5-")).forEach(([k, p]) => {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = p.label;
+    const on = k === s.preset; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on));
+    b.onclick = () => { HubSettingsSave({ ...HubSettingsLoad(), preset: k }); themeChanged(); };
+    sys.appendChild(b);
+  });
+  // Chart level = the canvas inside the frame: a button-triggered ARIA listbox (never
+  // a native <select>) offering `none` plus the four MT5 schemes, light first. Full
+  // keyboard parity: Enter/Space open, arrows + Home/End move, Enter/Space select,
+  // Escape closes and refocuses the trigger.
+  const sel = document.createElement("div"); sel.className = "psel"; pre.appendChild(sel);
+  const mt5 = Object.keys(HubPresets).filter((k) => k.startsWith("mt5-"));
+  const chartOpts = ["none", ...mt5.filter((k) => HubPresets[k].mode === "light"), ...mt5.filter((k) => HubPresets[k].mode === "dark")];
+  const labelOf = (k) => (k === "none" ? "None (follow system theme)" : HubPresets[k].label);
+  const colourOf = (k) => (k === "none" ? t.up : HubPresets[k].up);
+  let cur = s.chartPreset;
+  sel.innerHTML = `<button type="button" aria-haspopup="listbox" aria-expanded="false"><span class="chip"></span><span class="lbl"></span><span class="chev" aria-hidden="true">&#9662;</span></button><ul class="pop" role="listbox" aria-label="MT5 chart scheme" hidden></ul>`;
   const btn = sel.querySelector("button"), pop = sel.querySelector(".pop"), lbl = sel.querySelector(".lbl"), chip = sel.querySelector(".chip");
-  const paintTrigger = () => { const p = HubPresets[cur]; lbl.textContent = p.label; chip.style.background = p.bg; };
+  const paintTrigger = () => { lbl.textContent = labelOf(cur); chip.style.background = colourOf(cur); };
   let hl = 0;
   const opts = () => [...pop.querySelectorAll('[role="option"]')];
   const paintHl = () => { opts().forEach((o, n) => { o.classList.toggle("hl", n === hl); if (n === hl) { o.id = "psel-hl"; btn.setAttribute("aria-activedescendant", "psel-hl"); } }); };
   const open = () => { pop.hidden = false; btn.setAttribute("aria-expanded", "true"); const flat = opts(); hl = flat.findIndex((o) => o.dataset.key === cur); if (hl < 0) hl = 0; paintHl(); flat[hl] && flat[hl].scrollIntoView({ block: "nearest" }); };
   const close = (refocus) => { pop.hidden = true; btn.setAttribute("aria-expanded", "false"); if (refocus) btn.focus(); };
   const choose = (k) => { cur = k; paintTrigger(); close(true);
-    HubSettingsSave({ ...HubSettingsLoad(), preset: k, overrides: {} }); themeChanged(); };
-  GROUPS.forEach(([mode, title]) => {
-    const group = entries.filter(([, p]) => p.mode === mode); if (!group.length) return;
-    const h = document.createElement("li"); h.className = "grp"; h.textContent = title; h.setAttribute("role", "presentation"); pop.appendChild(h);
-    group.forEach(([k, p]) => {
-      const li = document.createElement("li"); li.setAttribute("role", "option"); li.dataset.key = k;
-      li.setAttribute("aria-selected", String(k === cur));
-      const c = document.createElement("span"); c.className = "chip"; c.style.background = p.bg;
-      li.append(c, document.createTextNode(p.label));
-      li.onclick = () => choose(k);
-      li.onmousemove = () => { const n = opts().indexOf(li); if (n !== hl) { hl = n; paintHl(); } };
-      pop.appendChild(li);
-    });
+    HubSettingsSave({ ...HubSettingsLoad(), chartPreset: k }); themeChanged(); };
+  chartOpts.forEach((k) => {
+    const li = document.createElement("li"); li.setAttribute("role", "option"); li.dataset.key = k;
+    li.setAttribute("aria-selected", String(k === cur));
+    const c = document.createElement("span"); c.className = "chip"; c.style.background = colourOf(k);
+    li.append(c, document.createTextNode(labelOf(k)));
+    li.onclick = () => choose(k);
+    li.onmousemove = () => { const n = opts().indexOf(li); if (n !== hl) { hl = n; paintHl(); } };
+    pop.appendChild(li);
   });
   paintTrigger();
   btn.onclick = () => (pop.hidden ? open() : close(true));
@@ -536,7 +549,7 @@ function renderSettings() {
       // theme's own value stays in force while the input is empty.
       const canHex = /^#[0-9a-fA-F]{6}$/.test(t[key] || "");
       const l = document.createElement("label"), i = document.createElement("input");
-      i.type = "color"; i.value = canHex ? t[key] : "#000000"; if (!canHex) i.dataset.unset = "1";
+      i.type = "color"; if (canHex) i.value = t[key]; else i.dataset.unset = "1";
       l.append(label, i); x.appendChild(l);
       i.oninput = () => { const cur = HubSettingsLoad(); cur.overrides[key] = i.value; HubSettingsSave(cur); HubThemeApply();
         const w = $("frame").contentWindow; if (w) w.postMessage({ cmd: "theme" }, location.origin); }; });

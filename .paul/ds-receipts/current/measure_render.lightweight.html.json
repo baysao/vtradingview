@@ -1,20 +1,20 @@
 {
  "gate": "measure_render",
  "page": "lightweight.html",
- "base": "http://127.0.0.1:18376",
+ "base": "http://127.0.0.1:18780",
  "result": "fail",
- "ts": 1796138342.4802294,
+ "ts": 1796192388.683784,
  "stamp": {
-  "port": 18376,
-  "commit": "aa493ce",
+  "port": null,
+  "commit": "eb41e78",
   "static_sha": "00fc930e5e39dd7f820906d02805ebc891c2e8f2a28cc6a903e7e31cb100ee0f",
-  "started": "2026-12-01T15:19:02Z"
+  "started": "2026-12-02T06:19:48Z"
  },
  "counts": {
   "pass": false,
   "h1count": 0,
   "h1box": null,
   "bodyHeight": 720,
-  "shotBytes": 70273
+  "shotBytes": 66099
  }
 }

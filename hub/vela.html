@@ -1,5 +1,10 @@
 <!doctype html>
 <html><head><meta charset="utf-8"><title>VTradingView - Vela engine</title>
+<link rel="icon" href="brand/favicon.ico" sizes="32x32">
+<link rel="icon" type="image/png" sizes="16x16" href="brand/favicon-16x16.png">
+<link rel="icon" type="image/png" sizes="32x32" href="brand/favicon-32x32.png">
+<link rel="apple-touch-icon" href="brand/apple-touch-icon.png">
+<link rel="manifest" href="brand/site.webmanifest">
 <style>
   html,body{margin:0;height:100%;background:#0f161d;color:#d6dee5;font:13px system-ui,Segoe UI,sans-serif}
   #top{display:flex;gap:8px;align-items:center;padding:6px 8px;border-bottom:1px solid #26333f;height:31px;box-sizing:border-box}
@@ -112,11 +117,12 @@ function guardCandleColours(chart) {
   chart.hubGuarded = true;
   try { chart.renderer.setSettingsVisibility({ hidden: CANDLE_COLOUR_ROWS }); } catch (e) { console.warn("settings rows", e); }
   // Vela's "Reset defaults" must not pull the candles away from the hub's colours.
-  try { chart.renderer.onConfigChanged(() => { const c = chart.renderer.getConfig().candles; if (c && (c.upColor !== HubTheme.up || c.downColor !== HubTheme.down)) colorChart(chart); }); } catch (e) { console.warn("config guard", e); }
+  try { chart.renderer.onConfigChanged(() => { if (chart.hubApplying) return; const c = chart.renderer.getConfig().candles; if (c && (c.upColor !== HubTheme.up || c.downColor !== HubTheme.down)) colorChart(chart); }); } catch (e) { console.warn("config guard", e); }
 }
 function colorChart(chart) {
   const t = HubTheme;
   guardCandleColours(chart);
+  chart.hubApplying = true;
   try {
     chart.renderer.applyConfig({
       layout: { background: t.bg, textColor: t.text, fontFamily: t.font },
@@ -133,6 +139,7 @@ function colorChart(chart) {
       trades: { longColor: t.up, shortColor: t.down },
     });
   } catch (e) { console.warn("theme config", e); }
+  chart.hubApplying = false;
   try { // built-in volume keeps its own colours: recolour it only if it is on the chart
     if (chart.presentNativeIndicators().includes("volume")) chart.addNativeIndicator("volume").setInputs({ upColor: t.up + "6b", downColor: t.down + "6b" });
   } catch (e) { console.warn("volume colours", e); }
@@ -159,6 +166,19 @@ function build(layout) {
     // Pine Script runs in its own worker per chart (PineTS via @luxalgo/vela-pinets), so heavy scripts never freeze the chart.
     engines: { pine: () => new HubPineEngine() },
   });
+  // Brand mark: the workspace paints Vela's own "V" attribution in the chart corner; hide it and
+  // mount the site logo in the same spot (theme-following, swap happens in theme.js).
+  try {
+    const style = document.createElement("style");
+    // The workspace paints its own V wordmark anchor (z-index 11) in each cell; the renderer's
+        // own anchor is already display:none. Hide the workspace one, keep the site logo only.
+        style.textContent = ".vela-cell > a.vela-attribution { display: none !important }";
+    document.head.appendChild(style);
+    const mark = document.createElement("img");
+    mark.src = window.HubLogoLockup || "brand/logo-dark.png"; mark.alt = ""; mark.dataset.hubLogo = "lockup";
+    Object.assign(mark.style, { position: "absolute", left: "calc(var(--vela-toolbar-gutter, 0px) + 12px)", bottom: "calc(var(--vela-bottom-gutter, 42px) + 10px)", width: "52px", height: "auto", zIndex: "11", pointerEvents: "none", opacity: ".8" });
+    document.body.appendChild(mark);
+  } catch (e) { console.warn("brand mark", e); }
   // Floating favourites bar for starred drawing tools (drawing_favbar.js).
   try { VTradingViewFavBar.mount(ws, host); } catch (e) { console.warn("favourites bar", e); }
   try { VTradingViewAutoFit.mount(ws); } catch (e) { console.warn("order-flow auto fit", e); }

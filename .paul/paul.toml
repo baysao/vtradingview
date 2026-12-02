@@ -17,13 +17,11 @@ phases = 3
 [phase]
 number = 14
 name = "MT5 chart color schemes"
-status = "planning"
-plans_completed = 0
+status = "complete"
+plans_completed = 2
 
 [loop]
 position = "IDLE"
-plan = "14-01"
-plan_path = "phases/14-mt5-chart-schemes/14-01-PLAN.md"
 # The hold pair below is NOT this loop's hold: it is phase 09's owner host session
 # (DEBT-047, blocking phase-09-exit). Clear it when the observation records land in
 # 09-03-SUMMARY.md.
@@ -34,5 +32,5 @@ hold_reason = "Owner runs the manager install on 103.93.92.204, one `cloudflared
 groom = true
 
 [stats]
-total_plans = 36
-last_activity = "2026-12-01T19:15:00+07:00"
+total_plans = 37
+last_activity = "2026-12-02T14:05:00+07:00"

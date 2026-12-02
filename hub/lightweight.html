@@ -1,5 +1,10 @@
 <!doctype html>
 <html><head><meta charset="utf-8"><title>VTradingView - Lightweight Charts engine</title>
+<link rel="icon" href="brand/favicon.ico" sizes="32x32">
+<link rel="icon" type="image/png" sizes="16x16" href="brand/favicon-16x16.png">
+<link rel="icon" type="image/png" sizes="32x32" href="brand/favicon-32x32.png">
+<link rel="apple-touch-icon" href="brand/apple-touch-icon.png">
+<link rel="manifest" href="brand/site.webmanifest">
 <style>
   html,body{margin:0;height:100%;background:#0f161d;color:#d6dee5;font:13px system-ui,Segoe UI,sans-serif}
   #bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 8px;border-bottom:1px solid #26333f}
@@ -38,10 +43,17 @@ const LC = LightweightCharts, LD = LightweightChartsDrawing;
 const host = document.getElementById("chart");
 const placeChart = () => { host.style.top = document.getElementById("bar").offsetHeight + "px"; };
 placeChart(); window.addEventListener("resize", placeChart);
+// Site brand mark, bottom-left of the chart (theme-following; theme.js swaps the src).
+(() => {
+  const img = document.createElement("img");
+  img.src = window.HubLogoLockup || "brand/logo-dark.png"; img.alt = ""; img.dataset.hubLogo = "lockup";
+  Object.assign(img.style, { position: "absolute", left: "10px", bottom: "42px", width: "52px", height: "auto", zIndex: "5", pointerEvents: "none", opacity: ".8" });
+  document.body.appendChild(img);
+})();
 
 const chart = LC.createChart(host, {
   autoSize: true,
-  layout: { background: { color: HubTheme.bg }, textColor: HubTheme.dim, fontFamily: HubTheme.font, panes: { separatorColor: HubTheme.line, separatorHoverColor: HubTheme.accent, enableResize: true } },
+  layout: { background: { color: HubTheme.bg }, textColor: HubTheme.dim, fontFamily: HubTheme.font, attributionLogo: false, panes: { separatorColor: HubTheme.line, separatorHoverColor: HubTheme.accent, enableResize: true } },
   grid: { vertLines: { color: HubTheme.grid }, horzLines: { color: HubTheme.grid } },
   rightPriceScale: { borderColor: HubTheme.line },
   timeScale: { timeVisible: true, secondsVisible: false, rightOffset: 8 },

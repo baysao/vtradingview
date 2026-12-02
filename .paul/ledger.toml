@@ -764,3 +764,13 @@ action = "deploy"
 phase = 14
 plan = "14-01"
 at = "2026-12-01T19:15:00+07:00"
+[[entry]]
+action = "apply"
+phase = 14
+plan = "14-02"
+at = "2026-12-02T13:20:00+07:00"
+[[entry]]
+action = "unify"
+phase = 14
+plan = "14-02"
+at = "2026-12-02T14:05:00+07:00"
