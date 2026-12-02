@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Re-run symbols-seed on an interval. A failed refresh is logged and the previous sets stay in place
+# Re-run symbols-seed and symbols-refresh on an interval. A failed refresh is logged and the previous sets stay in place
 # (symbols-seed refuses empty input and only RENAMEs a complete staging set over the old one).
 #
 #   mise run symbols:loop              # every 3600 s
@@ -13,6 +13,11 @@ while true; do
     echo "symbols-loop: $(date -u +%FT%TZ) refreshed"
   else
     echo "symbols-loop: $(date -u +%FT%TZ) refresh failed, previous sets kept" >&2
+  fi
+  if bash "$ROOT/mise-tasks/symbols-refresh"; then
+    echo "symbols-loop: $(date -u +%FT%TZ) api sources refreshed"
+  else
+    echo "symbols-loop: $(date -u +%FT%TZ) api source refresh failed in part, previous sets kept" >&2
   fi
   sleep "$INTERVAL"
 done
