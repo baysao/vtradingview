@@ -3,7 +3,7 @@
 # symbol names. A write builds symbols:{source}:staging and RENAMEs it into place, so a reader sees
 # the old set or the new one, never a partial one. Empty input is refused: it never clears a set.
 #
-#   mise run symbols-seed            # every source this task knows (fireant, biquote)
+#   mise run symbols-seed            # every source this task knows (mxv, biquote, binance)
 #   REDIS_URL=redis://127.0.0.1:16379 bash mise-tasks/symbols-seed
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -31,8 +31,9 @@ replace_set() {
   echo "symbols-seed: $source: $(rc SCARD "$key") member(s)"
 }
 
-# FireAnt: the 29 base commodity chains (the poller's CHAIN_TABLE codes).
-grep -E '^\s*code: "' "$ROOT/crates/sync-fireant/src/mxv/mapping.rs" | sed -E 's/.*code: "([^"]+)".*/\1/' | replace_set fireant
+# MXV (FireAnt commodities): the 29 base chains (the poller's CHAIN_TABLE codes). The full FireAnt
+# instrument list is symbols:fireant, loaded separately (it needs the account, not this repo).
+grep -E '^\s*code: "' "$ROOT/crates/sync-fireant/src/mxv/mapping.rs" | sed -E 's/.*code: "([^"]+)".*/\1/' | replace_set mxv
 
 # Biquote: the first column of the bundled catalog (symbol, name, exchange, type, digits, currency).
 CATALOG="$ROOT/crates/hub-core/src/feeds/biquote_catalog.json"
@@ -46,8 +47,8 @@ fi
 sed -n '/pub const BINANCE_CRYPTO/,/^];/p' "$ROOT/crates/hub-types/src/market.rs" | grep -oE '\("[A-Z0-9]+"' | tr -d '("' | replace_set binance
 
 # Poll caps: a cap is created at 0 (poll nothing) only when missing, so a live cap is never overwritten.
-for src in biquote binance bybit deriv; do
+for src in mxv biquote binance bybit deriv dnse fireant; do
   rc SETNX "symbols:limit:$src" 0 >/dev/null
 done
-echo "symbols-seed: caps ensured (existing values kept): $(rc MGET symbols:limit:biquote symbols:limit:binance symbols:limit:bybit symbols:limit:deriv | tr '
+echo "symbols-seed: caps ensured (existing values kept): $(rc MGET symbols:limit:biquote symbols:limit:binance symbols:limit:bybit symbols:limit:deriv symbols:limit:dnse symbols:limit:fireant | tr '
 ' ' ')"

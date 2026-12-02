@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Standard layout for one source (FireAnt is the reference). Reads TSV rows `symbol<TAB>exchange<TAB>kind`
+# on stdin and writes, in one pipelined batch:
+#   symbols:meta:{source}:{SYMBOL}            HASH  exchange, kind
+#   symbols:group:{source}:{EXCHANGE}:{KIND}  SET   members (built in :staging, then RENAMEd)
+# The full set symbols:{source} and its cap symbols:limit:{source} are written by symbols-seed or the owner.
+#   bash mise-tasks/symbols-meta <source> < rows.tsv
+#   REDIS_CLI=... (defaults to redis-cli on PATH)
+set -euo pipefail
+SRC="${1:?usage: symbols-meta <source> < rows.tsv}"
+case "$SRC" in *[!a-z0-9-]*|'') echo "symbols-meta: source must be lowercase letters, digits or '-'" >&2; exit 2 ;; esac
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REDIS_URL="${REDIS_URL:-redis://127.0.0.1:6379}"
+REDIS_CLI="${REDIS_CLI:-redis-cli}"
+PYPROG="$(mktemp)"
+trap 'rm -f "$PYPROG"' EXIT
+cat > "$PYPROG" <<'PY'
+import re, sys, collections
+src = sys.argv[1]
+rows = []
+for line in sys.stdin:
+    parts = line.rstrip("\n").split("\t")
+    if len(parts) != 3 or not parts[0]:
+        continue
+    sym, ex, kind = parts
+    # Same ticker characters as the set members (biquote, bybit and deriv names use _ . -).
+    if not re.fullmatch(r"[A-Za-z0-9_.\-]+", sym):
+        continue
+    rows.append((sym.upper(), ex.upper(), kind.lower()))
+if not rows:
+    sys.exit("symbols-meta: no valid rows; nothing written")
+out = bytearray()
+def cmd(*args):
+    b = [str(a).encode() for a in args]
+    out.extend(b"*%d\r\n" % len(b))
+    for x in b:
+        out.extend(b"$%d\r\n%s\r\n" % (len(x), x))
+groups = collections.defaultdict(list)
+for sym, ex, kind in rows:
+    cmd("HSET", f"symbols:meta:{src}:{sym}", "exchange", ex, "kind", kind)
+    groups[f"{ex}:{kind}"].append(sym)
+for g, members in sorted(groups.items()):
+    key = f"symbols:group:{src}:{g}"
+    cmd("DEL", key + ":staging")
+    for i in range(0, len(members), 500):
+        cmd("SADD", key + ":staging", *members[i:i + 500])
+    cmd("RENAME", key + ":staging", key)
+sys.stdout.buffer.write(out)
+sys.stderr.write(f"symbols-meta: {src}: {len(rows)} symbol(s), {len(groups)} group(s)\n")
+PY
+python3 "$PYPROG" "$SRC" | "$REDIS_CLI" -u "$REDIS_URL" --pipe
