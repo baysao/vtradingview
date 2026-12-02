@@ -21,6 +21,7 @@ min_version = "2024.11.0"
 # (kept global in ~/.config/mise so every project shares it); the version pin below matches it.
 "github:redis-windows/redis-windows" = { version = "8.12.0", os = ["windows"], asset_pattern = "Redis-*-Windows-x64-msys2.zip" }
 redis = { version = "latest", os = ["linux", "macos"] }
+"github:jqlang/jq" = "jq-1.8.2"
 
 # pgsqlite (the dev database, D-011): pinned to the baysao fork's v0.0.22 release per OS.
 # The github backend maps the tag's asset names; `bin` renames the unpacked binary so
