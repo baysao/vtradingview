@@ -30,7 +30,7 @@ pub const FORMING_GAP_MS: i64 = 1000;
 pub const DAILY_EVERY: Duration = Duration::from_secs(6 * 3600);
 /// Intraday REST pass (M5, M15, H1): every cycle, the window of each timeframe, for every symbol.
 pub const INTRADAY_EVERY: Duration = Duration::from_secs(300);
-pub const INTRADAY: [(&str, i64); 3] = [("M5", 3), ("M15", 7), ("H1", 30)];
+pub const INTRADAY: [(&str, i64); 4] = [("M5", 3), ("M15", 7), ("M30", 14), ("H1", 30)];
 /// Trading days refreshed each pass.
 pub const REFRESH_WINDOW_DAYS: i64 = 10;
 
@@ -236,6 +236,7 @@ pub async fn refresh_intraday(
     let dur = match tf {
         "M5" => 300,
         "M15" => 900,
+        "M30" => 1800,
         "H1" => 3600,
         _ => return 0,
     };
@@ -256,6 +257,16 @@ pub async fn refresh_intraday(
                         Err(e) => eprintln!("sync-dnse: {tf} write failed for {symbol}: {e}"),
                     }
                 }
+                // The provider has no 4H: build it from these H1 bars on UTC 4-hour boundaries.
+                if tf == "H1" {
+                    for h4 in h4_from_h1(&bars) {
+                        let complete = h4.ts + 14_400 <= now;
+                        match upsert_live(conn, "H4", symbol, &h4, complete).await {
+                            Ok(_) => written += 1,
+                            Err(e) => eprintln!("sync-dnse: H4 write failed for {symbol}: {e}"),
+                        }
+                    }
+                }
             }
             Err(e) => {
                 if e.contains("429") {
@@ -266,4 +277,52 @@ pub async fn refresh_intraday(
         }
     }
     written
+}
+
+/// 4-hour bars from ascending H1 bars: bucket start on a UTC 4-hour boundary, open of the first
+/// H1, high and low across the bucket, close of the last H1, summed volume.
+pub fn h4_from_h1(h1: &[crate::rest::Bar]) -> Vec<crate::rest::Bar> {
+    const H4: i64 = 14_400;
+    let mut out: Vec<crate::rest::Bar> = Vec::new();
+    for b in h1 {
+        let start = b.ts - b.ts.rem_euclid(H4);
+        match out.last_mut() {
+            Some(cur) if cur.ts == start => {
+                cur.h = cur.h.max(b.h);
+                cur.l = cur.l.min(b.l);
+                cur.c = b.c;
+                cur.v += b.v;
+            }
+            _ => out.push(crate::rest::Bar { ts: start, o: b.o, h: b.h, l: b.l, c: b.c, v: b.v }),
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod h4_tests {
+    use super::h4_from_h1;
+    use crate::rest::Bar;
+
+    fn h1(ts: i64, o: f64, h: f64, l: f64, c: f64, v: f64) -> Bar {
+        Bar { ts, o, h, l, c, v }
+    }
+
+    #[test]
+    fn four_h1_bars_make_one_h4_on_a_utc_boundary() {
+        // 2026-12-03 00:00 UTC is a 4-hour boundary (epoch divisible by 14400).
+        let base = 1_796_169_600;
+        assert_eq!(base % 14_400, 0);
+        let bars = vec![
+            h1(base, 10.0, 11.0, 9.0, 10.5, 1.0),
+            h1(base + 3600, 10.5, 12.0, 10.0, 11.5, 2.0),
+            h1(base + 7200, 11.5, 11.8, 8.5, 9.0, 3.0),
+            h1(base + 10800, 9.0, 9.5, 8.8, 9.2, 4.0),
+            h1(base + 14400, 9.2, 9.9, 9.1, 9.8, 5.0),
+        ];
+        let h4 = h4_from_h1(&bars);
+        assert_eq!(h4.len(), 2);
+        assert_eq!((h4[0].ts, h4[0].o, h4[0].h, h4[0].l, h4[0].c, h4[0].v), (base, 10.0, 12.0, 8.5, 9.2, 10.0));
+        assert_eq!((h4[1].ts, h4[1].o, h4[1].c, h4[1].v), (base + 14400, 9.2, 9.8, 5.0));
+    }
 }
