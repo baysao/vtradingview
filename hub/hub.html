@@ -415,9 +415,12 @@ async function restartChart() {
   } catch (e) { msg.textContent = "Chart server not answering: run start.bat (Windows) or start.sh"; }
   b.disabled = false; setTimeout(() => { msg.textContent = ""; }, 15000);
 }
-function loadEngine() {
+// Multi-pane layout survives a reload: curLayout is the layout in use, pendingLayout is restored on "loaded".
+let curLayout = "", pendingLayout = "";
+function loadEngine(keepLayout = "") {
   cover(st.ticker);
-  LB.layout.set(LAYOUT_ITEMS, "");  // a freshly loaded engine starts with one chart
+  // A fresh engine starts with one chart; a multi-pane switch reloads and puts its layout back.
+  pendingLayout = keepLayout; curLayout = keepLayout; LB.layout.set(LAYOUT_ITEMS, keepLayout);
   reapply = true; liveIds = {};
   $("frame").src = `${st.engine}.html?symbol=${encodeURIComponent(st.ticker)}&tf=${st.tf}&source=${encodeURIComponent(st.broker)}&embed=1`;
 }
@@ -426,6 +429,7 @@ function push() {
   save(); paint();
   const w = $("frame").contentWindow;
   cover(st.ticker);
+  if (curLayout) { loadEngine(curLayout); return; }  // Vela only moves its active pane in place; reload to move every pane
   if (w && w.labChart && w.labChart.setMarket) w.postMessage({ cmd: "set", symbol: st.ticker, tf: st.tf }, location.origin);
   else loadEngine();
 }
@@ -528,6 +532,7 @@ window.addEventListener("message", (e) => {
     if (e.data.symbol !== pending) return;
     if (e.data.error) { $("coverText").textContent = `${pending}: ${e.data.error}. Trying again by itself; or press Restart chart below.`; retryLoad(); return; }
     pending = null; clearTimeout(coverTimer); clearTimeout(coverRetry); $("cover").hidden = true;
+    if (pendingLayout) { const lw = $("frame").contentWindow; if (lw) lw.postMessage({ cmd: "layout", layout: pendingLayout }, location.origin); pendingLayout = ""; }
     if (reapply) { reapply = false; reapplyAll(); for (const k in CAT) if (k.startsWith("vela:")) delete CAT[k]; indChanged(); }  // a fresh engine: put the saved indicators back
     return;
   }
@@ -668,7 +673,7 @@ document.querySelectorAll("#rail button").forEach((b) => (b.onclick = () => {
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("indDlg") && !$("indDlg").hidden) { closeIndDlg(); return; } if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); openIndDlg(); } });
 
 // Layout (Vela only): the engine rebuilds its grid on the current market.
-LB.layout.onPick((v) => { const w = $("frame").contentWindow; if (w) w.postMessage({ cmd: "layout", layout: v }, location.origin); });
+LB.layout.onPick((v) => { curLayout = v; const w = $("frame").contentWindow; if (w) w.postMessage({ cmd: "layout", layout: v }, location.origin); });
 
 // UTC clock in the status bar (all market times in this project are UTC).
 setInterval(() => { $("clock").textContent = new Date().toISOString().slice(11, 19) + " UTC"; }, 1000);
