@@ -250,6 +250,8 @@ pub async fn refresh_intraday(
         match fetch_ohlc(http, account, symbol, tf, "STOCK", from, now).await {
             Ok(bars) => {
                 let now = now_secs();
+                // Diagnostic: every symbol's count, so a silent empty fetch shows up in the log.
+                eprintln!("sync-dnse: {tf} {symbol} fetched {} bar(s)", bars.len());
                 for bar in &bars {
                     let complete = bar.ts + dur <= now;
                     match upsert_live(conn, tf, symbol, bar, complete).await {
