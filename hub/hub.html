@@ -493,7 +493,8 @@ function chip(text, count, on, fn, key) {
   return b;
 }
 function toggleFilter(type, v) { const a = filt[type]; filt[type] = a.includes(v) ? a.filter((x) => x !== v) : [...a, v]; search(); }
-function clearChip() { const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = "Clear filters"; b.onmousedown = (e) => { e.preventDefault(); filt = { groups: [], exchanges: [], brokers: [] }; search(); }; return b; }
+function clearChip() { const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = "Clear filters"; b.dataset.key = "clear"; b.onmousedown = (e) => { e.preventDefault(); filt = { groups: [], exchanges: [], brokers: [] }; search(); };
+  b.onclick = (e) => { if (e.detail === 0) { filt = { groups: [], exchanges: [], brokers: [] }; search(); } }; return b; }
 function stateLine(html) { const d = document.createElement("div"); d.className = "state"; d.innerHTML = html; return d; }
 function placeList() { const r = $("q").getBoundingClientRect(); $("list").style.left = r.left + "px"; }
 // Rebuilding the list removes the focused chip; keep focus on the same chip (by key) and ignore that focus loss.
@@ -502,7 +503,7 @@ function search() {
   const L = $("list"), keep = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.key : null;
   listBusy = true;
   try { searchRender(L); } finally { listBusy = false; }
-  if (keep) { const again = L.querySelector('[data-key="' + keep + '"]'); if (again) again.focus(); }
+  if (keep) { const again = L.querySelector('[data-key="' + keep + '"]') || (keep === "clear" ? L.querySelector(".sfilters .chip") : null); if (again) again.focus(); }
 }
 function searchRender(L) {
   L.hidden = false; L.innerHTML = ""; hits = []; hi = 0;
@@ -523,7 +524,9 @@ function searchRender(L) {
   const rows = SearchLogic.applyFilters(ranked, filt);
   if (!rows.length) {
     L.appendChild(stateLine('No symbol matches. <button type="button" class="chip" id="symClear">Clear filters</button>'));
+    $("symClear").dataset.key = "clear";
     $("symClear").onmousedown = (e) => { e.preventDefault(); filt = { groups: [], exchanges: [], brokers: [] }; search(); };
+    $("symClear").onclick = (e) => { if (e.detail === 0) { filt = { groups: [], exchanges: [], brokers: [] }; search(); } };
     return placeList();
   }
   hits = rows.slice(0, 150);
