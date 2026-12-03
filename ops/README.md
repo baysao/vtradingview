@@ -235,3 +235,11 @@ must be public before launch. Keep the repo public; a private repo breaks the li
 - DEBT-021: the public repository URL filled into `hub/notices.html` (DEBT-018's prerequisite
   domain work makes the URL real).
 - Q2 (data redistribution terms), Q3 (trademark): read before announcing.
+
+## Hub page changes need a vtv.service restart
+
+The hub's pages (`hub/*.html`) are served with a Content-Security-Policy that lists a `sha256` hash for each inline `<script>` block. The CSP hashes are computed when the process starts, not per request. So after any change to a page's inline script, restart the service before or right after the files are in place:
+
+    sudo systemctl restart vtv.service
+
+Without the restart the browser blocks the changed inline script, and the hub never initialises. Check the live page afterwards: the hub must reach `st` (the hub's state object) and show no CSP errors from our own scripts.
