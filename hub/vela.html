@@ -24,6 +24,7 @@
 <!-- sync.js first: the Storage wrapper must be in place before this page's first write. -->
 <script src="sync.js"></script>
 <script src="vela.bundle.js"></script>
+<script src="vela-pinets.global.min.js"></script>
 <script src="theme.js"></script>
 <script src="lab.js"></script>
 <script src="ttfc.js" data-engine="vela"></script>
@@ -104,7 +105,7 @@ const provider = {
 let ws;
 let resetVelaView = false;  // set by a hub switch; the next history:complete resets the view
 // A Pine barcolor() repaints candle bodies over the user's colours. The hub's setting wins unless "Let indicators recolour candles" is on.
-class HubPineEngine extends VelaLab.PineWorkerEngine {
+class HubPineEngine extends VelaPinets.PineWorkerEngine {
   execute(req, handlers) {
     const h = Object.create(handlers);
     h.onModel = (model) => { if (!HubSettingsLoad().indicatorBars && model && model.barColors) model = { ...model, barColors: undefined }; handlers.onModel(model); };
