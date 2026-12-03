@@ -99,3 +99,9 @@ Deploy (needs approval), then the owner checkpoint (Task 5), then the browser AC
 - 4-chart layout on Bybit BTCUSDT: no chart data warning in the console (only Google's sign-in notice).
 - Open: after the 4-chart layout, switching broker in the list did not update the chart frame (frame stayed on the Bybit symbol). Not yet checked whether this predates 0.3.23.
 - The original "data fetch failed ... <!DOCTYPE" log line is not reproduced on the current build.
+
+## vtv 0.3.24 and 0.3.25 (multi-pane broker switch; served commit 6e7efba)
+- Cause: the hub's chart frame changes one market in place. In a multi-pane layout only the active pane moved, so the other panes kept the old symbol.
+- Fix: a broker or symbol switch in a multi-pane layout reloads the chart and restores the layout. 0.3.25 resends the layout command every 0.5 s (up to 10 tries) until the chart's selector matches, because a single resend was sometimes dropped.
+- Live check on 6e7efba: 4 charts on Deriv, switch to Bybit, then back to Deriv. Both settle at 4 panes showing the chosen symbol, layout 4. The first reading after each switch is one pane while the chart reloads.
+- Build: justrust zigbuild (1.7 s, 270 cached units). Earlier deploys used cargo zigbuild directly; the code is the same.
