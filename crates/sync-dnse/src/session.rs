@@ -28,6 +28,9 @@ pub const PING_EVERY: Duration = Duration::from_secs(25);
 pub const FORMING_GAP_MS: i64 = 1000;
 /// Daily refresh period.
 pub const DAILY_EVERY: Duration = Duration::from_secs(6 * 3600);
+/// Intraday REST pass (M5, M15, H1): every cycle, the window of each timeframe, for every symbol.
+pub const INTRADAY_EVERY: Duration = Duration::from_secs(300);
+pub const INTRADAY: [(&str, i64); 3] = [("M5", 3), ("M15", 7), ("H1", 30)];
 /// Trading days refreshed each pass.
 pub const REFRESH_WINDOW_DAYS: i64 = 10;
 
@@ -212,6 +215,53 @@ pub async fn refresh_daily(
                     bucket.on_rate_limited(now_secs());
                 }
                 eprintln!("sync-dnse: D1 refresh failed for {symbol}: {e}");
+            }
+        }
+    }
+    written
+}
+
+/// REST refresh of one intraday timeframe over the last `window_days` for every symbol (the stream
+/// cannot carry these: DNSE caps a normal user at 200 channels, and M1 alone uses them all).
+/// Returns bars written. Bars are upserted through the same tail rule as the live feed.
+pub async fn refresh_intraday(
+    http: &reqwest::Client,
+    account: &Account,
+    symbols: &[String],
+    conn: &mut ConnectionManager,
+    bucket: &mut Bucket,
+    tf: &str,
+    window_days: i64,
+) -> usize {
+    let dur = match tf {
+        "M5" => 300,
+        "M15" => 900,
+        "H1" => 3600,
+        _ => return 0,
+    };
+    let mut written = 0usize;
+    let now = now_secs();
+    let from = now - window_days * 86_400;
+    for symbol in symbols {
+        while !bucket.try_take(now_secs()) {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+        match fetch_ohlc(http, account, symbol, tf, "STOCK", from, now).await {
+            Ok(bars) => {
+                let now = now_secs();
+                for bar in &bars {
+                    let complete = bar.ts + dur <= now;
+                    match upsert_live(conn, tf, symbol, bar, complete).await {
+                        Ok(_) => written += 1,
+                        Err(e) => eprintln!("sync-dnse: {tf} write failed for {symbol}: {e}"),
+                    }
+                }
+            }
+            Err(e) => {
+                if e.contains("429") {
+                    bucket.on_rate_limited(now_secs());
+                }
+                eprintln!("sync-dnse: {tf} refresh failed for {symbol}: {e}");
             }
         }
     }

@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use sync_dnse::catalog;
 use sync_dnse::config::parse_accounts;
-use sync_dnse::session::{backfill_gap, refresh_daily, run_session, SessionEnd, DAILY_EVERY};
+use sync_dnse::session::{backfill_gap, refresh_daily, refresh_intraday, run_session, SessionEnd, DAILY_EVERY, INTRADAY, INTRADAY_EVERY};
 use sync_dnse::subscriptions::{Bucket, Throttle};
 
 const MAX_BACKOFF_SECS: u64 = 60;
@@ -85,6 +85,28 @@ async fn main() -> ExitCode {
             let n = refresh_daily(&daily_http, &daily_account, &daily_symbols, &mut daily_conn, &mut bucket).await;
             eprintln!("sync-dnse: D1 pass wrote {n} bars");
             tokio::time::sleep(DAILY_EVERY).await;
+        }
+    });
+
+    // Intraday pass: M5, M15 and H1 over REST, every INTRADAY_EVERY, for the catalog's symbols.
+    let intra_http = http.clone();
+    let intra_account = Arc::clone(&account);
+    let mut intra_conn = conn.clone();
+    tokio::spawn(async move {
+        let mut bucket = Bucket::new(2.0, 2.0, chrono::Utc::now().timestamp());
+        loop {
+            let intra_symbols = match catalog::load(&mut intra_conn).await {
+                Ok(v) => v,
+                Err(e) => {
+                    eprintln!("sync-dnse: catalog read failed for the intraday pass ({e}); skipping it");
+                    Vec::new()
+                }
+            };
+            for (tf, days) in INTRADAY {
+                let n = refresh_intraday(&intra_http, &intra_account, &intra_symbols, &mut intra_conn, &mut bucket, tf, days).await;
+                eprintln!("sync-dnse: {tf} pass wrote {n} bars");
+            }
+            tokio::time::sleep(INTRADAY_EVERY).await;
         }
     });
 
