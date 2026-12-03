@@ -105,3 +105,10 @@ Deploy (needs approval), then the owner checkpoint (Task 5), then the browser AC
 - Fix: a broker or symbol switch in a multi-pane layout reloads the chart and restores the layout. 0.3.25 resends the layout command every 0.5 s (up to 10 tries) until the chart's selector matches, because a single resend was sometimes dropped.
 - Live check on 6e7efba: 4 charts on Deriv, switch to Bybit, then back to Deriv. Both settle at 4 panes showing the chosen symbol, layout 4. The first reading after each switch is one pane while the chart reloads.
 - Build: justrust zigbuild (1.7 s, 270 cached units). Earlier deploys used cargo zigbuild directly; the code is the same.
+
+## vtv 0.3.26 to 0.3.28 (CSP and sign-in; served commit 4907d44)
+- 0.3.26 (commit 2454e27): CSP adds `manifest-src 'self'`; the sign-in stylesheet origin is allowed only when sign-in is on. Live: policy served with `manifest-src 'self'`; console clean except Google's FedCM notice.
+- 0.3.27 (commit dd280c9): One Tap opts into `use_fedcm_for_prompt`. Live: the Google `GSI_LOGGER` FedCM notice still shows.
+- 0.3.28 (commit 4907d44): One Tap prompt no longer passes a status callback. Live: the notice still shows; the callback is gone from the served file.
+- Trade-off: the "dismissed once this session" memory no longer gets set, so One Tap may show again in the same session. Not restored; owner decision.
+- Full hub-core suite: 203 passed (`justrust test -p hub-core`) with REDIS_TEST_URL set from the mise dev Redis (same local URL as REDIS_URL). The earlier single failure was an unset variable.
