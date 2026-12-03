@@ -27,36 +27,51 @@ window.LabFeed = (() => {
   const stats = { updates: 0, delays: [], exch: [], srcLag: [], lastAt: 0, firstBarAt: 0, errors: [], status: "" };
   window.labStats = stats;
 
-  // keepLastGood (15-12): the last full load per source|symbol|tf, held in memory for this page.
+  // keepLastGood (15-12): one shared series per symbol and timeframe, across sources. Each full load
+  // merges into it: a bar of the source just asked replaces the same time, every other time keeps what
+  // any source delivered earlier. A switch shows that series at once and the page keeps it for next time.
   const barsCache = new Map();
-  async function history(symbol, tf, toMs, limit = 1000, source) {
+  const mergeBars = (older, newer) => {
+    const m = new Map();
+    for (const b of older) m.set(b.time, b);
+    for (const b of newer) m.set(b.time, b);
+    return [...m.values()].sort((a, b) => a.time - b.time);
+  };
+  // One source's bars, as the server returns them. Throws on a bad answer; never merged.
+  async function sourceBars(symbol, tf, toMs, limit = 1000, source) {
     source = source || window.LabURLSource || window.srcOf(symbol) || "binance";
     // A bridge symbol's bars come through its bridge (07-03): source=mt5 alone stays the
     // D-009 Off feed, the `bridge` id is what routes the query to the owner's bridge.
     const entry = (window.LabSymbols || []).find((x) => x.ticker === symbol);
     const bridge = entry && entry.source === "mt5" && entry.bridge ? `&bridge=${encodeURIComponent(entry.bridge)}` : "";
     const u = `/api/bars?symbol=${encodeURIComponent(symbol)}&tf=${tf}&limit=${limit}&source=${source}${bridge}` + (toMs ? `&to=${Math.floor(toMs)}` : "");
+    const r = await fetch(u);
+    const j = await r.json();
+    if (!Array.isArray(j)) throw new Error(j.error || "history failed");
+    return j;
+  }
+  async function history(symbol, tf, toMs, limit = 1000, source) {
+    source = source || window.LabURLSource || window.srcOf(symbol) || "binance";
+    const key = `${symbol}|${tf}`;
     const say = (extra) => { if (window.LabEmbedded) setTimeout(() => window.parent.postMessage({ evt: "loaded", symbol, tf, ...extra }, location.origin), 120); };
-    const cacheKey = `${source}|${symbol}|${tf}`;
-    const fetchBars = async () => {
-      const r = await fetch(u);
-      const j = await r.json();
-      if (!Array.isArray(j)) throw new Error(j.error || "history failed");
-      if (!toMs && j.length) barsCache.set(cacheKey, j);
+    const refresh = async () => {
+      const j = await sourceBars(symbol, tf, toMs, limit, source);
+      if (!toMs && j.length) barsCache.set(key, mergeBars(barsCache.get(key) || [], j));
       return j;
     };
-    // keepLastGood: a combination loaded before is answered from memory at once; a fresh copy is
-    // fetched behind it and replaces the cache for the next switch.
-    if (!toMs && barsCache.has(cacheKey)) {
-      const hit = barsCache.get(cacheKey);
-      fetchBars().catch(() => {});
+    // A combination loaded before is answered from the shared series at once; a fresh copy is
+    // fetched behind it and merged in for the next switch.
+    if (!toMs && barsCache.has(key)) {
+      const hit = barsCache.get(key);
+      refresh().catch(() => {});
       say({ bars: hit.length, cached: true });
       return hit.slice(-limit);
     }
     try {
-      const j = await fetchBars();
-      say({ bars: j.length });  // VTradingView lifts its "Loading" cover only after the new ticker's candles arrived
-      return j; // time in epoch seconds
+      const j = await refresh();
+      const out = toMs ? j : (barsCache.get(key) || j).slice(-limit);
+      say({ bars: out.length });  // VTradingView lifts its "Loading" cover only after the new ticker's candles arrived
+      return out; // time in epoch seconds
     } catch (e) { say({ error: String(e.message || e) }); throw e; }
   }
 
@@ -148,7 +163,7 @@ window.LabFeed = (() => {
     hud(`updates/s ${ups}   |   last update ${age < 0 ? "-" : age + " ms ago"}   |   source->server ${stats.srcLag.length ? Math.round(med(stats.srcLag)) + " ms" : "-"}   |   server->screen ${Math.round(med(stats.delays))} ms` + (stats.status ? `   |   ${stats.status}` : ""));
   }, 5000);  // every 5 s: a 1 s status repaint cost about 5% of a core in the chart frame
 
-  return { history, live, stats };
+  return { history, sourceBars, live, stats };
 })();
 
 // Markets available without a login (Binance public feed). Forex and broker gold arrive with MT5.
@@ -214,7 +229,7 @@ window.keepLastGood = async (d) => {
   const sym = d.symbol, tf = d.tf || prevTf, src = d.source || prevSrc;
   if (sym === prevSym && tf === prevTf && src === prevSrc) return;
   try {
-    const bars = await LabFeed.history(sym, tf, undefined, 1000, src);
+    const bars = await LabFeed.sourceBars(sym, tf, undefined, 1000, src);  // this source's own answer, not the shared series
     if (!bars.length) throw new Error("no bars");
     window.LabURLSource = src;
     // Vela ignores a setMarket for the symbol and timeframe it already shows, so a source-only
