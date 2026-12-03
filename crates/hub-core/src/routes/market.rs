@@ -175,22 +175,100 @@ async fn bridge_symbol_entries(st: &AppState, user: Uuid) -> Vec<serde_json::Val
         .collect()
 }
 
+/// A Redis-synced source that joins the search bar. `groups` maps a Redis group set to the
+/// instrument group it shows under; a symbol in no group gets `default_group`.
+struct SyncedFeed {
+    wire: &'static str,
+    name: &'static str,
+    set: &'static str,
+    groups: &'static [(&'static str, &'static str)],
+    default_group: &'static str,
+}
+
+const SYNCED_FEEDS: [SyncedFeed; 3] = [
+    SyncedFeed {
+        wire: DNSE_WIRE,
+        name: "DNSE",
+        set: "symbols:dnse",
+        groups: &[],
+        default_group: "stock",
+    },
+    SyncedFeed {
+        wire: "fireant",
+        name: "FireAnt",
+        set: "symbols:fireant",
+        groups: &[],
+        default_group: "stock",
+    },
+    SyncedFeed {
+        wire: "bybit",
+        name: "Bybit",
+        set: "symbols:bybit",
+        groups: &[
+            ("symbols:group:bybit:BYBIT:linear", "bybit-perp"),
+            ("symbols:group:bybit:BYBIT:inverse", "bybit-perp"),
+            ("symbols:group:bybit:BYBIT:spot", "bybit-spot"),
+        ],
+        default_group: "bybit-perp",
+    },
+];
+
+/// The symbols of one synced feed with their instrument group, sorted. Empty when unreadable.
+async fn synced_items(layer: &crate::market::redis_bars::RedisBars, feed: &SyncedFeed) -> Vec<(String, String)> {
+    let mut conn = layer.conn.clone();
+    let members: Vec<String> = match redis::cmd("SMEMBERS").arg(feed.set).query_async(&mut conn).await {
+        Ok(m) => m,
+        Err(e) => {
+            tracing::warn!(target: "server", "{} catalog unreadable: {e}", feed.wire);
+            return Vec::new();
+        }
+    };
+    let mut group_of: HashMap<String, &str> = HashMap::new();
+    for (key, group) in feed.groups {
+        let ms: Vec<String> = redis::cmd("SMEMBERS")
+            .arg(*key)
+            .query_async(&mut conn)
+            .await
+            .unwrap_or_default();
+        for m in ms {
+            group_of.entry(m).or_insert(group);
+        }
+    }
+    let mut out: Vec<(String, String)> = members
+        .into_iter()
+        .map(|m| {
+            let g = group_of.get(&m).copied().unwrap_or(feed.default_group).to_string();
+            (m, g)
+        })
+        .collect();
+    out.sort();
+    out
+}
+
 pub async fn instruments(State(st): State<AppState>) -> Response {
     let Some(layer) = &st.redis_bars else {
         return json_ok(&*st.catalog.instruments());
     };
-    let names = dnse_names(layer).await;
-    if names.is_empty() {
+    let mut feeds = Vec::new();
+    for feed in SYNCED_FEEDS.iter() {
+        let items = synced_items(layer, feed).await;
+        if !items.is_empty() {
+            feeds.push((feed, items));
+        }
+    }
+    if feeds.is_empty() {
         return json_ok(&*st.catalog.instruments());
     }
-    // The search bar reads this list, so the synced DNSE set joins it here: a new broker chip,
-    // and one instrument per symbol (a symbol another feed already lists gains the DNSE variant).
+    // The search bar reads this list, so each synced set joins it here: a broker chip per feed,
+    // and one instrument per symbol (a symbol another feed already lists gains the variant).
     let mut resp = (*st.catalog.instruments()).clone();
-    if !resp.brokers.iter().any(|b| b.id == DNSE_WIRE) {
-        resp.brokers.push(Broker {
-            id: DNSE_WIRE.to_string(),
-            name: "DNSE".to_string(),
-        });
+    for (feed, _) in &feeds {
+        if !resp.brokers.iter().any(|b| b.id == feed.wire) {
+            resp.brokers.push(Broker {
+                id: feed.wire.to_string(),
+                name: feed.name.to_string(),
+            });
+        }
     }
     let mut index: HashMap<String, usize> = resp
         .instruments
@@ -198,27 +276,30 @@ pub async fn instruments(State(st): State<AppState>) -> Response {
         .enumerate()
         .map(|(i, x)| (x.key.clone(), i))
         .collect();
-    for name in names {
-        let variant = Variant {
-            ticker: name.clone(),
-            label: String::new(),
-        };
-        match index.get(&name) {
-            Some(&i) => resp.instruments[i]
-                .brokers
-                .entry(DNSE_WIRE.to_string())
-                .or_default()
-                .push(variant),
-            None => {
-                let mut brokers = IndexMap::new();
-                brokers.insert(DNSE_WIRE.to_string(), vec![variant]);
-                index.insert(name.clone(), resp.instruments.len());
-                resp.instruments.push(Instrument {
-                    key: name.clone(),
-                    name,
-                    group: "stock".to_string(),
-                    brokers,
-                });
+    for (feed, items) in feeds {
+        for (name, group) in items {
+            let variant = Variant {
+                ticker: name.clone(),
+                label: String::new(),
+            };
+            match index.get(&name) {
+                Some(&i) => {
+                    let list = resp.instruments[i].brokers.entry(feed.wire.to_string()).or_default();
+                    if !list.iter().any(|v| v.ticker == name) {
+                        list.push(variant);
+                    }
+                }
+                None => {
+                    let mut brokers = IndexMap::new();
+                    brokers.insert(feed.wire.to_string(), vec![variant]);
+                    index.insert(name.clone(), resp.instruments.len());
+                    resp.instruments.push(Instrument {
+                        key: name.clone(),
+                        name,
+                        group,
+                        brokers,
+                    });
+                }
             }
         }
     }
