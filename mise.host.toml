@@ -122,7 +122,7 @@ description = "sync-deriv (Deriv candles -> shared ring): start|stop|restart|sta
 run = "bash mise-tasks/service sync-deriv"
 
 [tools."http:sync-dnse"]
-version = "0.2.1"
+version = "0.2.2"
 url = "https://registry.giaodich.online/sync-dnse/sync-dnse-v{{ version }}-linux-x64.tar.gz"
 rename_exe = "sync-dnse"
 
