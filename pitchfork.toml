@@ -12,7 +12,7 @@ interval = "2s"
 time_retention = "7d"
 
 [daemons.vtradingview]
-run = "bash mise-tasks/serve"
+run = "mise run vtv:serve"
 retry = true
 ready_cmd = "bash mise-tasks/svc ready hub"
 boot_start = true

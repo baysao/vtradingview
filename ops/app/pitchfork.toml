@@ -9,6 +9,7 @@ interval = "2s"
 time_retention = "7d"
 
 [daemons.caddy]
+dir = "/app"
 run = "mise run serve"
 retry = true
 ready_port = 443
@@ -16,7 +17,8 @@ boot_start = true
 
 [daemons.vtradingview]
 dir = "/app/vtradingview/repo"
-run = "bash /app/vtradingview/repo/mise-tasks/serve"
+run = "mise run vtv:serve"
+env = { MISE_ENV = "host" }
 retry = true
 ready_cmd = "bash /app/vtradingview/repo/mise-tasks/svc ready hub"
 boot_start = true

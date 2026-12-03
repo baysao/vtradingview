@@ -52,11 +52,11 @@ SYNC_DNSE_SYMBOLS = "ACB,BID,CTG,FPT,GAS,GVR,HDB,HPG,MBB,MSN,MWG,SSI,STB,TCB,TPB
 # host settings; these tasks are the whole control surface on every machine (15-19, D-055).
 #   mise run up   mise run down   mise run status   mise run logs   mise run restart
 [tasks.up]
-description = "Start the services under pitchfork (dev builds the debug hub first)"
+description = "Start the vtradingview daemon under pitchfork (dev builds the debug hub first)"
 run = "bash mise-tasks/stack up"
 
 [tasks.down]
-description = "Stop the services"
+description = "Stop the vtradingview daemon"
 run = "bash mise-tasks/stack down"
 
 [tasks.status]
@@ -64,12 +64,19 @@ description = "List the daemons and their state"
 run = "bash mise-tasks/stack status"
 
 [tasks.logs]
-description = "Show the last LOG_LINES (100) log lines, all daemons or the named ones"
+description = "Last LOG_LINES (100) vtradingview log lines"
 run = "bash mise-tasks/stack logs"
 
 [tasks.restart]
-description = "Restart the services (all, or the named ones)"
+description = "Restart the vtradingview daemon"
 run = "bash mise-tasks/stack restart"
+
+# What the pitchfork daemon runs (pitchfork.toml, ops/app/pitchfork.toml). Named vtv:serve, not
+# serve: under /app the parent /app/.mise.toml already has `serve` (caddy), and mise would resolve
+# a bare `serve` to it.
+[tasks."vtv:serve"]
+description = "redis, the hub and symbols-loop as one foreground group (the vtradingview daemon)"
+run = "bash mise-tasks/serve"
 
 # ---------------------------------------------------------------- dev stack (replaces gaffa)
 
