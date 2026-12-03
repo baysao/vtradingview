@@ -1,0 +1,2 @@
+FAIL C:/Users/Dell/AppData/Local/Temp/lintmut/hub.html:678: native <select> (use the listbox): <select id="mutant"><option>x</option></select>
+lint_native_select: 1 native select element(s)

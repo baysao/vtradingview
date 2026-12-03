@@ -82,7 +82,7 @@ discharged).
 | 12 | Smart tick cache | v0.4 | 2 (12-01..12-02) | Complete (owner checkpoint approved 2026-12-01) | 2026-12-01 |
 | 13 | Biquote feed | v0.4 | 1 (13-01) | Complete | 2026-12-01 |
 | 14 | MT5 chart schemes (patch) | v0.4 | 2 (14-01, 14-02) | Complete (14-01 superseded by 14-02; owner-approved) | 2026-12-02 |
-| 15 | MXV on the smart cache | v0.4 | TBD | Not started (CONTEXT.md written 2026-12-02) | - |
+| 15 | MXV on the smart cache | v0.4 | 15-01..15-09 | Applied in code, not closed (staging checkpoints open); catalog, access ranking and DNSE changes in 15-CHANGES.md | - |
 
 ## Phase Details
 
@@ -409,13 +409,13 @@ stay outside v0.3.
 - **Out of scope:** any TradingView design-system surface; DEBT-064/065
   (engine gate failures, scheduled 2026-12-31); per-line price-line theming.
 
-### Phase 15: MXV on the smart cache (added 2026-12-02) — Not started
+### Phase 15: MXV on the smart cache (added 2026-12-02) — Applied in code (9cc1f58); not closed, staging checkpoints open (see 15-CHANGES.md)
 
 - **Goal:** MXV commodity bars go through the Phase 12 Redis smart cache (`redis_bars`, key
   `bars:mxv:{tf}:{code}`) with the same Fresh/Stale/Miss semantics, stale-on-error and
   `/api/status` counters as the other sources. Fixes a live defect: `bars_mxv` parses `tf`
   and discards it, so every timeframe returns the same 500-candle ring.
-- **Plans:** TBD (defined during /paul:plan)
+- **Plans:** 15-01..15-09 (see phases/15-mxv-smart-cache/). 15-01 code complete; 15-02 applied except AC-2; 15-03..15-08 applied in code; staging checkpoints not run. Changes after the plans: 15-CHANGES.md.
 - **Context:** .paul/phases/15-mxv-smart-cache/CONTEXT.md (open questions: timeframes FireAnt
   serves, freshness thresholds, cutover window, metric names).
 - **Depends on:** Phase 11 (the sync writer and `mxv:*` keys), Phase 12 (the cache layer).
@@ -424,5 +424,5 @@ stay outside v0.3.
 ---
 *Roadmap created: 2026-11-23*
 
-*Last updated: 2026-12-02 phase 15 added (MXV on the smart cache, not started). Phase 14 COMPLETE (14-02 two-level model landed, owner-approved, unified; 14-01 superseded). Milestone v0.4 reopened for 15; 11-14 done.*
+*Last updated: 2026-12-03 phase 15 changes recorded (15-CHANGES.md); phase 15 plans applied in code, not closed. Phase 14 COMPLETE (14-02 two-level model landed, owner-approved, unified; 14-01 superseded). Milestone v0.4 reopened for 15; 11-14 done.*
  (10-01..10-04 applied + unified; the reflect ran; DEBT-047 still holds phase 09's exit)*

@@ -1,0 +1,32 @@
+justrust: reflink probe failed; isolated build slots cannot be seeded or refreshed (no artifact copies)
+test instruments_carry_exchange_kind_and_exact_facets ... FAILED <0.035s>
+
+failures:
+
+---- instruments_carry_exchange_kind_and_exact_facets stdout ----
+
+thread 'instruments_carry_exchange_kind_and_exact_facets' (36940) panicked at crates\hub-core\tests\instruments_facets.rs:76:55:
+no-meta symbol listed
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+failures:
+    instruments_carry_exchange_kind_and_exact_facets
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+error: test failed, to rerun pass `-p hub-core --test instruments_facets`
+
+justrust: FAILED: 1 of 1 tests failed [your code] in 15.4s
+  time    startup 1.70s | compile 12.21s | gaps 1.39s | tests 0.06s | after 0.06s
+  idle    gaps: cargo 0.7s, shim 0.7s | startup: cargo 1.3s, shim 0.4s | shim 1.1s of job time over 2 units (local-key 1.0s)
+  units   2 compiled (2 local, 0 deps, 0 build scripts), 273 fresh, localcache 0 hit/2 miss. Rebuilt because: edited crates\hub-core\src\routes\market.rs (hub-core)
+  phases  compiler timings for 0/2 compiled units; missing phase data is not zero compiler work. `justrust show 20261203-085508593-38280` explains coverage
+          hub_core                           7.75s  cpu   7.7s      9 MB
+          instruments_facets (test)          4.46s  cpu   3.1s      9 MB
+  tests   0 passed, 1 failed, 0 ignored, 0 filtered out, 1 binary in 0.06s
+  cpu     217.9s total (sampled process lower bound), avg 14.1/peak 8.0 of 8 cores; others used 0.2 cores (1 other rustc)
+  memory  peak 672 MB build, 9 MB largest rustc, 1.2 GB free; stalls not measured (no PSI on this machine)
+  waste   2 issues (estimated cost each; they can overlap):
+          ~  1.4s  1.4s inside the build with no compiler running (build scripts or scheduling)
+          ~  1.2s  cargo took 1.7s before compiling anything (resolving, fingerprinting, lock file, registry)
+  more    `justrust log 20261203-085508593-38280` full output, `justrust show 20261203-085508593-38280` full profile

@@ -353,3 +353,5 @@ with a new entry that names the old id. -->
 - **Why:** the owner chose build over drop; the same decision is recorded here so the phase exit has a D-NN row, not only the debt store's DEBT-076 check.
 - **Consequences and assumptions:** the live hub-to-sync round trip is still open (DEBT-078 is marked done by its check, but the full HTTP path has not run end to end). Staging checkpoints DEBT-070 to 075 stay owner-gated.
 - **Evidence:** D-041 unit tests and the live Redis round trip recorded in DEBT-078; this decision adds no code.
+
+- **D-036 (2026-12-03, 15-12):** a same-symbol, same-timeframe source switch is forced through a timeframe flip and back (M1 to M5 to M1), because Vela ignores setMarket for an unchanged symbol and timeframe. Owner chose this over a per-source symbol key and over a Vela bundle edit. Same-symbol source switch reloads the chart.

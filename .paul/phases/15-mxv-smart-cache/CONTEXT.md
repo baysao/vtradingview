@@ -121,3 +121,31 @@ Source: DNSE investigation on prod (FPT, PNJ), sync-dnse 0.2.1 to 0.2.6, hub 0.3
 - Q2: REST budget: how many symbol-timeframe fetches per cycle are acceptable? (Assume the current 2 requests per second.)
 - Q3: Show stale data with its age, or wait for fresh data? (Assume stale with age.)
 - Q4: Extend the demand queue to binance, bybit, deriv and biquote once DNSE works? (Assume yes, after DNSE is verified.)
+
+## Source switch keeps the last good bars (2026-12-03)
+
+**Symptom (reported by owner):** open FPT on DNSE in every timeframe, keep FPT, switch the source to FireAnt. The chart does not reuse the DNSE bars and stays on "Loading...".
+
+**Measured (live API, 2026-12-03):**
+- `/api/bars?symbol=FPT&source=dnse` returns recent bars (around 45.25).
+- `/api/bars?symbol=FPT&source=fireant` returns 200 but with older bars (around 47.05).
+- `/api/symbols` lists FPT under DNSE only. FireAnt does not list FPT.
+- Each source keeps its own data, so DNSE bars are not carried into a FireAnt view.
+
+**Decision (owner, 2026-12-03):** keep the last good bars. When the chosen source has no fresh data for the symbol, the chart keeps showing the bars it already has, with a short note such as "FireAnt has no fresh data for FPT; showing DNSE". It does not sit on "Loading...".
+
+**Goals:**
+- A source switch never leaves the chart blank or stuck on Loading when the previous bars are still valid.
+- The user can tell which source the bars came from.
+- Stale or missing data from the new source is reported, not hidden.
+
+**Approach direction:**
+- On a source switch, keep the current series until the new source answers with fresh bars for the same symbol and timeframe.
+- If the new source answers with nothing or stale data, keep the last good series and show the note.
+- Do not merge bars from two sources into one series.
+
+**Carried debt:** DEBT-079 (done) requires a stale non-MXV bars response to carry `x-bars-age-s`. The note above can use that header.
+
+**Open questions for /paul:plan:**
+- Which phase owns this? Assumed phase 15 (MXV source handling). Confirm before planning.
+- Should the "Loading..." state be bounded by a timeout, after which the note replaces it?

@@ -1,0 +1,2 @@
+0
+planted copy count (expect 0, check must fail)

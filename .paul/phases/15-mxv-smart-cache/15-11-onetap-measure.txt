@@ -1,0 +1,15 @@
+15-11 Task 1: One Tap measurement (owner browser, vtradingview.com, signed out of the hub)
+Date: 2026-12-03
+
+Console, Google not signed in to the browser:
+  Not signed in with the identity provider.
+  [GSI_LOGGER]: FedCM get() rejects with NetworkError: Error retrieving a token.
+  prompt result: displayed=false, notDisplayedReason=null, skippedReason=unknown_reason, dismissedReason=null
+  sessionStorage hubOnetapDismissed: not set (undefined)
+  /auth/me: {"auth":true,"user":null,"admin":false,"client_id":"424426833111-..."}
+
+Same browser, Google account signed in:
+  One Tap prompt shown (owner confirmed).
+
+Cause: One Tap needs an active Google session in the browser. The hub's code and server config are correct.
+Decision: Task 2 option-b (keep the button as the main path; One Tap works when Google is signed in).
