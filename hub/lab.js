@@ -27,6 +27,8 @@ window.LabFeed = (() => {
   const stats = { updates: 0, delays: [], exch: [], srcLag: [], lastAt: 0, firstBarAt: 0, errors: [], status: "" };
   window.labStats = stats;
 
+  // keepLastGood (15-12): the last full load per source|symbol|tf, held in memory for this page.
+  const barsCache = new Map();
   async function history(symbol, tf, toMs, limit = 1000, source) {
     source = source || window.LabURLSource || window.srcOf(symbol) || "binance";
     // A bridge symbol's bars come through its bridge (07-03): source=mt5 alone stays the
@@ -35,10 +37,24 @@ window.LabFeed = (() => {
     const bridge = entry && entry.source === "mt5" && entry.bridge ? `&bridge=${encodeURIComponent(entry.bridge)}` : "";
     const u = `/api/bars?symbol=${encodeURIComponent(symbol)}&tf=${tf}&limit=${limit}&source=${source}${bridge}` + (toMs ? `&to=${Math.floor(toMs)}` : "");
     const say = (extra) => { if (window.LabEmbedded) setTimeout(() => window.parent.postMessage({ evt: "loaded", symbol, tf, ...extra }, location.origin), 120); };
-    try {
+    const cacheKey = `${source}|${symbol}|${tf}`;
+    const fetchBars = async () => {
       const r = await fetch(u);
       const j = await r.json();
       if (!Array.isArray(j)) throw new Error(j.error || "history failed");
+      if (!toMs && j.length) barsCache.set(cacheKey, j);
+      return j;
+    };
+    // keepLastGood: a combination loaded before is answered from memory at once; a fresh copy is
+    // fetched behind it and replaces the cache for the next switch.
+    if (!toMs && barsCache.has(cacheKey)) {
+      const hit = barsCache.get(cacheKey);
+      fetchBars().catch(() => {});
+      say({ bars: hit.length, cached: true });
+      return hit.slice(-limit);
+    }
+    try {
+      const j = await fetchBars();
       say({ bars: j.length });  // VTradingView lifts its "Loading" cover only after the new ticker's candles arrived
       return j; // time in epoch seconds
     } catch (e) { say({ error: String(e.message || e) }); throw e; }
@@ -189,11 +205,32 @@ if (LabParams.get("symbol") && (LabParams.get("source") || LabSymbols.some((s) =
   window.LabDefaultSymbol = LabParams.get("symbol");
 window.LabDefaultTF = ["M1", "M5", "M15", "M30", "H1", "H4", "D1"].includes(LabParams.get("tf")) ? LabParams.get("tf") : "M1";
 window.LabNotify = (symbol, tf) => { if (LabEmbedded) window.parent.postMessage({ evt: "market", symbol, tf }, location.origin); };
+// keepLastGood (15-12): a switch never blanks the chart. The target's bars are requested first; the
+// feed (LabURLSource) and the chart move only when they arrive non-empty. Otherwise the bars on
+// screen stay and a note names the source that has no data.
+window.keepLastGood = async (d) => {
+  const prevSym = window.LabDefaultSymbol, prevTf = window.LabDefaultTF;
+  const prevSrc = window.LabURLSource || window.srcOf(prevSym) || "";
+  const sym = d.symbol, tf = d.tf || prevTf, src = d.source || prevSrc;
+  if (sym === prevSym && tf === prevTf && src === prevSrc) return;
+  try {
+    const bars = await LabFeed.history(sym, tf, undefined, 1000, src);
+    if (!bars.length) throw new Error("no bars");
+    window.LabURLSource = src;
+    // Vela ignores a setMarket for the symbol and timeframe it already shows, so a source-only
+    // change (same symbol, same timeframe) is forced through a timeframe flip and back (owner choice, 15-12).
+    if (sym === prevSym && tf === prevTf) {
+      const other = tf === "M1" ? "M5" : "M1";
+      labChart.setMarket(sym, other);
+    }
+    labChart.setMarket(sym, tf);
+  } catch (err) {
+    if (window.LabEmbedded) window.parent.postMessage({ evt: "note", symbol: sym, source: src, text: `${src} has no data for ${sym}; showing ${prevSrc}` }, location.origin);
+  }
+};
 window.addEventListener("message", (e) => {
   if (e.origin !== location.origin || !e.data || !window.labChart) return;
-  // The hub names the broker with each switch; without it the bars fall back to srcOf (binance).
-  if (e.data.cmd === "set" && e.data.source) window.LabURLSource = e.data.source;
-  if (e.data.cmd === "set" && labChart.setMarket) labChart.setMarket(e.data.symbol, e.data.tf);
+  if (e.data.cmd === "set" && labChart.setMarket) window.keepLastGood(e.data);
   if (e.data.cmd === "layout" && labChart.setLayout) labChart.setLayout(e.data.layout);
   if (e.data.cmd === "pine:add") {
     const reply = (r) => window.parent.postMessage({ evt: "pine", key: e.data.key, ...r }, location.origin);

@@ -1,0 +1,61 @@
+15-12 switch measurement
+Run: live page https://vtradingview.com/vela.html?symbol=FPT&source=dnse&tf=M1&embed=1 (browser: obscura)
+Sampling: window.labChart.barCount() and window.LabURLSource every 250 ms after postMessage({cmd:"set"}).
+Date: 2026-12-03
+
+== before (deployed code, no 15-12 change) ==
+
+Start: FPT, dnse, M1, 170 bars on screen, LabURLSource = dnse.
+
+1) Source switch, same symbol: FPT dnse -> fireant (M1)
+   LabURLSource: dnse -> fireant at t=261 ms (committed before any FireAnt data arrived)
+   bars on screen: 170 for all 8 s (min 170, final 170)
+   no /api/bars request seen in the page's resource list
+   Note: same-symbol switch did not reload the chart; DNSE bars stay with the feed on fireant.
+
+2) Timeframe switch: FPT dnse M1 -> M5
+   bars: 170 -> 157 by t=1196 ms; min 157 (no empty frame sampled); final 157
+   LabURLSource: dnse throughout
+
+3) Symbol switch: FPT -> BYBIT_XAUUSDT (M5, source bybit)
+   bars: 157 held at t=252 ms; 999 at t=1104 ms; min 157; final 999
+   LabURLSource: bybit from t=252 ms
+
+Vela methods on window.labChart: name, setLayout, applyTheme, removePine, natives, addNative,
+lastRun, onChart, addPine, setMarket, setTF, addCodeTrendline, drawingCount, barCount.
+No in-place data setter is exposed. Vela loads its own history through LabFeed.history,
+which reads window.LabURLSource at fetch time.
+
+Result: the stuck "Loading..." was NOT reproduced in these runs (3 switches, 0 blank samples).
+Measured defect: LabURLSource is committed before the new source has bars (switch 1 above).
+Not measured yet: the owner's exact steps that show Loading (possibly a different symbol list
+state, a cold reload on another tab, or a source that returns an error).
+
+== after (hub/lab.js with 15-12 change, served locally, Playwright browser) ==
+Local server: hub/ from this checkout on 127.0.0.1:8800; /api/* proxied to the live site.
+Console errors in this run: WebSocket to /ws failed (the local proxy does not upgrade websockets). Harness artifact.
+
+1) Source switch, same symbol: FPT dnse -> fireant (M1)
+   LabURLSource: dnse -> fireant only after the FireAnt history call returned (AC-3 holds)
+   bars on screen: 170 throughout (min 170). No reload: Vela ignores setMarket for the same symbol and timeframe.
+   Result: the feed is fireant while the bars shown are still DNSE. AC-2 NOT met for same-symbol source switch (open).
+
+2) Timeframe switch: FPT fireant M1 -> M5: bars 170 -> 157, first change at 766 ms, min 157 (no blank sampled)
+3) Symbol switch: FPT -> BYBIT_XAUUSDT (M5): bars 157 held, first change at 1278 ms, final 10000, min 157
+4) Back to FPT dnse M5 (cache warm): first change at 502 ms, min 157. Cache answers the fetch; Vela's own redraw takes about 0.5 s.
+5) Empty source, forced: LabFeed.history stubbed to return [] for BYBIT_XAUUSDT via fireant:
+   bars 157 unchanged, LabURLSource unchanged (bybit), symbol unchanged (FPT). Old bars kept, feed kept (AC-4 holds).
+   The note is posted only when the page is embedded (LabEmbedded is false standalone), so no note was seen here. Not verified framed.
+
+Planted-defect check (must_not_break): guard line count in hub/lab.js = 1; planted copy = 0. Check can fail.
+
+Open limits found in this run:
+- Same-symbol, same-timeframe source switch does not reload the bars (AC-2 gap). Fixing it needs Vela to re-request history for the same symbol, which its setMarket does not do. Not solved here.
+- Vela's own redraw on a cached switch takes about 0.5 s, so "draws at once" (AC-5) is only partly met: the fetch is instant, the render is not.
+- Stuck "Loading..." still not reproduced.
+
+== after the timeframe-flip change (owner choice 1), local Playwright ==
+FPT dnse M1 -> fireant M1 (same symbol, same timeframe): LabURLSource -> fireant; page requested
+/api/bars?symbol=FPT&tf=M1&limit=10000&source=fireant and its paged windows (reload happened).
+Last close shown 45.6 before and after: DNSE and FireAnt now both end at 45.6 (same bar time 1796283900),
+so the price cannot show the source change. Visual proof of different data waits until the feeds diverge.
