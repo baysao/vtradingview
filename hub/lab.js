@@ -112,9 +112,10 @@ window.LabFeed = (() => {
   }
 
   const med = (a) => { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
-  let el;
+  let el, lastHud = "";
   function hud(text) {
-    if (LabEmbedded) { if (text) window.parent.postMessage({ evt: "hud", text }, location.origin); return; }
+    // Embedded: post only when the text changed. Each hub status write repaints and re-commits the whole page.
+    if (LabEmbedded) { if (text && text !== lastHud) { lastHud = text; window.parent.postMessage({ evt: "hud", text }, location.origin); } return; }
     if (!el) {
       el = document.createElement("div");
       el.id = "lab-hud";
@@ -129,7 +130,7 @@ window.LabFeed = (() => {
     const ups = stats.updates - lastCount; lastCount = stats.updates;
     const age = stats.lastAt ? Date.now() - stats.lastAt : -1;
     hud(`updates/s ${ups}   |   last update ${age < 0 ? "-" : age + " ms ago"}   |   source->server ${stats.srcLag.length ? Math.round(med(stats.srcLag)) + " ms" : "-"}   |   server->screen ${Math.round(med(stats.delays))} ms` + (stats.status ? `   |   ${stats.status}` : ""));
-  }, 1000);
+  }, 5000);  // every 5 s: a 1 s status repaint cost about 5% of a core in the chart frame
 
   return { history, live, stats };
 })();
