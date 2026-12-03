@@ -22,7 +22,7 @@ plans_completed = 2
 # milestone v0.4 complete (11-14); the owner picks the next milestone
 
 [loop]
-position = "IDLE"
+position = "APPLY"
 # The hold pair below is NOT this loop's hold: it is phase 09's owner host session
 # (DEBT-047, blocking phase-09-exit). Clear it when the observation records land in
 # 09-03-SUMMARY.md.

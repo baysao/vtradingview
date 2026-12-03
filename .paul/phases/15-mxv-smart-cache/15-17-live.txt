@@ -1,0 +1,52 @@
+15-17 live check (2026-12-03, about 15:27 to 15:33 UTC), host 14.225.216.12, owner go ("1. done 2. go")
+
+Deploy
+- Commit 9fcb668 (15-17) plus merge 3200417 (keeps fix/15-12-hub-label 9eb494b: hub/ is byte-identical to what was served).
+  Branch feat/15-17-redis-cache, pushed.
+- Binary: cargo zigbuild musl release (4m57s), then `justrust zigbuild --release --target x86_64-unknown-linux-musl
+  -p hub-server --target-dir target-zigbuild` on owner request: 271 units fresh, same artifact.
+- Artifact vtv-v0.3.36-linux-x64.tar.gz sha256 ef433afd21dc7975305cc6560263f11505ef4c99caebf33504ce859b03757fec,
+  /app/registry (hash equal on host), registry URL 200.
+- MISE_ENV=host mise install --force http:vtv@0.3.36; rename_exe gotcha again (hub-server renamed to vtv by hand); static ELF.
+- vtv.service ExecStart 0.3.34 -> 0.3.36 (unit backup /tmp/vtv.service.bak-0.3.34), daemon-reload, restart: active, /api/health 200.
+- Static tree /app/vtradingview/repo at 3200417; hub/SOURCE.txt names 320041738a118eba735ba636078248f6774a75d2.
+- Syncs stay stopped. symbols-loop untouched.
+- Rollback: sudo sed -i 's#http-vtv/0.3.36/vtv#http-vtv/0.3.34/vtv#' /etc/systemd/system/vtv.service &&
+  sudo systemctl daemon-reload && sudo systemctl restart vtv.service; git checkout -f --detach 9eb494b; mise run source-offer.
+
+Credentials
+- credentials present in hub env: SYNC_DNSE_ACCOUNTS and SYNC_FIREANT_ACCOUNTS both set in /etc/vtv/env (names checked, values not read);
+  vtv.service has EnvironmentFile=/etc/vtv/env.
+
+AC-10 results (loopback, http://127.0.0.1:8770)
+- biquote XAUUSD M1: 1st 200 in 1.86 s, 2nd 200 in 1.4 ms (hit). Key bars:v2:M1:=XAUUSD TTL 60.
+- binance BTCUSDT M1: 1st 200 in 0.68 s, 2nd 200 in 1.9 ms (hit). Key bars:v2:M1:BTCUSD TTL 58 (symbol map normalizes BTCUSDT to BTCUSD).
+- fireant FPT D1: 1st 200 in 0.71 s, 2nd 200 in 1.7 ms (hit). Key bars:v2:D1:FPT TTL 86400.
+- MONITOR on a miss (ADAUSDT M1): GET, GET (after the lock), SET ... EX; TTL 56 right after.
+- /api/status redis_bars after the run: hits 3, misses 5, stale_served 0. demand:shared ZCARD 0.
+- Redis: maxmemory 0, policy noeviction, evicted_keys 0.
+- journal since restart: 0 lines matching error|panic|warn.
+- FAIL dnse FPT M1: 404 "unknown dnse symbol 'FPT'". symbols:dnse SCARD 0 since the 14:07 flush; sync-dnse wrote that set
+  and is stopped; symbols-loop does not refill it. Not a 15-17 regression (the 0.3.34 route made the same SISMEMBER check).
+- FAIL mxv ZL, ZS, ZC, KC D1: 200 with []. FireAnt answered an empty list for the 1,500-day window. Not served before
+  either (MXV was unmounted in 0.3.34), but AC-5 expects bars. Cause not measured yet.
+- PARTIAL search bar: /api/instruments 200, 7,943 instruments; brokers deriv 43, bybit 2,409, binance 9, biquote 2,093,
+  fireant 3,800; no dnse broker (set empty). symbols:relation stored, no TTL. The pre-deploy counts were not captured,
+  so "unchanged" cannot be claimed.
+- Note: the cache key for XAUUSD is "=XAUUSD": the host HUB_SYMBOL_MAP rule chain (12-03 apply_symbol_map) rewrites it.
+  The old shared ring used the same function.
+
+Verdict: AC-10 partly passes: hit, TTL and no-demand hold live. AC-10 is NOT passed in full (dnse and mxv). Open rows DEBT-099, DEBT-100, DEBT-101.
+
+DEBT-101 fix (2026-12-03, about 15:42 UTC, owner "let fix 3", then "go")
+- Cause: symbol_map_parse split each rule at the FIRST '='; 64 host rules name brokers ending in '='
+  (XAUUSD==XAUUSD), read as XAUUSD -> "=XAUUSD". Replay of the host map: 1,149 of 2,385 names normalized
+  to a leading '=' (since 12-03). With rsplit_once: 0.
+- Fix 5c8cf5b (config.rs rsplit_once + test with the host entries; old split fails it, exit 101).
+  hub-core 304 pass, clippy clean, built with justrust zigbuild.
+- vtv-v0.3.37-linux-x64.tar.gz sha256 dd38a2578308bde678f7b03291146bc6884b5192bc45d0396a3457cb4e4b56b6 (host equal, registry 200).
+  ExecStart 0.3.36 -> 0.3.37 (unit backup /tmp/vtv.service.bak-0.3.36), active; static tree and SOURCE.txt at 5c8cf5b.
+- symbol map XAUUSD key checked: biquote XAUUSD M1 -> bars:v2:M1:XAUUSD (TTL 59); deriv frxXAUUSD M1 answered from
+  the same key in 1.1 ms (hit); biquote AUDUSD -> bars:v2:M1:AUDUSD; binance BTCUSDT -> bars:v2:M1:BTCUSD.
+  Leftover bars:v2:M15:=XAUUSD from 0.3.36 expires by TTL (no DEL). journal 0 error|panic|warn lines; /api/instruments 200.
+- Rollback: ExecStart back to http-vtv/0.3.36/vtv, checkout 3200417, mise run source-offer.

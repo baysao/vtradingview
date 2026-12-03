@@ -1,7 +1,7 @@
 ---
 phase: 15-mxv-smart-cache
 plan: 17
-status: applying (auto tasks done; held at Task 7 checkpoint:human-action)
+status: applied and deployed (0.3.36); AC-10 partial
 date: 2026-12-03
 type: Summary
 about: "vtradingview"
@@ -45,8 +45,8 @@ demand or poller code is called by the hub.
 | 4 Route rewire | DONE | PASS | AC-3, AC-6, AC-8 tests; full hub-core suite 303 pass with test-idp |
 | 5 Relation | DONE | PASS | tests/relation.rs (AC-7) |
 | 6 MNB and clippy | DONE | PASS | 15-17-mnb-red.txt (both plants fail), 15-17-mnb.txt (8 pass), workspace clippy clean, DEBT-093 done |
-| 7 Credentials | WAITING (owner) | - | DEBT-096 |
-| 8 Deploy and live check | WAITING (owner go) | - | DEBT-098 |
+| 7 Credentials | DONE | - | DEBT-096 done (names present on host) |
+| 8 Deploy and live check | DONE_WITH_CONCERNS | partial | vtv 0.3.36 live; DEBT-099, DEBT-100, DEBT-101 open; DEBT-098 stays waiting |
 
 ## Acceptance criteria
 
@@ -61,7 +61,7 @@ demand or poller code is called by the hub.
 | AC-7 relation stored, one GET per request | PASS | relation.rs: byte-equal stored body, SMEMBERS count unchanged across a request, empty rebuild keeps the key |
 | AC-8 metrics, no demand writes | PASS | ac8; local run demand:shared 0 members |
 | AC-9 clippy -D warnings | PASS | justrust clippy --workspace --all-targets -- -D warnings: ok |
-| AC-10 live | NOT RUN | needs DEBT-096 and the owner's deploy go (DEBT-098) |
+| AC-10 live | PARTIAL | 0.3.36 deployed: hits, TTL, no demand, clean journal pass; dnse 404 (DEBT-099), mxv [] (DEBT-100); 15-17-live.txt |
 
 ## Deviations
 - Plan Task 5 said to move the builder into relation.rs; it stayed in routes/market.rs as

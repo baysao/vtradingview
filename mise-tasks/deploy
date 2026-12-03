@@ -1,73 +1,51 @@
 #!/usr/bin/env bash
-# Deploy on the production VPS.
+#MISE description="On the host: deploy a released vtv: deploy <version> <git ref>"
+# Deploy on the host, no systemd (15-19, D-055):
 #
-#   bash ops/deploy.sh                   # build from the pushed commit (rustup on the host)
-#   bash ops/deploy.sh --from-mise 0.1.0 # install the prebuilt release asset instead (no build)
-#   bash ops/deploy.sh [commit]          # build a specific commit/tag
+#   MISE_ENV=host mise run deploy 0.3.38 8c20679
 #
-# Both modes keep the previous binary for rollback, write hub/SOURCE.txt (the AGPL source offer),
-# restart the service and smoke the public origin. Never pushes.
+# 1. checks out <git ref> (the commit the release was built from: it serves the static pages
+#    and is the AGPL source offer), writes hub/SOURCE.txt;
+# 2. pins vtv <version> in mise.host.local.toml (git-ignored, so the checkout stays clean) and
+#    installs it with mise (registry.giaodich.online);
+# 3. restarts the vtradingview daemon (pitchfork) and waits for /api/health, local then public.
+# Rollback: the same command with the previous version and ref.
 set -euo pipefail
+VERSION="${1:?usage: mise run deploy <version> <git ref>}"
+REF="${2:?usage: mise run deploy <version> <git ref>}"
+case "$VERSION" in *[!0-9.]*|'') echo "deploy: version must look like 0.3.38" >&2; exit 2 ;; esac
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+export MISE_ENV=host
 
-MODE="build"
-if [ "${1:-}" = "--from-mise" ]; then
-  MODE="mise"
-  shift
-  VERSION="${1:-}"
-  [ -n "$VERSION" ] || { echo "usage: bash ops/deploy.sh --from-mise <version>" >&2; exit 2; }
-  shift || true
-fi
+PREV="$(mise which vtv 2>/dev/null || true)"
+PREV_REF="$(git rev-parse --short HEAD)"
+echo "==> checkout $REF (was $PREV_REF)"
+git fetch --quiet origin
+git checkout --quiet -f --detach "$REF"
+bash mise-tasks/write-source
 
-cd /opt/vtv/repo
-COMMIT="${1:-$(git rev-parse --abbrev-ref HEAD)}"
-git fetch origin --tags
-git checkout --detach "origin/${COMMIT#origin/}" 2>/dev/null || git checkout --detach "$COMMIT"
-REV="$(git rev-parse HEAD)"
+echo "==> pin and install vtv $VERSION"
+cat > mise.host.local.toml <<EOT
+# Written by mise-tasks/deploy: the deployed hub version (git-ignored; overrides mise.host.toml).
+[tools."http:vtv"]
+version = "$VERSION"
+url = "https://registry.giaodich.online/vtv-v{{ version }}-linux-{{ arch() }}.tar.gz"
+rename_exe = "vtv"
+EOT
+mise install "http:vtv@$VERSION"
+DIR="$(mise where "http:vtv@$VERSION")"
+# rename_exe does not always apply to this archive (seen 0.3.36..0.3.38): the file is hub-server.
+[ -x "$DIR/vtv" ] || { [ -x "$DIR/hub-server" ] && mv "$DIR/hub-server" "$DIR/vtv"; }
+BIN="$(mise which vtv)"
+case "$BIN" in *"/$VERSION/"*) ;; *) echo "deploy: mise which vtv = $BIN, not $VERSION" >&2; exit 1 ;; esac
+echo "    $BIN (previous: ${PREV:-none})"
 
-if [ "$MODE" = "mise" ]; then
-  # The binary comes from the release asset (mise.toml [tools."http:vtv"]): the host needs no
-  # rust toolchain and no build time. `mise use` pins the version in mise.toml; `mise install`
-  # fetches it; `mise which` names the installed path.
-  echo "==> mise: installing vtv@$VERSION (prebuilt release asset)"
-  if grep -q '^\[tools\."http:vtv"\]' mise.toml; then
-    mise use "vtv@$VERSION" >/dev/null
-  else
-    mise install "http:vtv@$VERSION" >/dev/null
-  fi
-  BUILT="$(mise which vtv)"
-  [ -x "$BUILT" ] || { echo "mise did not install an executable for vtv@$VERSION ($BUILT)" >&2; exit 1; }
-  echo "    $BUILT"
-else
-  echo "==> cargo build --release ($REV)"
-  cargo build --release -p hub-server
-  BUILT="target/release/hub-server"
-fi
-
-echo "==> swapping binaries (old kept for rollback)"
-if [ -f /opt/vtv/hub-server ]; then
-  cp /opt/vtv/hub-server /opt/vtv/hub-server.old
-fi
-install -m 755 "$BUILT" /opt/vtv/hub-server
-
-echo "==> writing hub/SOURCE.txt (the AGPL offer: this exact commit is the served source)"
-# One writer for both deploy paths (DEBT-032): the manual redeploy sequence in ops/README.md
-# runs this same script after its `git checkout -f`, so the offer never reverts to the
-# placeholder between deploys.
-bash "$(dirname "$0")/write-source"
-
-echo "==> restarting vtv (portable runner; no systemd)"
-bash "$(dirname "$0")/service" vtv restart
-
-echo "==> smoke: public origin /api/health"
+echo "==> restart vtradingview"
+bash mise-tasks/stack restart
+for _ in $(seq 1 60); do curl -fs -o /dev/null http://127.0.0.1:8770/api/health && break; sleep 1; done
+curl -fsS -o /dev/null http://127.0.0.1:8770/api/health || { echo "deploy FAILED: local /api/health did not answer"; exit 1; }
 ORIGIN="$(grep -E '^PUBLIC_ORIGIN=' /etc/vtv/env | cut -d= -f2- | tr -d '"')"
-for _ in $(seq 1 30); do
-  curl -fs "$ORIGIN/api/health" > /dev/null 2>&1 && break
-  sleep 1
-done
-curl -fs "$ORIGIN/api/health" > /dev/null || { echo "deploy FAILED: /api/health did not answer"; exit 1; }
-echo "health OK"
-
-echo
-echo "ROLLBACK (if needed):"
-echo "  mise run service vtv stop && cp /opt/vtv/hub-server.old /opt/vtv/hub-server && mise run service vtv start"
-echo "DEPLOY OK: $REV"
+[ -z "$ORIGIN" ] || curl -fsS -o /dev/null "$ORIGIN/api/health" || { echo "deploy FAILED: $ORIGIN/api/health"; exit 1; }
+echo "DEPLOY OK: vtv $VERSION at $(git rev-parse --short HEAD)"
+echo "ROLLBACK: MISE_ENV=host mise run deploy <previous version> $PREV_REF"

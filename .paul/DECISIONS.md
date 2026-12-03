@@ -347,6 +347,54 @@ with a new entry that names the old id. -->
 - **Why:** AC-7 asked the sync to walk back over empty windows; its design never requests more than 2 bars, so that clause cannot apply in the sync.
 - **Evidence:** `justrust test -p sync-deriv --lib empty_windows_leave_the_ring_unchanged`: 1 passed.
 
+## D-045: One stored bar series per normalized symbol and timeframe; many sync-SOURCE adapters write into it (owner, 2026-12-03)
+
+- **Decision:** Redis keeps one series per normalized symbol and timeframe. Every sync-SOURCE adapter that carries that symbol writes into the same series, and the reader serves that one series. Per-source copies are not stored, to save space. Provenance is a field on each bar, not a separate key.
+- **Why:** the owner wants the chart to treat every source the same, a new source to add only an adapter, and no duplicate storage. This supersedes the D1 guess in the 15-15 discussion (keep both keys).
+- **Evidence:** owner direction 2026-12-03 ("yes, many sync can write the same normalized symbol, store in redis only one"). Current keys: `bars:{source}:{tf}:{symbol}` and `bars:shared:{tf}:{instrument}` (redis_bars.rs:154, :162).
+- **Impact:** needs a symbol normalization map and a conflict rule for overlapping bars (see phase 15 CONTEXT, discussion 2026-12-03). Retires the per-source `bars_*` branches in routes/market.rs once the reader serves the shared series.
+
+## D-050: Keep the 50 orphan per-source bar keys for now (owner, 2026-12-03)
+
+- **Decision:** the 50 `bars:{source}:{tf}:{symbol}` keys in production Redis stay; no DEL. Revisit after the M1-only deploy has run for a while.
+- **Why:** nothing reads or writes them since 12-03, so keeping them costs only space; a DEL is irreversible.
+- **Evidence:** measured. 664 `bars:*` keys, 50 per-source with no writer, 9 with a shared twin (15-16-measure.txt Task 1). Owner answer at the 15-16 Task 7 checkpoint.
+- **Impact:** a later cleanup needs its own owner go. Plan 15-16 was dropped (2026-12-03); this decision stands on its own: the keys were not deleted.
+
+## D-049: Older H1 and D1 depth is fetched from the source on zoom-out and stored under the shared symbol (owner, 2026-12-03)
+
+- **Decision:** live sync keeps M1 only (D-048). When a user zooms past the stored range for H1 or D1, the hub fetches that older range once from the source and writes it into the shared series for that symbol, so the next viewer reads it from the store.
+- **Why:** keeps live source calls at the minimum while the chart still reaches older history on demand. Owner chose option (b) over shorter depth or larger M1 retention.
+- **Evidence:** owner answer 2026-12-03 ("yes, take b. fetch data will store for share symbol"). Depth option analysis in the D-048 discussion.
+- **Impact:** a zoom-out request triggers one upstream history call per symbol and timeframe per range. Needs a per-range budget and the existing demand record. Source adapters need a history call (the `to` path in 15-15 and 15-16).
+
+## D-048: Sync M1 only from each source; derive M5 and higher from M1 locally (owner, 2026-12-03)
+
+- **Decision:** each sync-SOURCE calls its upstream for M1 only, and only after the M1 candle closes (plus the forming bar for live). M5, M15, M30, H1, H4 and D1 are aggregated from the stored M1 bars inside the hub. Source calls per symbol drop from one per timeframe to one.
+- **Why:** the owner asked for the minimum calls to each source. Upstream rate limits are the constraint behind the earlier budget work.
+- **Evidence:** owner direction 2026-12-03 ("keep minimum call to source, we schedule only sync data M1 in real, after candle M1 close calc candle 5M"). Measured: the cap for M1 is 5,000 bars (redis_bars.rs cap()), about 3.5 trading days of 24h data.
+- **Impact:** (1) H1 and D1 depth is limited to the M1 retention window unless M1 retention grows or higher-TF history is fetched separately (open, see STATE). (2) Bar boundaries for D1 depend on the source's trading day (S3, UTC alignment), which the aggregator must apply. (3) Plan 15-16 scope changes: sinks write M1 and the aggregator writes the rest.
+
+## D-047: 15-16 absorbs 15-15 Task 2 (the `to` fix on the regular source paths) (owner, 2026-12-03)
+
+- **Decision:** the XAUUSD `to` fix is built inside the shared-store reader (15-16 Task 4), not as a separate patch to the per-source handlers. 15-15 keeps its other tasks.
+- **Why:** the per-source handlers are being retired by D-045 and D-046; patching them first would be throwaway work.
+- **Evidence:** measured `to` ignored in bars_biquote and bars_dnse (routes/market.rs); biquote.io honours `to` (measured). Owner approved the absorption (2026-12-03).
+- **Impact:** 15-15 Task 2 moved; the red unit test stays and becomes the AC-2 test of 15-16.
+
+## D-046: Shared-series conflict and alignment rules (owner agreed, 2026-12-03)
+
+- **Decision:** (S1) one canonical symbol name per instrument, with a mapping table from each source's symbol names, built from the source's own symbol list. (S2) a per-symbol source priority list decides conflicts; the first closed bar from the highest-priority source is kept, and lower-priority writers only fill gaps. (S3) every adapter aligns bars to UTC before writing, so one day is one candle in the shared series.
+- **Why:** one series per symbol (D-045) needs a single name, a predictable winner for overlapping bars, and bars cut at the same boundary.
+- **Evidence:** owner agreed with the proposed defaults (2026-12-03). Overlap with DEBT-084 (broker midnight vs UTC).
+- **Impact:** the mapping table and priority list are new config; the adapter contract must include UTC alignment and closed-bar rules.
+
+## D-044: 15-14 zoom-out history: backfill on demand (owner choice, 2026-12-03)
+
+- **Decision:** when a zoom-out asks for bars older than the ring holds, fetch that range from upstream, bounded per request, and append to the ring. Owner chose this over a background backfill for the watched list and over notice-only.
+- **Evidence:** measured. FPT ring depth per source and timeframe in phases/15-mxv-smart-cache/15-14-history-measure.txt; the choice in 15-14-backfill-decision.txt. Upstream equity history is not yet verified (DEBT-091).
+- **Impact:** 15-14 Task 3 is blocked on DEBT-091. Tasks 4 and 5 proceed for the notice path.
+
 ## D-043: Demand-driven fetching stays for biquote, binance, bybit and deriv (confirms D-041)
 - **Date:** 2026-12-03  **Plan:** 15 (phase-level, after 15-05..08 UNIFY)  **Status:** decided (owner answer "yes" to the question on DEBT-076)
 - **Decision:** keep the demand reconciler as built in D-041. Fetch budget follows viewers; the sync does not walk the configured list for these four sources.
@@ -355,3 +403,43 @@ with a new entry that names the old id. -->
 - **Evidence:** D-041 unit tests and the live Redis round trip recorded in DEBT-078; this decision adds no code.
 
 - **D-036 (2026-12-03, 15-12):** a same-symbol, same-timeframe source switch is forced through a timeframe flip and back (M1 to M5 to M1), because Vela ignores setMarket for an unchanged symbol and timeframe. Owner chose this over a per-source symbol key and over a Vela bundle edit. Same-symbol source switch reloads the chart.
+
+## D-051: Redis read-through cache; the hub fetches every source on a miss; TTL is a real expiry of one timeframe (owner, 2026-12-03)
+
+- **Decision:** (a) `/api/bars` reads Redis first; on a miss the hub itself fetches from the origin for every source (deriv, bybit, binance, biquote, dnse, fireant, mxv), returns the bars and stores them under the normalized symbol. The sync services stay stopped. (b) The stored key expires after one timeframe length (M1 60 s ... D1 86,400 s), with no stale copy: after expiry a source outage returns 502 with the cause. (c) The broker-to-symbol relation for the search bar is stored in one Redis key, built at boot and on a schedule.
+- **Why:** owner direction after the 15-16 rollback and the flush ("using redis as cache layer ... if miss cache, make request origin source ... ttl is timeframe (M1 is 60)"); owner picked "Hub fetches all" and "Pure expiry" at the 15-17 plan questions.
+- **Evidence:** measured. The hub has no upstream call for dnse, fireant or mxv today (routes/market.rs bars_dnse Miss returns 404; lib.rs:165); the fetch code exists in the sync-dnse and sync-fireant libraries.
+- **Impact:** supersedes the sync-push direction of D-048 and D-049 for now (not built). Removes the 12-02 stale-on-error control (risk block in 15-17-PLAN.md, DEBT-097). Plan 15-17.
+
+## D-052: FireAnt and MXV serve D1 only; DNSE has no H4; other timeframes are refused (owner, 2026-12-03)
+
+- **Decision:** on a bar-cache miss, `source=fireant` and `source=mxv` fetch only D1 (FireAnt historical-quotes takes dates); any other timeframe returns 502 with "has daily bars only; tf X is not available". `source=dnse` H4 returns 502 "DNSE has no H4 bars". No fallback to another source and no H4 built from H1.
+- **Why:** owner answer at 15-17 APPLY Task 1 ("D1 only, error otherwise"), over a DNSE fallback for FireAnt intraday and over building H4 from H1.
+- **Evidence:** measured. sync-fireant has no intraday endpoint (fireant.rs history_page :397, bars :276 both date-ranged); sync-dnse resolution() has no H4 (client.rs). 15-17-measure.txt F10, F11.
+- **Impact:** narrows 15-17 AC-5 for fireant and mxv to D1. A FireAnt FPT intraday chart now shows the 502 cause instead of the DNSE-written shared ring it read before the flush.
+
+## D-053: bar cache is a sorted set with a fresh marker (supersedes D-051b expiry)
+- Phase: 15 (15-18). Date: 2026-12-03. Owner.
+- Decision: bars live in a Redis ZSET per tf and normalized symbol (score = bar time) with a 7-day idle expiry;
+  a marker key with EX = one timeframe marks the head fresh. Marker gone: fetch only bars since the newest
+  stored bar and overwrite the forming bar. Zoom-out pages read from the set when it holds the range, else are
+  fetched from the origin and merged.
+- Evidence: measured. Owner answers "Fresh marker (Recommended)" and "Yes, fill gaps (Recommended)" after
+  "cache bars need to use redis structure, json not good for incremental update".
+- Impact: D-051b's whole-key expiry is replaced; its no-stale rule is kept for now (15-18 A2, DEBT-097).
+
+## D-054: delete the old bars:shared LISTs and reuse the name for the ZSET
+- Phase: 15 (15-18). Date: 2026-12-03. Owner ("1. ok").
+- Decision: at the 15-18 deploy, delete only keys `bars:shared:*` of TYPE list (132 measured), after a BGSAVE;
+  the sorted set then uses `bars:shared:{tf}:{sym}`. Exception to D-050 for these keys only.
+- Evidence: measured. Host SCAN: bars:shared:* 132 lists, ttl -1; bars:v2:* 2 strings; per-source 0.
+- Impact: one bar prefix. The stopped syncs write LISTs to this name: they must stay stopped or be changed first.
+
+## D-055: dev and host run services the same way: mise plus pitchfork, no systemd
+- Phase: 15 (15-19). Date: 2026-12-03. Owner.
+- Decision: mise owns tools, env and per-service start tasks; pitchfork supervises redis, the hub, symbols-loop
+  and the /app caddy front on dev (Windows) and host (Linux) from one pitchfork.toml; boot is a cron @reboot line.
+  Postgres stays as it is.
+- Evidence: measured. Owner answers "cron @reboot (Recommended)", scope "vtv hub + Redis" and "Caddy front (/app)",
+  and Windows support for pitchfork (since v2.18).
+- Impact: the hub's systemd sandbox goes away (DEBT-103); logs move from journald to pitchfork.

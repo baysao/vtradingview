@@ -1,7 +1,7 @@
 ---
 phase: 15-mxv-smart-cache
 plan: 18
-status: applying (Tasks 1-5 done; held at Task 6 checkpoint:human-verify, deploy go)
+status: applied and deployed (0.3.38 on Redis 8.12.0)
 date: 2026-12-03
 type: Summary
 about: "vtradingview"
@@ -9,7 +9,7 @@ about: "vtradingview"
 
 # 15-18 SUMMARY: sorted-set bar store with a fresh marker
 
-## What changed (working tree, uncommitted, not deployed)
+## What changed (8c20679, deployed as 0.3.38)
 - `market/bar_cache.rs` rewritten: `bars:shared:{tf}:{sym}` ZSET (member `time,o,h,l,c,v`, score = time),
   `bars:fresh:{tf}:{sym}` marker EX = tf, `bars:span:{tf}:{sym}` HASH `lo`; set and span idle-expire after
   7 days. One Lua merge (modes full, since, page, stream): remove by time range, ZADD in chunks of 500, trim to
@@ -31,7 +31,7 @@ about: "vtradingview"
 | 3 route | DONE | AC-2, AC-6 |
 | 4 tests | DONE | tests/bar_cache.rs 13 cases; biquote_routes, dnse_bars moved to the new keys |
 | 5 mnb, clippy, build | DONE | 15-18-mnb-red.txt (both plants exit 101), 15-18-mnb.txt (13 pass), clippy ok, justrust zigbuild ok |
-| 6 deploy, AC-11 | WAITING (owner go) | DEBT-102 |
+| 6 deploy, AC-11 | DONE | 15-18-live.txt; Redis upgraded to mise 8.12.0 on the owner's call |
 
 ## Acceptance criteria
 | AC | Result | Evidence |
@@ -46,7 +46,7 @@ about: "vtradingview"
 | AC-8 cap | PASS | ac8 (cap 5 keeps newest, lo raised; stream write keeps one member per time) |
 | AC-9 sharing | PASS | ac9 |
 | AC-10 gates | PASS | hub-core 313 pass with test-idp on scratch Redis; clippy -D warnings clean |
-| AC-11 live | NOT RUN | needs the owner's go (DEBT-102) |
+| AC-11 live | PASS | hit, one-merge refresh, page from the set, clean journal (15-18-live.txt) |
 
 ## Deviations
 - Scope grew at APPLY (owner choice): the plan's premise "nothing reads bars:shared" was wrong. The hub's own

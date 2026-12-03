@@ -3,6 +3,7 @@
 *.env
 !.env.example
 .mise.local.toml
+mise.*.local.toml
 .services/
 mise.local.toml
 .services/

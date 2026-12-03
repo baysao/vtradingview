@@ -1,0 +1,24 @@
+# Tasks to add to /app/.mise.toml on the host (copy of record; 15-19, D-055). [tasks.serve]
+# /app/.mise.toml [tools] also needs: pitchfork = "2.37.0" (the same pin as the repo).
+# (caddy run --config Caddyfile) already exists there and is what the caddy daemon runs.
+
+[tasks."caddy:cap"]
+description = "Give the installed caddy the bind-low-ports capability when it is missing (a new caddy install drops it)"
+run = '''
+bin="$(readlink -f "$(mise which caddy)")"
+getcap "$bin" | grep -q cap_net_bind_service || sudo setcap cap_net_bind_service=+ep "$bin"
+getcap "$bin"
+'''
+
+[tasks.up]
+description = "Start caddy and vtradingview under pitchfork"
+depends = ["caddy:cap"]
+run = "pitchfork start caddy vtradingview && pitchfork list"
+
+[tasks.down]
+description = "Stop vtradingview and caddy"
+run = "pitchfork stop vtradingview caddy"
+
+[tasks.status]
+description = "List the daemons"
+run = "pitchfork list"

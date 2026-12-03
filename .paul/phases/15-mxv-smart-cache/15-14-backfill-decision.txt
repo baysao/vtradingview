@@ -1,0 +1,9 @@
+15-14 Task 2 decision (2026-12-03, owner: "Backfill on demand (Recommended)")
+
+Chosen: backfill on demand. When a zoom-out asks for bars older than the ring holds, the server fetches that range from the upstream history endpoint, bounded by limit per request, and appends it to the ring with the existing record dedupe. Only symbols the owner opens pay the upstream cost.
+
+Measured (measured. 2026-12-03, 15-14-history-measure.txt): DNSE and FireAnt FPT hold M1 170 bars (from 03:09 UTC today), M5 157, M15 87, H1 107 (from 2026-11-03), H4 43, D1 6 (from 2026-11-25). An older request returns no bar earlier than the oldest held, on every row.
+
+Not yet measured (blocking Task 3): whether DNSE or FireAnt serve historical bars for an equity such as FPT. The repo has no equity history call; the only documented history endpoint is FireAnt's /symbols/{symbol}/historical-quotes (used for MXV in 11-01). Testing it needs the owner's account credentials (SYNC_FIREANT_ACCOUNTS / SYNC_DNSE_ACCOUNTS, see DEBT-063), which the agent does not hold. The cost per call is therefore not measured either.
+
+Consequence: Task 3 (server backfill) stays blocked until the feasibility check in DEBT-091 passes. Tasks 4 and 5 can be built for the "no older data" note (AC-4) in the meantime.

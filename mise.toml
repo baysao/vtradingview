@@ -22,6 +22,8 @@ min_version = "2024.11.0"
 "github:redis-windows/redis-windows" = { version = "8.12.0", os = ["windows"], asset_pattern = "Redis-*-Windows-x64-msys2.zip" }
 redis = { version = "latest", os = ["linux", "macos"] }
 "github:jqlang/jq" = "jq-1.8.2"
+# pitchfork: the daemon supervisor behind mise run up/down (15-19, D-055); same pin in mise.host.toml.
+pitchfork = "2.37.0"
 
 # pgsqlite (the dev database, D-011): pinned to the baysao fork's v0.0.22 release per OS.
 # The github backend maps the tag's asset names; `bin` renames the unpacked binary so
@@ -44,6 +46,30 @@ REDIS_URL = "redis://127.0.0.1:16379"
 SYNC_DNSE_SYMBOLS = "ACB,BID,CTG,FPT,GAS,GVR,HDB,HPG,MBB,MSN,MWG,SSI,STB,TCB,TPB,VCB,VHM,VIC,VNM,VPB"
 # _.redactions here names an env PLUGIN in this mise version (not value masking); removed.
 # Secrets stay in .env (git-ignored) and are only ever read by the server process.
+
+# ---------------------------------------------------------------- services (dev and host alike)
+# pitchfork.toml lists the daemons (redis, hub, symbols); mise-tasks/svc starts each one with dev or
+# host settings; these tasks are the whole control surface on every machine (15-19, D-055).
+#   mise run up   mise run down   mise run status   mise run logs   mise run restart
+[tasks.up]
+description = "Start the services under pitchfork (dev builds the debug hub first)"
+run = "bash mise-tasks/stack up"
+
+[tasks.down]
+description = "Stop the services"
+run = "bash mise-tasks/stack down"
+
+[tasks.status]
+description = "List the daemons and their state"
+run = "bash mise-tasks/stack status"
+
+[tasks.logs]
+description = "Show the last LOG_LINES (100) log lines, all daemons or the named ones"
+run = "bash mise-tasks/stack logs"
+
+[tasks.restart]
+description = "Restart the services (all, or the named ones)"
+run = "bash mise-tasks/stack restart"
 
 # ---------------------------------------------------------------- dev stack (replaces gaffa)
 
@@ -108,8 +134,8 @@ description = "The eight design gates against the served pages (needs a running 
 run = "python .paul/runs/gate_all.py --base http://127.0.0.1:${HUB_HTTP_PORT:-8770} --pages privacy.html,notices.html"
 
 [tasks."deploy"]
-description = "On the VPS: install the pinned prebuilt release and swap it in (no build)"
-run = "bash mise-tasks/deploy --from-mise vtv@${1}"
+description = "On the host: deploy <version> <git ref> (pin, install, restart vtradingview, smoke)"
+run = "bash mise-tasks/deploy"
 
 [tasks."lint:env"]
 description = "Check the sync env names are set (names only, no values): mise run lint:env"

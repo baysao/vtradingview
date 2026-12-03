@@ -1,0 +1,14 @@
+15-19 must-not-break (dev, Windows, 2026-12-03T16:49:58Z), redis on 16381 (scratch env file)
+up: health 200
+1 green: retry = true
+PASS health back after 11s
+check exit 0
+redis-server on 16381: 
+2 plant: retry = 0
+FAIL health not back within 15 s
+check exit 1
+restored: health 200
+3 green again: retry = true
+PASS health back after 15s
+check exit 0
+redis-server on 16381: 

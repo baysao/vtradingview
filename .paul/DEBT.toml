@@ -874,6 +874,7 @@ origin = "15-ac-verify (2026-12-02)"
 owner = "agent"
 trigger = "event:phase-15-ac-fix"
 status = "done"
+superseded_note = "2026-12-03 15-17 (D-051b): stale-on-error and with_stale_age are removed with the sync-fed read paths; the test stale_non_mxv_carries_age_header was deleted with them. No stale response exists any more, so the header has nothing to carry."
 check_note = "Discharged 2026-12-02: with_stale_age applied to the generic and biquote stale fallbacks; test stale_non_mxv_carries_age_header passes (lib). The live upstream-failure route is not driven by a test."
 blocking = "phase-15-exit"
 check = { type = "command", run = "justrust test -p hub-core --lib stale_non_mxv_carries_age_header", expect = "1 passed" }
@@ -979,3 +980,160 @@ check = { type = "text_present", path = "ops/README.md", pattern = "CSP hashes a
 status = "done"
 note = "ops/README.md has the restart rule (section: Hub page changes need a vtv.service restart); check passes"
 
+
+[[debt]]
+id = "DEBT-090"
+title = "15-14 Task 2: owner chooses the upstream history backfill option for zoom-out (ring holds 170 M1 and 107 H1 bars for FPT; older requests return the same window)"
+kind = "decision"
+origin = "15-14 plan"
+owner = "owner"
+trigger = "event:15-14-backfill-decision"
+check = { type = "file_exists", path = ".paul/phases/15-mxv-smart-cache/15-14-backfill-decision.txt" }
+status = "done"
+note = "decided D-044 (backfill on demand); check passes"
+
+[[debt]]
+id = "DEBT-091"
+title = "15-14 Task 3 blocker: verify upstream equity history for FPT (FireAnt historical-quotes, DNSE equivalent) with an owner account, measure call cost and limits; write 15-14-upstream-history.txt"
+kind = "uat"
+origin = "15-14 apply task 2"
+owner = "owner"
+trigger = "event:15-14-upstream-history"
+check = { type = "file_exists", path = ".paul/phases/15-mxv-smart-cache/15-14-upstream-history.txt" }
+
+[[debt]]
+id = "DEBT-092"
+title = "15-16: M1-only sinks, derived rings from M1, Redis-backed write path verified (needs a test Redis)"
+kind = "tech"
+origin = "15-16 apply (D-048, D-049)"
+owner = "agent"
+trigger = "phase:15"
+check = { type = "text_present", path = ".paul/phases/15-mxv-smart-cache/15-16-measure.txt", pattern = "M1-only sinks verified" }
+status = "dropped"
+note = "plan 15-16 dropped by the owner 2026-12-03 after the rollback"
+
+[[debt]]
+id = "DEBT-093"
+title = "sync crates fail clippy -D warnings at HEAD (before 15-16): disallowed f64::max/min in catalog.rs (dnse, deriv, biquote, binance, bybit) and dnse session.rs h4_from_h1; too_many_arguments on dnse refresh_intraday; items_after_test_module and useless_vec in sync-fireant redis_sink.rs. The lib errors also stop clippy from linting the test targets"
+kind = "tech"
+origin = "15-16 apply task 6 (found by the clippy run, measured at HEAD; independent of 15-16, kept after the plan was dropped)"
+owner = "agent"
+trigger = "phase:15"
+check = { type = "command", run = "justrust clippy -p sync-dnse -p sync-deriv -p sync-fireant -p sync-biquote -p sync-binance -p sync-bybit --all-targets -- -D warnings && echo clippy-clean", expect = "clippy-clean" }
+status = "done"
+check_note = "Discharged 2026-12-03 in 15-17 Task 6: the check command printed clippy-clean; workspace clippy --all-targets -D warnings also passes. Fixes: explicit compare for f64 max/min (no NaN in scores or prices), allow too_many_arguments on refresh_intraday, merge_tests moved to the end of redis_sink.rs, array for the useless vec."
+
+[[debt]]
+id = "DEBT-094"
+title = "15-16 Task 7 (checkpoint:human-verify): owner go, then staged deploy (hub first, syncs M1-only after the hub H1 check passes), must-not-break live check and AC-8 rows in 15-16-measure.txt"
+kind = "uat"
+origin = "15-16 apply task 7"
+owner = "owner"
+trigger = "event:15-16-deploy-go"
+check = { type = "text_present", path = ".paul/phases/15-mxv-smart-cache/15-16-measure.txt", pattern = "AC-8 live check passed" }
+status = "dropped"
+note = "plan 15-16 dropped; deploy rolled back to vtv 0.3.34"
+
+[[debt]]
+id = "DEBT-095"
+title = "15-16: owner decides whether to delete the 50 orphan per-source bars:{source}:{tf}:{symbol} keys in production Redis (no writer since 12-03; 9 have a shared twin). No DEL without the owner's answer"
+kind = "decision"
+origin = "15-16 apply task 7 (carried from Task 1 finding (d))"
+owner = "owner"
+trigger = "event:15-16-orphan-keys"
+check = { type = "file_exists", path = ".paul/phases/15-mxv-smart-cache/15-16-orphan-decision.txt" }
+status = "dropped"
+note = "plan 15-16 dropped; no keys were deleted (D-050)"
+
+[[debt]]
+id = "DEBT-096"
+title = "15-17: owner puts the DNSE and FireAnt credentials the hub now reads (names in 15-17-measure.txt section c) into /etc/vtv/env and local .env; the agent never reads or prints the values"
+kind = "uat"
+origin = "15-17 plan (checkpoint:human-action, pre-registered)"
+owner = "owner"
+trigger = "event:15-17-credentials"
+check = { type = "text_present", path = ".paul/phases/15-mxv-smart-cache/15-17-live.txt", pattern = "credentials present in hub env" }
+status = "done"
+check_note = "2026-12-03: both names present in /etc/vtv/env (values not read); 15-17-live.txt records it."
+
+[[debt]]
+id = "DEBT-097"
+title = "15-17 removed stale-on-error (D-051b pure expiry): after a week live, measure the 502 rate per source from Rustrak and owner decides whether a longer-lived stale copy comes back"
+kind = "decision"
+origin = "15-17 plan risk block"
+owner = "owner"
+trigger = "event:15-17-outage-review"
+check = { type = "file_exists", path = ".paul/phases/15-mxv-smart-cache/15-17-stale-decision.txt" }
+status = "waiting"
+
+[[debt]]
+id = "DEBT-098"
+title = "15-17 checkpoint:human-verify: owner go for the deploy, then the AC-10 live check (hit on second load, TTL <= 60 on bars:v2:M1 keys, search bar brokers unchanged) written to 15-17-live.txt"
+kind = "uat"
+origin = "15-17 plan (checkpoint:human-verify, pre-registered)"
+owner = "owner"
+trigger = "event:15-17-deploy-go"
+check = { type = "text_present", path = ".paul/phases/15-mxv-smart-cache/15-17-live.txt", pattern = "AC-10 live check passed" }
+status = "waiting"
+
+[[debt]]
+id = "DEBT-099"
+title = "15-17 live, widened 15-18: symbols:dnse and (after the 2026-12-03 Redis 8 flush) symbols:fireant are empty: their syncs are stopped and symbols-loop does not write them. Earlier text: symbols:dnse is empty since the 2026-12-03 flush (sync-dnse wrote it and is stopped; symbols-loop does not refill it), so every dnse bars request is 404 and the search bar has no DNSE broker. Owner decides who writes the DNSE symbol list now (symbols-refresh gains dnse, or the hub loads it)"
+kind = "decision"
+origin = "15-17 AC-10 live check"
+owner = "owner"
+trigger = "event:15-17-dnse-symbols"
+check = { type = "text_present", path = ".paul/phases/15-mxv-smart-cache/15-17-live.txt", pattern = "dnse FPT M1 live: 200" }
+status = "waiting"
+
+[[debt]]
+id = "DEBT-100"
+title = "15-17 live: mxv D1 returns [] for ZL, ZS, ZC, KC (FireAnt bars over a 1,500-day window). The old poller asked 7 days and the backfill 500; measure which window FireAnt answers, fix origin.rs, verify live"
+kind = "tech"
+origin = "15-17 AC-10 live check"
+owner = "agent"
+trigger = "phase:15"
+check = { type = "text_present", path = ".paul/phases/15-mxv-smart-cache/15-17-live.txt", pattern = "mxv ZL D1 live: bars" }
+status = "waiting"
+
+[[debt]]
+id = "DEBT-101"
+title = "15-17 live: the host HUB_SYMBOL_MAP rule chain rewrites XAUUSD to =XAUUSD (cache key bars:v2:M1:=XAUUSD). Check which rule does it and whether deriv frxXAUUSD and biquote XAUUSD reach the same key"
+kind = "tech"
+origin = "15-17 AC-10 live check"
+owner = "agent"
+trigger = "phase:15"
+check = { type = "text_present", path = ".paul/phases/15-mxv-smart-cache/15-17-live.txt", pattern = "symbol map XAUUSD key checked" }
+status = "done"
+check_note = "2026-12-03: parser splits at the last =; 0.3.37 live, XAUUSD and frxXAUUSD share bars:v2:M1:XAUUSD (15-17-live.txt)."
+
+[[debt]]
+id = "DEBT-102"
+title = "15-18 Task 6 checkpoint:human-verify: owner go for deploy 0.3.38 (sorted-set bar cache), then the AC-11 live check written to 15-18-live.txt"
+kind = "decision"
+origin = "15-18 plan"
+owner = "owner"
+trigger = "event:15-18-deploy-go"
+check = { type = "text_present", path = ".paul/phases/15-mxv-smart-cache/15-18-live.txt", pattern = "AC-11 live check passed" }
+status = "done"
+check_note = "2026-12-03: 0.3.38 live on Redis 8.12.0 (mise); AC-11 passed (15-18-live.txt)."
+
+[[debt]]
+id = "DEBT-103"
+title = "15-19 removes the hub's systemd sandbox (ProtectSystem=strict, ProtectHome, PrivateTmp, NoNewPrivileges, MemoryDenyWriteExecute, empty capability set): owner decides whether a non-systemd sandbox (dedicated user, file permissions) comes back"
+kind = "decision"
+origin = "15-19 plan risk block"
+owner = "owner"
+trigger = "event:15-19-cutover"
+check = { type = "file_exists", path = ".paul/phases/15-mxv-smart-cache/15-19-sandbox-decision.txt" }
+status = "waiting"
+
+[[debt]]
+id = "DEBT-104"
+title = "ops/README.md VPS prep, env file and Postgres sections still describe the old /opt/vtv layout and a vtv service user; the host runs /app/vtradingview/repo as ubuntu"
+kind = "docs"
+origin = "15-19 Task 3"
+owner = "agent"
+trigger = "event:15-19-unify"
+check = { type = "command", run = "python -c \"import sys;sys.exit(1 if '/opt/vtv' in open('ops/README.md',encoding='utf-8').read() else 0)\"" }
+status = "waiting"

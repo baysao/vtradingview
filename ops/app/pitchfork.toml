@@ -1,0 +1,22 @@
+# /app/pitchfork.toml on the host (copy of record; 15-19, D-055). Two peer daemons under one
+# pitchfork supervisor: caddy (the /app front for every site) and vtradingview (this repo).
+# Started by /app's `mise run up` (ops/app/mise-tasks.toml), and at boot by one cron line:
+#   @reboot cd /app && PATH=/home/ubuntu/.local/bin:/usr/bin:/bin mise run up
+[settings.general]
+interval = "2s"
+
+[settings.logs]
+time_retention = "7d"
+
+[daemons.caddy]
+run = "mise run serve"
+retry = true
+ready_port = 443
+boot_start = true
+
+[daemons.vtradingview]
+dir = "/app/vtradingview/repo"
+run = "bash /app/vtradingview/repo/mise-tasks/serve"
+retry = true
+ready_cmd = "bash /app/vtradingview/repo/mise-tasks/svc ready hub"
+boot_start = true

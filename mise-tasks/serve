@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+#MISE description="Run redis, the hub and symbols-loop as one foreground group (the vtradingview daemon)"
+# The repo as ONE service (owner, 2026-12-03, D-055): pitchfork runs this as the daemon
+# `vtradingview`, on dev from the repo's pitchfork.toml and on the host from /app/pitchfork.toml,
+# a peer of caddy. Children: mise-tasks/svc redis, then hub and symbols once redis answers.
+# Any child exiting stops the rest and exits non-zero, so pitchfork restarts the whole group.
+# TERM/INT stop hub and symbols first, then redis (it saves its RDB on a clean stop).
+set -uo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+WIN=0
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) WIN=1 ;; esac
+
+# Child pids are recorded so `serve --stop` can stop them: on Windows pitchfork's stop kills the
+# serve process but does not reach children that msys bash exec'd (they leave the Windows tree).
+RUN="$ROOT/.services"; PIDS="$RUN/serve.pids"
+mkdir -p "$RUN"
+pids=()
+names=()
+stop_pid() {
+  local p="$1"
+  if [ "$WIN" = 1 ]; then taskkill //T //F //PID "$(cat /proc/$p/winpid 2>/dev/null || echo "$p")" >/dev/null 2>&1 || true; fi
+  kill -TERM "$p" 2>/dev/null || true
+}
+stopping=0
+stop_all() {
+  [ "$stopping" = 1 ] && return; stopping=1
+  local i
+  for ((i=${#pids[@]}-1; i>=0; i--)); do
+    [ "${names[$i]}" = redis ] && bash "$ROOT/mise-tasks/svc" stop redis
+    stop_pid "${pids[$i]}"
+    # Give each child up to 10 s to exit (redis writes its RDB here).
+    for _ in $(seq 1 20); do kill -0 "${pids[$i]}" 2>/dev/null || break; sleep 0.5; done
+    kill -KILL "${pids[$i]}" 2>/dev/null || true
+  done
+}
+if [ "${1:-}" = --stop ]; then
+  [ -f "$PIDS" ] || { echo "serve --stop: no $PIDS"; exit 0; }
+  while read -r n p; do names+=("$n"); pids+=("$p"); done < "$PIDS"
+  stop_all; rm -f "$PIDS"; echo "serve --stop: stopped ${names[*]}"; exit 0
+fi
+trap 'echo "serve: stop requested"; stop_all; rm -f "$PIDS"; exit 0' TERM INT
+: > "$PIDS"
+
+start() { bash "$ROOT/mise-tasks/svc" "$1" & pids+=("$!"); names+=("$1"); echo "$1 $!" >> "$PIDS"; echo "serve: $1 started (pid $!)"; }
+
+start redis
+for _ in $(seq 1 60); do bash "$ROOT/mise-tasks/svc" ready redis && break; kill -0 "${pids[0]}" 2>/dev/null || break; sleep 0.5; done
+# Ready means OUR redis answers: a port held by another process fails here (svc redis exits).
+if ! kill -0 "${pids[0]}" 2>/dev/null || ! bash "$ROOT/mise-tasks/svc" ready redis; then
+  echo "serve: redis did not come up within 30 s" >&2; stop_all; exit 1
+fi
+start hub
+start symbols
+
+wait -n
+rc=$?
+echo "serve: a child exited (status $rc); stopping the group so pitchfork restarts it" >&2
+stop_all
+rm -f "$PIDS"
+exit 1

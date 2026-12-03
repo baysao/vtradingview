@@ -1,0 +1,49 @@
+15-19 Task 1 measurements (2026-12-03)
+
+F3 Windows (dev box): pitchfork 2.37.0 through `mise exec pitchfork@2.37.0`. A test daemon (run = "ping -n 600 127.0.0.1",
+retry = true) started under the default cmd /C shell. Killing its process with taskkill /F: a new process 2 s later,
+`pitchfork list` running. Stopped after. bash scripts work under cmd /C because bash is on PATH (the dev tasks already
+call `bash scripts/dev.sh`), so no shell setting is needed.
+
+A2 host, two project folders: test daemons in /tmp/pfA and /tmp/pfB (boot_start = true).
+- `pitchfork supervisor start` from a third folder: starts the supervisor only; both daemons stopped.
+- `pitchfork supervisor run --boot` from a third folder: "No daemons configured with boot_start = true". It does not
+  read other project folders.
+- `cd <folder> && pitchfork start --all` in each folder: both running under one supervisor.
+=> The cron @reboot line runs `mise run up` in /app/vtradingview/repo and in /app (each does `pitchfork start --all`).
+Crash restart on the host: kill -9 of the daemon process, a new one after 15 s (10 s supervisor interval plus the
+3 s default ready delay). Plan: set the general interval to 2 s so AC-3 (15 s) holds with a margin.
+Test folders, daemons and the test supervisor removed.
+
+A3 host, caddy ports 80/443: BLOCKER for the owner.
+- caddy runs as ubuntu with CapEff/CapAmb = 0x400 (CAP_NET_BIND_SERVICE).
+- It comes from mise-app.service: AmbientCapabilities=CAP_NET_BIND_SERVICE, CapabilityBoundingSet=CAP_NET_BIND_SERVICE.
+- The binary has no file capability (getcap empty); net.ipv4.ip_unprivileged_port_start = 1024.
+- Without systemd, caddy started by pitchfork as ubuntu cannot bind 80 or 443.
+
+symbols-loop: two processes, both cwd /app/vtradingview/repo, both children of systemd (started detached by hand).
+pid 1236370 has REDIS_URL in its env, pid 1177446 has none (its redis-cli defaults to 127.0.0.1:6379, the same instance).
+Both will be replaced by the one pitchfork daemon.
+
+/app Caddyfile sites: sendme.giaodich.online, vcomex.sangiaodich.online, vtradingview.com and www, registry.giaodich.online.
+
+A3 owner decision (2026-12-03): "Capability on the binary". caddy keeps CAP_NET_BIND_SERVICE as a file capability
+(sudo setcap cap_net_bind_service=+ep on `mise which caddy`); an /app mise task re-applies it when getcap shows it missing,
+and `mise run up` in /app runs that task before starting caddy, so a new caddy install from the 'latest' pin is covered.
+
+Owner design (2026-12-03, during Task 2): "how mise at /app run Caddy, another task is call mise at /app/vtradingview/repo"
+and "/app/vtradingview/repo is a service daemon, same level as caddy under /app"; then "One daemon, one group".
+=> /app/pitchfork.toml: daemons caddy and vtradingview (dir = vtradingview/repo); the repo's pitchfork.toml declares the
+same vtradingview daemon for dev. vtradingview runs mise-tasks/serve (redis, hub, symbols as one group).
+
+Windows findings (Task 2/4):
+- The msys redis-windows build exits 127 when bash execs it; scripts/native.ps1 runs it through the Windows loader
+  (args, stdin and exit code pass through: SET/GET with spaces, --pipe, exit 1 on refused connection all measured).
+- That build reads C:/ paths as relative to its cwd ("can't open config file '/cygdrive/c/.../C:/Users/.../ops/redis.conf'"):
+  svc passes paths relative to the repo on Windows.
+- A stray dev redis on 16379 (pid 26572, started 2026-12-02 by scripts/dev.sh, --save "") made the first ready check
+  pass against the wrong process. svc redis now refuses a taken port, serve requires its own redis child alive.
+  Stopping pid 26572 was refused by the permission classifier (not this session's process); dev checks used 16381.
+- pitchfork stop on Windows ends serve but not the children msys bash exec'd (hub-server.exe and redis-server.exe
+  survived `mise run down`). serve records child pids in .services/serve.pids; stack down/restart on Windows runs
+  `serve --stop` (redis SHUTDOWN SAVE, then the rest). After the fix: down leaves hub=0, redis=0.

@@ -1,0 +1,15 @@
+# 15-14 Task 1: history depth, FPT, live API (curl), measured 2026-12-03 10:09 UTC
+# older_returns_earlier=False means the server has no bars before the oldest one it returned.
+
+dnse     M1  bars=  170 oldest=2026-12-03 03:09 newest_age_h=  2.4 older_page_bars=  170 older_returns_earlier=False
+dnse     M5  bars=  157 oldest=2026-11-30 06:00 newest_age_h=  2.4 older_page_bars=  157 older_returns_earlier=False
+dnse     M15 bars=   87 oldest=2026-11-26 06:00 newest_age_h=  2.4 older_page_bars=   87 older_returns_earlier=False
+dnse     H1  bars=  107 oldest=2026-11-03 06:00 newest_age_h=  3.2 older_page_bars=  107 older_returns_earlier=False
+dnse     H4  bars=   43 oldest=2026-11-03 04:00 newest_age_h=  6.2 older_page_bars=   43 older_returns_earlier=False
+dnse     D1  bars=    6 oldest=2026-11-25 02:00 newest_age_h= 32.2 older_page_bars=    6 older_returns_earlier=False
+fireant  M1  bars=  170 oldest=2026-12-03 03:09 newest_age_h=  2.4 older_page_bars=  170 older_returns_earlier=False
+fireant  M5  bars=  157 oldest=2026-11-30 06:00 newest_age_h=  2.4 older_page_bars=  157 older_returns_earlier=False
+fireant  M15 bars=   87 oldest=2026-11-26 06:00 newest_age_h=  2.4 older_page_bars=   87 older_returns_earlier=False
+fireant  H1  bars=  107 oldest=2026-11-03 06:00 newest_age_h=  3.2 older_page_bars=  107 older_returns_earlier=False
+fireant  H4  bars=   43 oldest=2026-11-03 04:00 newest_age_h=  6.2 older_page_bars=   43 older_returns_earlier=False
+fireant  D1  bars=    6 oldest=2026-11-25 02:00 newest_age_h= 32.2 older_page_bars=    6 older_returns_earlier=False

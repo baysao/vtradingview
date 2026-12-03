@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# redis-cli for git-bash on Windows (REDIS_CLI on dev): runs the mise redis-windows redis-cli through
+# the Windows loader, with arguments, stdin and the exit code passed through (scripts/native.ps1).
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+exec powershell -NoProfile -ExecutionPolicy Bypass -File "$ROOT/scripts/native.ps1" "$(dirname "$(mise which redis-server)")/redis-cli.exe" "$@"
