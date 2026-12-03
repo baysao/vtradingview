@@ -269,7 +269,8 @@ window.keepLastGood = async (d) => {
     if (window.LabEmbedded) {
       // The hub clears its cover only on a loaded event for the pending symbol, and follows the chart's symbol through market.
       window.parent.postMessage({ evt: "loaded", symbol: sym, tf, bars: labChart.barCount() }, location.origin);
-      if (sym !== prevSym) window.parent.postMessage({ evt: "market", symbol: prevSym, tf: prevTf }, location.origin);
+      // Always tell the shell what the chart shows again, including the source: a failed source-only switch must not leave the hub on the source that failed.
+      window.parent.postMessage({ evt: "market", symbol: prevSym, tf: prevTf, source: prevSrc }, location.origin);
       window.parent.postMessage({ evt: "note", symbol: sym, source: src, text: `${src} has no data for ${sym}; showing ${prevSrc}` }, location.origin);
     }
   }
