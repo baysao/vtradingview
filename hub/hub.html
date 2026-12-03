@@ -419,7 +419,7 @@ function loadEngine() {
   cover(st.ticker);
   LB.layout.set(LAYOUT_ITEMS, "");  // a freshly loaded engine starts with one chart
   reapply = true; liveIds = {};
-  $("frame").src = `${st.engine}.html?symbol=${encodeURIComponent(st.ticker)}&tf=${st.tf}&embed=1`;
+  $("frame").src = `${st.engine}.html?symbol=${encodeURIComponent(st.ticker)}&tf=${st.tf}&source=${encodeURIComponent(st.broker)}&embed=1`;
 }
 // Switch inside the running engine (Vela keeps its indicators and drawings).
 function push() {
