@@ -216,3 +216,13 @@ Status: done, design_lint red 0, yellow 0.
   `.paul/ds-receipts/09-03/ui-{dark,light}.png` and the injected-progress shot
   `progress-dark.png` (13% → 50% → 100% widths verified in DOM).
 Status: done, design_lint red 0, yellow 0.
+
+## 15-20 hub.html timeframe select (2026-12-04)
+- Shots: `.paul/phases/15-mxv-smart-cache/15-20-tfmenu-{1280,360}.png` (menu open, served hub).
+- Three worst in the jcode draft, fixed: (1) each row was a button holding the star button
+  (nested-interactive); now a pick button and a star button side by side. (2) the panel had no
+  styles (UA popover white box); now `.pop-menu` on the hub tokens. (3) hand-drawn star and
+  CSS-border chevrons; now lucide `star` and `chevron-down` from an inline sprite.
+- Gates: gate_all 8/8 (design_lint pass), verify_states and axe 0 violations on the open-menu
+  harness in light and dark.
+Status: done, design_lint red 0.

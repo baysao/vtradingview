@@ -1,0 +1,55 @@
+mode=red base=http://127.0.0.1:41989 static=C:\Users\Dell\AppData\Local\Temp\vtv-1520-red-zl5ifkxt\hub
+base http://127.0.0.1:41989
+PASS  case 3: fresh chips are 1m 5m 1H D  (1m 5m 1H D)
+PASS  AC-1.1: headers MINUTES HOURS DAYS  (MINUTES,HOURS,DAYS)
+PASS  AC-1.1: seven rows in order  (1 minute,5 minutes,15 minutes,30 minutes,1 hour,4 hours,1 day)
+PASS  open by click focuses the current row  (true)
+PASS  case 1 menu 1 minute: trigger, chartHub.tf and chart tf equal M1  (trigger=1m chartHub.tf=M1 chart=M1)
+PASS  case 1 menu 1 minute: menu closed after pick
+PASS  case 1 menu 5 minutes: trigger, chartHub.tf and chart tf equal M5  (trigger=5m chartHub.tf=M5 chart=M5)
+PASS  case 1 menu 5 minutes: menu closed after pick
+FAIL  case 1 menu 15 minutes: trigger, chartHub.tf and chart tf equal M15  (trigger=30m chartHub.tf=M30 chart=M30)
+PASS  case 1 menu 15 minutes: menu closed after pick
+PASS  case 1 menu 30 minutes: trigger, chartHub.tf and chart tf equal M30  (trigger=30m chartHub.tf=M30 chart=M30)
+PASS  case 1 menu 30 minutes: menu closed after pick
+PASS  case 1 menu 1 hour: trigger, chartHub.tf and chart tf equal H1  (trigger=1H chartHub.tf=H1 chart=H1)
+PASS  case 1 menu 1 hour: menu closed after pick
+PASS  case 1 menu 4 hours: trigger, chartHub.tf and chart tf equal H4  (trigger=4H chartHub.tf=H4 chart=H4)
+PASS  case 1 menu 4 hours: menu closed after pick
+PASS  case 1 menu 1 day: trigger, chartHub.tf and chart tf equal D1  (trigger=D chartHub.tf=D1 chart=D1)
+PASS  case 1 menu 1 day: menu closed after pick
+PASS  case 2 chip 1m: trigger, chartHub.tf and chart tf equal M1  (trigger=1m chartHub.tf=M1 chart=M1)
+PASS  case 2 chip 1m: only that chip is on  (M1)
+PASS  case 2 chip 5m: trigger, chartHub.tf and chart tf equal M5  (trigger=5m chartHub.tf=M5 chart=M5)
+PASS  case 2 chip 5m: only that chip is on  (M5)
+PASS  case 2 chip 1H: trigger, chartHub.tf and chart tf equal H1  (trigger=1H chartHub.tf=H1 chart=H1)
+PASS  case 2 chip 1H: only that chip is on  (H1)
+PASS  case 2 chip D: trigger, chartHub.tf and chart tf equal D1  (trigger=D chartHub.tf=D1 chart=D1)
+PASS  case 2 chip D: only that chip is on  (D1)
+PASS  case 4: star leaves the menu open
+PASS  case 4: star leaves the timeframe  (D1 -> D1)
+PASS  case 4: star aria-pressed true  (true)
+PASS  case 4: chips 1m 5m 15m 1H D  (1m 5m 15m 1H D)
+PASS  case 4: chartHub.tfFavs exact  (["M1","M5","M15","H1","D1"])
+PASS  case 4: reload keeps the chips  (1m 5m 15m 1H D)
+PASS  unstar all: no chips after reload
+PASS  case 5: chips are 5m only  (5m)
+PASS  case 5: no console error
+PASS  case 6: market echo sets the trigger to 4H  (4H / Timeframe: 4 hours)
+PASS  AC-1.2: header click collapses (aria-expanded false, rows hidden)  (false visible=false)
+PASS  AC-1.2: second click restores both  (true visible=true)
+PASS  AC-1.3: Escape closes and focus returns to the trigger  (closed=true focus=true)
+PASS  AC-1.3: Enter opens on the current row; ArrowDown skips the collapsed group  (H1 > H4 > D1 > H1)
+PASS  Home and End reach first and last visible rows  (H1 D1)
+PASS  AC-1.3: Enter picks 4 hours: trigger, chartHub.tf and chart tf equal H4  (trigger=4H chartHub.tf=H4 chart=H4)
+PASS  AC-1.3: after a pick focus is on the trigger
+PASS  AC-2.6: MINUTES stays collapsed after reload
+PASS  D-proposed-6: the current tf's group opens
+PASS  AC-1.4 1280px: panel inside the viewport  ({"l":0,"t":0,"r":180,"b":270,"h":270,"sh":268,"vw":1280,"vh":740,"barBottom":32.5})
+PASS  AC-1.4 1280px: panel extends past the bar (not clipped)  (bottom=270 bar=32.5)
+PASS  AC-1.4 360px: panel inside the viewport  ({"l":0,"t":0,"r":180,"b":270,"h":270,"sh":268,"vw":360,"vh":740,"barBottom":32.5})
+PASS  AC-1.4 360px: panel extends past the bar (not clipped)  (bottom=270 bar=32.5)
+
+48/49 checks passed
+
+exit=1

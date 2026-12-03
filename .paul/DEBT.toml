@@ -1157,3 +1157,43 @@ owner = "owner"
 trigger = "phase:15"
 check = { type = "file_exists", path = ".paul/phases/15-mxv-smart-cache/15-19-dev-restart-decision.txt" }
 status = "waiting"
+
+[[debt]]
+id = "DEBT-107"
+title = "15-20 Task 4 checkpoint:human-verify: owner go for the deploy, then the owner looks at the timeframe button, grouped menu, stars and chips against the TradingView recording (light, dark, phone width); result written to 15-20-owner-look.txt"
+kind = "uat"
+origin = "15-20 PLAN"
+owner = "owner"
+trigger = "event:15-20-deploy-go"
+check = { type = "file_exists", path = ".paul/phases/15-mxv-smart-cache/15-20-owner-look.txt" }
+status = "waiting"
+
+[[debt]]
+id = "DEBT-108"
+title = "15-21 Task 3 checkpoint:human-verify: owner go for the deploy (with 15-20), then the owner looks at the single broker control (status dot, Bybit market types folded in, unavailable brokers greyed) against the chip-row screenshot; result written to 15-21-owner-look.txt"
+kind = "uat"
+origin = "15-21 PLAN"
+owner = "owner"
+trigger = "event:15-20-deploy-go"
+check = { type = "file_exists", path = ".paul/phases/15-mxv-smart-cache/15-21-owner-look.txt" }
+status = "waiting"
+
+[[debt]]
+id = "DEBT-109"
+title = "15-20: a late market echo from the chart engine (vela.html:216 market:changed via lab.js LabNotify) reverts the shell's timeframe after a quick switch; the chart loads the new tf while the trigger and chartHub.tf show the old one. verify_tf_menu.mjs failed 2 of 6 runs (case 2). Pre-existing path (chip click is HEAD's st.tf = id; push()); fix belongs with DEBT-086 in lab.js, out of 15-20 scope"
+kind = "tech"
+origin = "15-20 Task 3"
+owner = "agent"
+trigger = "event:DEBT-086-fix"
+check = { type = "command", run = "bash -c 'for i in 1 2 3 4 5; do node scripts/verify_tf_menu.mjs http://127.0.0.1:8770 >/dev/null 2>&1 || { echo race; exit 1; }; done; echo stable'", expect = "stable" }
+status = "open"
+
+[[debt]]
+id = "DEBT-110"
+title = "15-20 Task 1 step 1 measured: #barScroll clips the layout listbox (1 of 5 items clickable at 1280 and 360 px), and opening it shows no visual change (verify_interactive 'C invisible', same at HEAD). Fix with 15-21's popMenu"
+kind = "tech"
+origin = "15-20 Task 1"
+owner = "agent"
+trigger = "phase:15"
+check = { type = "command", run = "node .paul/runs/15-20-layout-clip.mjs && DS_REQUIRE_BROWSER=1 node C:/Users/Dell/.agents/ux-ui-agent-skills/scripts/verify_interactive.mjs hub/hub.html >/dev/null 2>&1 && echo layout-fixed", expect = "layout-fixed" }
+status = "open"

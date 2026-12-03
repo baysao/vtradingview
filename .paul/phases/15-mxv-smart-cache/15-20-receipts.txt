@@ -1,0 +1,9 @@
+  verify_states        1/1 pages receipted
+  axe_audit            1/1 pages receipted
+  measure_render       1/1 pages receipted
+  lint_intent          1/1 pages receipted
+  verify_responsive    1/1 pages receipted
+  lint_hardcodes       1/1 pages receipted
+  validate_tokens      1/1 pages receipted
+  design_lint          1/1 pages receipted
+OK: 8/8 gates receipted

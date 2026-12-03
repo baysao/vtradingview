@@ -22,11 +22,11 @@ after v0.3.
 
 Milestone: v0.4, reopened for phase 15
 Phase: 15 (MXV smart cache), IN PROGRESS: 15-17, 15-18, 15-19 unified 2026-12-04; 15-14 and 15-15 planned, not applied
-Plan: none open. Loop closed at 15-19 UNIFY.
+Plan: 15-20 APPLIED (Tasks 1 to 3), held at Task 4 checkpoint:human-verify (DEBT-107); 15-21 planned.
 Status: production runs vtv 0.3.38 (sorted-set bar cache) on mise Redis 8.12.0, all under pitchfork with no
 systemd (D-055): /app/pitchfork.toml daemons app/caddy and app/vtradingview (`mise run vtv:serve` at 3229323);
 boot by cron @reboot (untested, DEBT-105).
-Last activity: 2026-12-04, UNIFY 15-18 and 15-19.
+Last activity: 2026-12-04, APPLY 15-20 (timeframe select), SUMMARY written.
 
 Progress:
 - Phase 15: 15-01..15-12, 15-17, 15-18, 15-19 have SUMMARYs; 15-13 dropped; 15-14, 15-15 open; 15-16 none.
@@ -36,14 +36,15 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [15-19 UNIFIED (15-18 before it). Next: /paul:plan or /paul:apply for 15-14 / 15-15,
-                            or the owner's call on DEBT-099 (fireant and dnse symbol sets), DEBT-103, DEBT-106]
+  ✓        ✓        ○     [15-20 APPLIED, held at Task 4 owner look (deploy go). Then /paul:unify 15-20, /paul:apply 15-21.
+                            Still open: 15-14 / 15-15 apply, DEBT-099, DEBT-103, DEBT-106]
 ```
 ## Session Continuity
 
 Last session: 2026-12-04T00:20+07:00
 Stopped at: session reset after UNIFY 15-18 and 15-19 (loop closed)
-Next action: owner picks 15-14 / 15-15 apply, or DEBT-099 (fireant and dnse symbol sets)
+Next action: owner go for the 15-20 deploy and the Task 4 look (DEBT-107), then /paul:unify 15-20
+- DUE NOW (2026-12-04): 15-20 Task 4 checkpoint:human-verify, owner deploy go + look; result to 15-20-owner-look.txt (DEBT-107)
 Resume file: C:/Users/Dell/project/trade/open-source-tradingview/.paul/HANDOFF-2026-12-04.md
 Resume context:
 - Production: vtv 0.3.38, Redis 8.12.0, all under pitchfork (/app/pitchfork.toml), no systemd (D-055)
@@ -51,6 +52,10 @@ Resume context:
 - Stray dev redis pid 26572 on 16379 still running on the dev box
 
 ### Earlier session notes
+
+PLAN 15-21 (2026-12-04): broker chips and the Bybit market-type dropdown become one broker control (owner: fold variants in; unavailable brokers greyed under 'Not offered for KEY'). Builds on 15-20's popMenu. Duplicate variant labels (two 'spot' on BTCUSD) disambiguated by ticker. Task 3 owner look (DEBT-108). Plan: .paul/phases/15-mxv-smart-cache/15-21-PLAN.md
+
+PLAN 15-20 (2026-12-04): timeframe select like TradingView (owner recording 3b3e9fb9). One button with the current tf, a popover menu grouped MINUTES/HOURS/DAYS with collapsible headers, a star per row, starred tfs kept as chips (default 1m 5m 1H D). Only the 7 served tfs (owner). hub.html only, no server change. 4 tasks; Task 4 owner look after deploy (DEBT-107). Plan: .paul/phases/15-mxv-smart-cache/15-20-PLAN.md
 
 Last session: 2026-12-02 (14-02 applied end to end, checkpoint approved, UNIFY complete, transition)
 Stopped at: Phase 14 COMPLETE. The two-level theme model (3 system buttons +

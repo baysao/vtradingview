@@ -1,0 +1,11 @@
+== fingerprint ok: port 41514 commit 0498ec1 static 00fc930e5e39 started 2026-12-03T20:15:01Z
+gate                 page             result  receipt
+verify_states        hub.html         pass    verify_states.hub.html.json
+axe_audit            hub.html         pass    axe_audit.hub.html.json
+measure_render       hub.html         pass    measure_render.hub.html.json
+lint_intent          hub.html         pass    lint_intent.hub.html.json
+verify_responsive    hub.html         pass    verify_responsive.hub.html.json
+lint_hardcodes       hub.html         pass    lint_hardcodes.hub.html.json
+validate_tokens      hub.html         pass    validate_tokens.hub.html.json
+design_lint          hub.html         pass    design_lint.hub.html.json
+OK: 8/8 gates receipted (1 pages, 0 failing checks)

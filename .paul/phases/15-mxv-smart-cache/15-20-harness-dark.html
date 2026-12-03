@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="en" style="--bg: #151412; --panel: #1b1a17; --raised: #24221e; --line: #2f2c27; --grid: transparent; --text: #e6dfd2; --dim: #958c7e; --faint: #5e584f; --accent: #e3a33a; --accentInk: #1a1407; --up: #e3a33a; --down: #b4472f; --ok: #8fb36a; --bad: #c9553c; --font: &quot;Segoe UI Variable Text&quot;, &quot;Segoe UI&quot;, system-ui, sans-serif; --mono: &quot;Cascadia Mono&quot;, Consolas, &quot;SFMono-Regular&quot;, monospace; color-scheme: dark;"><head><meta charset="utf-8"><title>VTradingView</title>
+<link rel="icon" href="brand/favicon.ico" sizes="32x32">
+<link rel="icon" type="image/png" sizes="16x16" href="brand/favicon-16x16.png">
+<link rel="icon" type="image/png" sizes="32x32" href="brand/favicon-32x32.png">
+<link rel="apple-touch-icon" href="brand/apple-touch-icon.png">
+
+<!-- sync.js FIRST, before anything else: it wraps Storage.prototype, and theme.js below reads
+     localStorage at parse time and this page JSON.parses "chartHub" in the body. Loaded later,
+     the first reads and writes of a session would slip past the wrapper. -->
+
+
+
+
+<style>
+  /* Token layer (05-04 Task 1): the scale mirrors the D4 mockups' shared.css / tokens.json.
+     Colours come only from theme.js variables, set at run time. A value with no scale entry
+     lives here as a named token, nowhere else. */
+  :root {
+    --r-sm: 3px; --r-md: 4px; --r-lg: 6px; --r-round: 50%;
+    --fs-2xs: 10px; --fs-xs: 11px; --fs-sm: 12px; --fs-md: 13px; --fs-lg: 14px; --fs-xl: 18px; --fs-2xl: 24px;
+    --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px;
+    --hair: 1px; --ring: 2px; --bar-h: 38px; --status-h: 22px; --rail-w: 40px;
+    --icon: 14px; --icon-lg: 18px; --icon-lg-2: 16px; --avatar: 26px;
+    --ctl-h: 28px; --q-w: 220px; --q-h: 36px; --dot: 6px; --badge-h: 10px;
+    --menu-w: 272px; --dock-w: 300px; --dock-wide: 560px; --dialog-w: 880px; --dlg-w: 440px;
+    --list-w: 440px; --dlg-h: 640px; --pe-min: 200px; --pe-name-h: 34px; --pe-log-h: 110px;
+    --pe-gut-w: 42px; --nav-w: 200px; --col-w: 84px; --col-w2: 110px; --sub-w: 260px;
+    --sep-h: 20px; --brand-ms: 2px; --card-ms: 9px; --line-w: 1.6px;
+    --log-h: 320px; --chip-r: 14px; --ctl-m: 5px; --ctl-p: 6px; --ctl-p2: 7px; --ctl-p3: 9px;
+    --cover-w: 60%; --dlg-x: 24px; --dlg-pad: 20px; --dlg-pad2: 16px; --dlg-pad3: 12px; --dlg-pad4: 10px;
+    --set-w: 80px; --col-h: 24px; --star: 38px; --list-pad: 38px; --dlg-row: 5px;
+    --shadow-1: 0 10px 30px #000a; --shadow-2: 0 20px 60px #000c; --scrim: #0008;
+    --stroke-dim: #958c7e;
+    --gut: 10px; --gut-sm: 5px; --ms: 9px; --gut-l: 12px; --note-ms: 14px;
+    --badge-ms: 2px; --badge-ps: 4px; --sub-top: 3px; --star-ms: 26px; --clip: 34px;
+    --dlg-nav-top: 8px; --dlg-nav-pad: 12px; --dlg-col-pad: 6px; --dlg-gh: 4px;
+    --dlg-x-ms: 4px; --dlg-row-r: 5px; --row-h: 32px; --row-w: 20px; --dlg-chip-ms: 46px;
+    --notice-top: 46px; --notice-w: 640px; --q-icon: 20px; --frame-gap: 6px;
+    --dock-nav-top: 8px; --dock-nav-pad: 10px; --tab-ms: 26px; --logo-ms: 14px;
+    --dlg-row-pad: 7px; --dlg-row-ms: 10px; --dlg-row-l: 38px; --ind-pad: 12px; --tab-pad: 4px;
+    --q-icon-x: 8px; --btn-pad-y: 4px; --badge-p: 5px; --dlg-h-pad-b: 10px; --dlg-list-b: 12px;
+    --dlg-colh-b: 6px; --pe-ms: 10px; --pe-gut-p: 8px; --pe-gut-l: 6px; --pe-foot-y: 4px;
+    --pe-log-p: 6px; --menu-pad-y: 4px; --who-pad-b: 12px; --dlg-empty-y: 14px;
+    --pick-min: 120px; --status-gap: 14px; --icon-btn: 30px; --ind-err-top: 3px;
+    --dlg-h3-ms: 8px; --hud-gap: 6px; --dock-h3-y: 10px; --dock-h3-x: 12px; --rail-top: 6px; --q-icon-x2: 11px;
+    --target: 24px; --pop-w: 180px; --dur-fast: 120ms;
+  }
+  * { box-sizing: border-box }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font:var(--fs-md)/1.2 var(--font) }
+  /* Wrapper layout: top bar / [chart | dock | rail] / status bar. Panels plug into the dock. */
+  #app { position:absolute; inset:0; display:grid; grid-template-rows:var(--bar-h) 1fr var(--status-h); grid-template-columns:1fr auto var(--rail-w) }
+  #bar { grid-column:1 / -1; display:flex; align-items:center; gap:var(--sp-2); padding:0 var(--sp-2); background:var(--panel);
+         border-bottom:var(--hair) solid var(--line); white-space:nowrap; overflow:hidden }
+  /* Everything that may be too wide for a narrow window scrolls here. The account control sits
+     outside this box, so it is never behind the scrolled content and never covers it either. */
+  #barScroll { display:flex; align-items:center; gap:var(--sp-2); flex:1 1 auto; min-width:0;
+               overflow-x:auto; overflow-y:hidden; scrollbar-width:none }
+  #brand { margin:0 var(--brand-ms) 0 0; display:flex; align-items:center }
+  #brand img { height:calc(var(--bar-h) - 2 * var(--brand-ms) - var(--logo-ms)); width:auto; display:block }
+  .sep { width:var(--hair); height:var(--sep-h); background:var(--line); flex:none }
+  .seg { display:flex; flex:none; gap:var(--hair) }
+  .seg button { background:transparent; color:var(--dim); border:0; border-radius:var(--r-sm); padding:var(--ctl-m) var(--sp-2); font:inherit; cursor:pointer }
+  .seg button:hover:not(:disabled) { background:var(--raised); color:var(--text) }
+  .seg button.on { color:var(--accentInk); background:var(--accent) }
+  /* Selected chip: accent as a FILL with its ink (7:1). Accent as text on --raised is 2.52:1
+     under mt5-color-on-white's teal (the graphite default passed, the new default does not). */
+  #tfFavs button:active { background:var(--line) }
+  #tfFavs button:focus-visible { outline:var(--ring) solid var(--accent); outline-offset:calc(-1 * var(--ring)) }
+  /* Timeframe select (15-20): trigger + starred chips (.seg, so .seg button.on above) + menu. */
+  .tf { display:flex; flex:none; align-items:center; gap:var(--sp-1) }
+  #tfBtn { display:inline-flex; align-items:center; gap:var(--sp-1); min-block-size:var(--target) }
+  #tfBtn:hover:not(:disabled) { background:var(--raised) }
+  #tfBtn:active:not(:disabled) { background:var(--line) }
+  .ico { width:var(--icon); height:var(--icon); flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round }
+  .ico.chev { color:var(--dim); transition:transform var(--dur-fast) ease-out }
+  #tfBtn[aria-expanded="true"] .chev { transform:rotate(180deg) }
+  /* popMenu panel (shared with 15-21): top-layer popover, placed in JS (position:fixed + coords). */
+  .pop-menu { margin:0; inset:auto; min-inline-size:var(--pop-w); max-inline-size:calc(100vw - 2 * var(--sp-4)); overflow:auto; overscroll-behavior:contain;
+              padding:var(--menu-pad-y) 0; background:var(--panel); color:var(--text); border:var(--hair) solid var(--line); border-radius:var(--r-md); box-shadow:var(--shadow-1) }
+  .pop-menu[hidden] { display:none }
+  .pop-menu .grp-h { display:flex; align-items:center; inline-size:100%; min-block-size:var(--target); gap:var(--ctl-p); background:transparent; border:0; color:var(--dim); font:var(--fs-2xs) var(--mono); letter-spacing:.06em; text-transform:uppercase; padding:var(--ctl-p) var(--gut); cursor:pointer }
+  .pop-menu .grp-h .chev { margin-inline-start:auto; color:currentColor }
+  .pop-menu .grp-h[aria-expanded="false"] .chev { transform:rotate(-90deg) }
+  .pop-menu .grp-h:hover { color:var(--text); background:var(--raised) }
+  .pop-menu .grp-h:active { background:var(--line) }
+  .pop-menu .row { display:flex; align-items:center }
+  .pop-menu .pick { flex:1; display:flex; align-items:center; min-block-size:var(--target); background:transparent; border:0; color:var(--text); font:var(--fs-sm) var(--mono); padding:var(--ctl-p) var(--gut); cursor:pointer; text-align:start; white-space:nowrap }
+  .pop-menu .row:hover { background:var(--raised) }
+  .pop-menu .pick:active { background:var(--line) }
+  .pop-menu .pick:disabled { opacity:.5; cursor:not-allowed }
+  /* Current row: accent as a FILL with its ink (7:1), the same reason as .seg button.on. */
+  .pop-menu .row.cur, .pop-menu .row.cur:hover { background:var(--accent) }
+  .pop-menu .row.cur .pick, .pop-menu .row.cur .star { color:var(--accentInk) }
+  .pop-menu .star { flex:none; display:grid; place-items:center; inline-size:var(--target); block-size:var(--target); margin-inline-end:var(--sp-1); padding:0; border:0; border-radius:var(--r-sm); background:transparent; color:var(--dim); cursor:pointer }
+  .pop-menu .star:hover { color:var(--text) }
+  .pop-menu .star:active { background:var(--line) }
+  .pop-menu .star[aria-pressed="true"] { color:var(--text) }
+  .pop-menu .star[aria-pressed="true"] .ico { fill:currentColor }
+  .pop-menu button:focus-visible { outline:var(--ring) solid var(--accent); outline-offset:calc(-1 * var(--ring)) }
+  .pop-menu .row.cur button:focus-visible { outline-color:var(--accentInk) }
+  @media (prefers-reduced-motion: reduce) { .ico.chev { transition:none } }
+  .seg button:disabled { color:var(--dim); cursor:not-allowed }
+  .dot { display:inline-block; width:var(--dot); height:var(--dot); border-radius:50%; margin-right:var(--ctl-p); vertical-align:var(--hair); background:var(--faint) }
+  .dot.ok { background:var(--ok) } .dot.bad { background:var(--bad) }
+  select { background:var(--bg); color:var(--text); border:var(--hair) solid var(--line); border-radius:var(--r-sm); padding:var(--sp-1) var(--ctl-p); font:inherit }
+  #pick { position:relative; flex:none }
+  #q { width:var(--q-w); background:var(--bg); color:var(--text); border:var(--hair) solid var(--line); border-radius:var(--r-sm); padding:var(--ctl-m) var(--sp-2) 5px 26px; font:inherit; font-weight:600;
+       background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='none' stroke='var(--stroke-dim)' stroke-width='1.6'%3E%3Ccircle cx='6' cy='6' r='4.5'/%3E%3Cpath d='M9.5 9.5 13 13'/%3E%3C/svg%3E");
+       background-repeat:no-repeat; background-position:var(--q-icon-x) 50% }
+  #q:focus { outline:none; border-color:var(--accent); font-weight:400 }
+  #list { position:fixed; top:var(--q-h); width:var(--list-w); max-height:70vh; overflow:auto; background:var(--panel); border:var(--hair) solid var(--line); border-radius:var(--r-md); box-shadow:var(--shadow-1); z-index:10 }
+  #list div { display:flex; gap:var(--gut); align-items:baseline; padding:var(--ctl-p) var(--gut); cursor:pointer }
+  #list div:hover, #list div.hi { background:var(--raised) }
+  #list b { min-width:var(--col-w); font-family:var(--mono); font-weight:600 } #list span { color:var(--dim); overflow:hidden; text-overflow:ellipsis; flex:1 }
+  #list i { font-style:normal; font-size:var(--fs-xs); color:var(--dim); font-family:var(--mono) }
+  .lb { position:relative; display:inline-block }
+  .lb-btn { font:var(--fs-sm) var(--mono); background:transparent; color:var(--text); border:var(--hair) solid var(--line); border-radius:var(--r-md); padding:var(--ctl-p) var(--gut); cursor:pointer }
+  .lb-btn:disabled { opacity:.5; cursor:default }
+  .lb-btn:focus-visible, .chip:focus-visible { outline:var(--ring) solid var(--accent); outline-offset:var(--ring) }
+  .lb-list { position:absolute; top:100%; left:0; margin-top:var(--ctl-p); padding:0; list-style:none; min-inline-size:100%; background:var(--panel); border:var(--hair) solid var(--line); border-radius:var(--r-md); box-shadow:var(--shadow-1); z-index:11 }
+  .lb-list li { padding:var(--ctl-p) var(--gut); cursor:pointer; white-space:nowrap; font:var(--fs-sm) var(--mono); color:var(--text) }
+  .lb-list li:hover, .lb-list li:focus { background:var(--raised); outline:none }
+  .lb-list li[aria-selected="true"] { color:var(--accent) }
+  #list .sfilters { display:flex; flex-wrap:wrap; gap:var(--ctl-p); padding:var(--ctl-p) var(--gut); border-bottom:var(--hair) solid var(--line) }
+  .chip { font:var(--fs-xs) var(--mono); color:var(--dim); background:transparent; border:var(--hair) solid var(--line); border-radius:var(--r-md); padding:var(--ctl-p) var(--gut); cursor:pointer }
+  .chip:hover { background:var(--raised); color:var(--text) }
+  .chip[aria-pressed="true"] { color:var(--accentInk); background:var(--accent); border-color:var(--accent) }
+  .chip:disabled { opacity:.5; cursor:default }
+  #list .state { display:block; padding:var(--ctl-p) var(--gut); color:var(--dim); font:var(--fs-sm) var(--mono) }
+  #list .foot { border-top:var(--hair) solid var(--line); font-size:var(--fs-xs) }
+  #list .row { display:flex; gap:var(--gut); align-items:baseline; padding:var(--ctl-p) var(--gut); cursor:pointer }
+  #ticker { color:var(--dim); font:var(--fs-sm) var(--mono) }
+  #stage { position:relative; grid-row:2; grid-column:1; min-width:0 }
+  #frame { position:absolute; inset:0; width:100%; height:100%; border:0; display:block; background:var(--bg) }
+  #cover { position:absolute; inset:0; background:color-mix(in srgb, var(--bg) 86%, transparent); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:var(--sp-3); z-index:5 }
+  /* A chart note (15-12): a switch fell back to the source the chart still shows. Plain text, no colour alone. */
+  #chartNote { position:absolute; left:var(--sp-3); bottom:var(--sp-3); z-index:6; max-width:min(90%, 420px); padding:var(--sp-2) var(--sp-3); background:var(--panel); color:var(--fg, inherit); border:var(--hair) solid var(--line); border-radius:var(--r-md) }
+  #cover .cover-spin { width:var(--icon-lg); height:var(--icon-lg); color:var(--accent) }
+  #cover[hidden], #dock[hidden] { display:none }
+  #coverText { padding:var(--gut) var(--sp-4); border:var(--hair) solid var(--line); border-radius:var(--r-md); background:var(--panel); max-width:var(--cover-w); font-family:var(--mono); font-size:var(--fs-sm) }
+  #dock { grid-row:2; grid-column:2; width:var(--dock-w); background:var(--panel); border-left:var(--hair) solid var(--line); overflow:auto }
+  #dock h3 { margin:0; padding:var(--gut) var(--sp-3); font-size:var(--fs-xs); letter-spacing:.06em; text-transform:uppercase; color:var(--dim); border-bottom:var(--hair) solid var(--line) }
+  #dock .row { display:flex; gap:var(--sp-2); padding:var(--sp-2) var(--sp-3); border-bottom:var(--hair) solid var(--grid); align-items:baseline }
+  #dock .row b { min-width:var(--col-w2); font-weight:600 } #dock .row span { color:var(--dim); font-size:var(--fs-sm) }
+  #rail { grid-row:2; grid-column:3; background:var(--panel); border-left:var(--hair) solid var(--line); display:flex; flex-direction:column; align-items:center; padding-top:var(--rail-top); gap:var(--sp-1) }
+  #rail button { width:var(--icon-btn); height:var(--icon-btn); border:0; border-radius:var(--r-md); background:transparent; color:var(--dim); cursor:pointer; display:grid; place-items:center }
+  #rail button:hover { background:var(--raised); color:var(--text) } #rail button.on { color:var(--accentInk); background:var(--accent) }
+  #status { grid-column:1 / -1; display:flex; gap:var(--status-gap); align-items:center; padding:0 var(--gut); background:var(--panel); border-top:var(--hair) solid var(--line);
+            font:var(--fs-xs) var(--mono); color:var(--dim); white-space:nowrap; overflow:hidden }
+  #status a { color:var(--dim) }
+  .set { padding:var(--gut) var(--sp-3); border-bottom:var(--hair) solid var(--grid) }
+  .set h4 { margin:0 0 var(--sp-2); font-size:var(--fs-xs); font-weight:600; color:var(--dim); letter-spacing:.05em; text-transform:uppercase }
+  .set .presets { display:flex; gap:var(--ctl-p); flex-wrap:wrap }
+  .set .presets button { flex:1; min-width:var(--set-w); padding:var(--sp-2) var(--ctl-p); border:var(--hair) solid var(--line); border-radius:var(--r-md); cursor:pointer; font:inherit; font-size:var(--fs-sm) }
+  .set .presets button.on { outline:var(--ring) solid var(--accent); outline-offset:var(--hair) }
+  .set .presets + .psel { margin-top:var(--ctl-p) }
+  /* Chart-scheme dropdown (phase 14): trigger + ARIA listbox. */
+  .set .psel { position:relative }
+  .set .psel > button { display:flex; align-items:center; gap:var(--sp-2); width:100%; padding:var(--sp-2) var(--ctl-p); border:var(--hair) solid var(--line); border-radius:var(--r-md); background:var(--raised); color:var(--text); cursor:pointer; font:inherit; font-size:var(--fs-sm) }
+  .set .psel > button:focus-visible { outline:var(--ring) solid var(--accent); outline-offset:var(--hair) }
+  .set .psel .chip { width:var(--sp-3); height:var(--sp-3); border:var(--hair) solid var(--line); flex:none }
+  .set .psel .lbl { flex:1; text-align:left; white-space:nowrap }
+  .set .psel .chev { flex:none; color:var(--dim) }
+  .set .psel .pop { position:absolute; z-index:30; left:0; min-width:100%; width:max-content; top:calc(100% + var(--sp-1)); margin:0; padding:var(--sp-1) 0; list-style:none; background:var(--panel); border:var(--hair) solid var(--line); border-radius:var(--r-md); box-shadow:0 var(--sp-2) var(--sp-3) rgba(0,0,0,.25); max-height:70vh; overflow:auto }
+  .set .psel .pop .grp { padding:var(--sp-2) var(--ctl-p) var(--sp-1); font-size:var(--fs-xs); color:var(--dim); text-transform:uppercase; letter-spacing:.05em; white-space:nowrap }
+  .set .psel .pop [role=option] { display:flex; align-items:center; gap:var(--sp-2); padding:var(--sp-2) var(--ctl-p); cursor:pointer; font-size:var(--fs-sm); white-space:nowrap }
+  .set .psel .pop [role=option][aria-selected=true] { outline:var(--ring) solid var(--accent); outline-offset:calc(var(--hair) * -1) }
+  .set .psel .pop .hl { background:var(--raised) }
+  .set label { display:flex; justify-content:space-between; align-items:center; padding:var(--btn-pad-y) 0; font-size:var(--fs-sm) }
+  .set input[type=color] { width:var(--star); height:var(--status-h); border:var(--hair) solid var(--line); border-radius:var(--r-sm); padding:0; background:none; cursor:pointer }
+  .set select { width:100% }
+  .set .reset { margin-top:var(--ctl-p); background:transparent; color:var(--dim); border:var(--hair) solid var(--line); border-radius:var(--r-sm); padding:var(--ctl-m) var(--sp-2); cursor:pointer; font:inherit; font-size:var(--fs-sm) }
+  .set .reset:hover { color:var(--text) }
+  .tabs { display:flex; border-bottom:var(--hair) solid var(--line) }
+  .tabs button { flex:1; background:transparent; border:0; border-bottom:var(--ring) solid transparent; color:var(--dim); padding:var(--sp-2) var(--sp-1); cursor:pointer; font:inherit; font-size:var(--fs-sm) }
+  .tabs button.on { color:var(--text); border-bottom-color:var(--accent) }
+  .ind-search { padding:var(--gut) var(--sp-3); display:flex; gap:var(--ctl-p) }
+  .ind-search input, .ind-own input { flex:1; width:100%; background:var(--bg); color:var(--text); border:var(--hair) solid var(--line); border-radius:var(--r-sm); padding:var(--ctl-p) var(--sp-2); font:inherit }
+  .ind-search input:focus, .ind-own input:focus, .ind-own textarea:focus { outline:none; border-color:var(--accent) }
+  .ind { display:flex; gap:var(--sp-2); align-items:flex-start; padding:var(--sp-2) var(--sp-3); border-bottom:var(--hair) solid var(--grid) }
+  .ind .meta { flex:1; min-width:0 }
+  .ind .nm { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+  .ind .sub { color:var(--dim); font-size:var(--fs-xs); margin-top:var(--ring); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+  .ind .err { color:var(--bad); font-size:var(--fs-xs); margin-top:var(--card-ms); white-space:normal }
+  .badge { display:inline-block; font-size:var(--fs-2xs); padding:var(--hair) var(--badge-p); border:var(--hair) solid var(--line); border-radius:var(--r-sm); color:var(--dim); margin-left:var(--sp-1); vertical-align:var(--hair) }
+  .btn { background:var(--raised); color:var(--text); border:var(--hair) solid var(--line); border-radius:var(--r-sm); padding:var(--sp-1) var(--ctl-p3); cursor:pointer; font:inherit; font-size:var(--fs-sm); flex:none }
+  .btn:hover:not(:disabled) { border-color:var(--accent); color:var(--accent) }
+  .btn:disabled { color:var(--dim); cursor:not-allowed }
+  .btn.primary { background:var(--accent); color:var(--accentInk); border-color:var(--accent) }
+  .btn.primary:hover:not(:disabled) { color:var(--accentInk); border-color:var(--accent); filter:brightness(1.12) }
+  .ind input[type=checkbox] { accent-color:var(--accent); margin-top:var(--card-ms) }
+  .ind-own { padding:var(--gut) var(--sp-3); display:flex; flex-direction:column; gap:var(--sp-2) }
+  .ind-own textarea { min-height:var(--pe-name-h); resize:vertical; background:var(--bg); color:var(--text); border:var(--hair) solid var(--line); border-radius:var(--r-sm); padding:var(--sp-2); font:var(--fs-sm)/1.45 var(--mono); tab-size:4 }
+  .note { padding:var(--sp-2) var(--sp-3); color:var(--dim); font-size:var(--fs-xs); line-height:1.45 }
+  #hud { overflow:hidden; text-overflow:ellipsis; flex:1 }
+  #restart { background:var(--raised); color:var(--text); border:var(--hair) solid var(--line); border-radius:var(--r-sm); padding:0 var(--sp-2); height:18px; line-height:16px; font:inherit; cursor:pointer; white-space:nowrap }
+  #restart:hover:not(:disabled) { border-color:var(--accent); color:var(--accent) }
+  #restart:disabled { opacity:.6; cursor:default }
+  #restartMsg { color:var(--accent); white-space:nowrap }
+  #restartMsg:empty { display:none }
+  /* Indicators dialog (TradingView layout: search, left sections, right list) */
+  #indDlg { position:fixed; inset:0; z-index:50; background:var(--scrim); display:flex; align-items:center; justify-content:center }
+  #indDlg[hidden] { display:none }
+  .dlg { width:min(var(--dialog-w), 94vw); height:min(var(--dlg-h), 88vh); background:var(--panel); border:var(--hair) solid var(--line); border-radius:var(--r-lg); box-shadow:var(--shadow-2); display:flex; flex-direction:column; overflow:hidden }
+  .dlg-h { display:flex; align-items:center; justify-content:space-between; padding:var(--dlg-pad2) var(--dlg-pad) var(--dlg-h-pad-b); font-size:var(--fs-xl); font-weight:600 }
+  .dlg-x { background:none; border:0; color:var(--dim); font-size:var(--fs-2xl); line-height:1; cursor:pointer; padding:0 var(--sp-1) } .dlg-x:hover { color:var(--text) }
+  .dlg-s { padding:0 var(--dlg-pad) var(--sp-3); border-bottom:var(--hair) solid var(--line) }
+  .dlg-s input { width:100%; background:var(--bg); color:var(--text); border:var(--hair) solid var(--line); border-radius:var(--r-lg); padding:var(--ms) var(--sp-3) var(--ms) var(--clip); font:inherit; font-size:var(--fs-lg);
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='var(--stroke-dim)' stroke-width='1.6'%3E%3Ccircle cx='7' cy='7' r='5'/%3E%3Cpath d='M11 11l4 4'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:var(--q-icon-x2) 50% }
+  .dlg-s input:focus { outline:none; border-color:var(--accent) }
+  .dlg-b { flex:1; display:flex; min-height:0 }
+  .dlg-nav { width:var(--nav-w); flex:none; border-right:var(--hair) solid var(--line); padding:var(--sp-2); overflow:auto; display:flex; flex-direction:column; gap:var(--hair) }
+  .dlg-gh { font-size:var(--fs-2xs); letter-spacing:.08em; color:var(--dim); padding:var(--sp-3) var(--gut) var(--sp-1) }
+  .dlg-ni { text-align:left; background:none; border:0; color:var(--text); padding:var(--sp-2) var(--gut); border-radius:var(--dlg-row); cursor:pointer; font:inherit; font-size:var(--fs-md) }
+  .dlg-ni:hover { background:var(--raised) } .dlg-ni.on { background:var(--raised); color:var(--accent); font-weight:600 }
+  .dlg-pine { margin-top:auto; color:var(--dim); border-top:var(--hair) solid var(--line); border-radius:0; padding-top:var(--sp-3) }
+  .dlg-main { flex:1; display:flex; flex-direction:column; min-width:0 }
+  .dlg-chips { display:flex; gap:var(--ctl-p); padding:var(--gut) var(--sp-4) 0 } .dlg-chips:empty { display:none }
+  .dlg-chips button { background:var(--raised); color:var(--text); border:var(--hair) solid var(--line); border-radius:var(--chip-r); padding:var(--ctl-m) var(--sp-3); cursor:pointer; font:inherit; font-size:var(--fs-sm) }
+  .dlg-chips button.on { background:var(--text); color:var(--bg); border-color:var(--text) }
+  .dlg-list { flex:1; overflow:auto; padding:var(--ctl-p) var(--sp-2) var(--dlg-list-b) }
+  .dlg-colh { font-size:var(--fs-2xs); letter-spacing:.08em; color:var(--dim); padding:var(--sp-2) var(--gut) var(--dlg-colh-b) var(--dlg-row-l) }
+  .dlg-row { display:grid; grid-template-columns:var(--col-h) 1fr auto; column-gap:var(--ctl-p); align-items:center; padding:var(--ctl-m) var(--gut) var(--ctl-m) var(--ctl-p); border-radius:var(--dlg-row); cursor:pointer }
+  .dlg-row:hover { background:var(--raised) } .dlg-row.locked .nm { color:var(--dim) }
+  .dlg-row .nm { grid-column:2; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+  .dlg-row .sub { grid-column:3; color:var(--dim); font-size:var(--fs-xs); max-width:var(--sub-w); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+  .dlg-row .msg { grid-column:2 / 4; font-size:var(--fs-xs); color:var(--ok); margin-top:var(--card-ms) } .dlg-row .msg.bad { color:var(--bad) }
+  .dlg-row .star { grid-row:1; background:none; border:0; padding:0; cursor:pointer; display:grid; place-items:center; opacity:0 }
+  .dlg-row:hover .star, .dlg-row .star.on { opacity:1 }
+  .dlg-row .star svg { fill:none; stroke:var(--dim); stroke-width:1.6 } .dlg-row .star.on svg { fill:var(--accent); stroke:var(--accent) }
+  .dlg-row.chart { cursor:default; grid-template-columns:var(--col-h) 1fr auto } .dlg-row.chart input { accent-color:var(--accent) }
+  .dlg-row.chart .sub { grid-column:2 / 4; max-width:none; white-space:normal }
+  .dlg-row .acts { grid-column:3; grid-row:1; display:flex; gap:var(--ctl-p) }
+  .dlg-empty { padding:var(--dlg-empty-y) var(--sp-3); color:var(--dim); font-size:var(--fs-sm); line-height:1.5 }
+  /* Pine Editor (dock panel) */
+  #dock.wide { width:min(var(--dock-wide), 48vw); display:flex; flex-direction:column; overflow:hidden }
+  .pe-bar { display:flex; gap:var(--ctl-p); padding:var(--sp-2) var(--gut); border-bottom:var(--hair) solid var(--line); flex-wrap:wrap }
+  .pe-pick { flex:1; min-width:var(--pick-min) }
+  .pe-name { margin:var(--sp-2) var(--pe-ms) 0; background:var(--bg); color:var(--text); border:var(--hair) solid var(--line); border-radius:var(--r-sm); padding:var(--ctl-p) var(--sp-2); font:inherit; font-size:var(--fs-lg); font-weight:600 }
+  .pe-name:focus { outline:none; border-color:var(--accent) }
+  .pe-ed { flex:1; display:flex; margin:var(--sp-2) var(--pe-ms) 0; border:var(--hair) solid var(--line); border-radius:var(--r-sm); background:var(--bg); min-height:var(--pe-min); overflow:hidden }
+  .pe-gut { margin:0; padding:var(--sp-2) var(--pe-gut-p) var(--pe-gut-p) var(--pe-gut-l); min-width:var(--pe-gut-w); text-align:right; color:var(--dim); font:var(--fs-sm)/1.5 var(--mono); overflow:hidden; user-select:none; border-right:var(--hair) solid var(--grid) }
+  .pe-ed textarea { flex:1; border:0; resize:none; background:transparent; color:var(--text); padding:var(--sp-2) var(--gut); font:var(--fs-sm)/1.5 var(--mono); tab-size:4; white-space:pre; overflow:auto }
+  .pe-ed textarea:focus { outline:none }
+  .pe-foot { display:flex; justify-content:space-between; padding:var(--pe-foot-y) var(--sp-3); font:var(--fs-xs) var(--mono); color:var(--dim) }
+  .pe-log { height:var(--pe-log-h); overflow:auto; border-top:var(--hair) solid var(--line); padding:var(--pe-log-p) var(--sp-3); font:var(--fs-xs)/1.5 var(--mono); color:var(--dim) }
+  .pe-log span { color:var(--dim) } .pe-log .bad { color:var(--bad) }
+  /* Header sign-in control (mockup 01) and the delete-account dialog (mockup 04). Tokens only. */
+  /* The bar scrolls sideways when the engine and timeframe buttons fill it; the account control
+     stays pinned to the right edge so it never scrolls out of reach. */
+  #authSlot { display:flex; align-items:center; flex:none; padding-left:8px }
+  .auth-btn { display:inline-flex; align-items:center; justify-content:center; gap:var(--ctl-p); min-height:var(--avatar); padding:0 var(--gut);
+    background:var(--raised); color:var(--text); border:var(--hair) solid var(--line); border-radius:var(--r-sm);
+    font:inherit; font-size:var(--fs-sm); font-weight:600; cursor:pointer; white-space:nowrap }
+  .auth-btn:hover:not(:disabled) { border-color:var(--dim); background:var(--line) }
+  .auth-btn:active:not(:disabled) { background:color-mix(in srgb, var(--line) 70%, var(--dim)) }
+  .auth-btn:focus-visible { outline:var(--ring) solid var(--accent); outline-offset:var(--hair) }
+  .auth-btn[aria-busy="true"], .auth-btn[aria-disabled="true"] { pointer-events:none }
+  .auth-btn[aria-busy="true"] { color:var(--text) }
+  .auth-btn.plain { background:transparent; border-color:transparent; color:var(--dim) }
+  .auth-btn.plain:hover { color:var(--text) }
+  .auth-btn.danger { border-color:var(--bad); color:var(--text); background:color-mix(in srgb, var(--bad) 16%, var(--panel)) }
+  .auth-btn.danger:hover:not(:disabled) { background:color-mix(in srgb, var(--bad) 26%, var(--panel)) }
+  .auth-btn.danger svg { color:var(--bad) }
+  .auth-btn:disabled { opacity:.5; cursor:not-allowed }
+  .spin { width:var(--sp-3); height:var(--sp-3); border-radius:50%; border:var(--ring) solid currentColor; border-right-color:transparent;
+    animation:auth-spin .8s linear infinite; flex:none }
+  @keyframes auth-spin { to { transform:rotate(360deg) } }
+  @media (prefers-reduced-motion: reduce) { .spin { border-right-color:currentColor; border-style:dotted; animation:none } }
+  .avatar { width:var(--avatar); height:var(--avatar); border-radius:50%; display:inline-grid; place-items:center; flex:none; padding:0;
+    background:var(--raised); color:var(--text); border:var(--hair) solid var(--dim); font:600 var(--fs-sm) var(--font); cursor:pointer }
+  .avatar:hover { border-color:var(--text) }
+  .avatar:active { background:var(--line) }
+  .avatar[aria-expanded="true"] { border-color:var(--accent) }
+  .avatar:focus-visible { outline:var(--ring) solid var(--accent); outline-offset:var(--hair) }
+  .auth-menu { position:fixed; inset:auto; margin:0; z-index:60; width:var(--menu-w); padding:var(--btn-pad-y) 0; background:var(--panel);
+    color:var(--text); border:var(--hair) solid var(--line); border-radius:var(--r-md); box-shadow:var(--shadow-1); font:inherit }
+  .auth-menu[hidden] { display:none }
+  .auth-menu .who { display:flex; gap:var(--sp-2); align-items:center; padding:var(--sp-2) var(--sp-3) var(--who-pad-b) }
+  .auth-menu .who b { display:block; font-size:var(--fs-md); font-weight:600 }
+  .auth-menu .who span { color:var(--dim); font-size:var(--fs-sm); overflow-wrap:anywhere }
+  .auth-menu hr { border:0; border-top:var(--hair) solid var(--line); margin:var(--sp-1) 0 }
+  .auth-menu .item { display:flex; width:100%; align-items:center; gap:var(--sp-2); min-height:var(--row-h); padding:0 var(--sp-3);
+    background:transparent; border:0; color:var(--text); font:inherit; font-size:var(--fs-md); text-align:left; cursor:pointer }
+  .auth-menu .item svg { color:var(--dim) }
+  .auth-menu .item .sub { margin-left:auto; color:var(--dim); font-size:var(--fs-xs) }
+  .auth-menu .item:hover, .auth-menu .item:focus-visible { background:var(--raised); outline:none }
+  .auth-menu .item:hover svg, .auth-menu .item:focus-visible svg, .auth-menu .item:hover .sub { color:var(--text) }
+  .auth-menu .item:disabled { opacity:.5; cursor:not-allowed }
+  .auth-menu .item.bad svg { color:var(--bad) }
+  .notice { position:fixed; top:var(--notice-top); left:50%; transform:translateX(-50%); z-index:55; display:grid;
+    grid-template-columns:auto 1fr; gap:var(--sp-2) var(--sp-3); max-width:var(--notice-w); padding:var(--sp-3); background:var(--panel);
+    border:var(--hair) solid var(--line); border-radius:var(--r-md); box-shadow:var(--shadow-1); font-size:var(--fs-md) }
+  .notice > svg { margin-top:var(--ring); color:var(--bad) }
+  .notice h3 { font-size:var(--fs-md); font-weight:600; margin:0 }
+  .notice p { color:var(--dim); margin:var(--ring) 0 0 }
+  .notice .acts { grid-column:2; display:flex; gap:var(--sp-2); flex-wrap:wrap }
+  /* Sync notices (mockup 02): an inline stack under the header, role=alert per notice inside a
+     named region. Not a dialog, not a toast: the actions exist nowhere else. */
+  #syncNotices { position:fixed; top:var(--notice-top); left:50%; transform:translateX(-50%); z-index:56;
+    width:max-content; max-width:min(94vw, var(--notice-w)); display:grid; gap:var(--sp-2); justify-items:stretch }
+  .notice.sync-n { position:static; transform:none; max-width:none; animation:sync-in var(--ms,14ms) var(--ease, ease) }
+  .notice.sync-n > svg { margin-top:0 }
+  .notice.sync-n.ok svg { color:var(--ok) }
+  .notice.sync-n.warn svg { color:var(--accent) }
+  .notice.sync-n .keys { display:grid; margin-top:var(--sp-2); border:var(--hair) solid var(--line); border-radius:var(--r-sm); background:var(--bg) }
+  .notice.sync-n .keys .key { display:grid; grid-template-columns:1fr auto; gap:var(--sp-1) var(--sp-3); align-items:center; padding:var(--sp-2) var(--sp-3) }
+  .notice.sync-n .keys .key + .key { border-top:var(--hair) solid var(--line) }
+  .notice.sync-n .keys .key b { font:600 var(--fs-sm) var(--mono); overflow-wrap:anywhere }
+  .notice.sync-n .keys .key span { color:var(--dim); font-size:var(--fs-sm) }
+  .notice.sync-n .keys .key .btn { grid-row:1/span 2; grid-column:2 }
+  .notice.sync-n .keys .key.done span { color:var(--text) }
+  @keyframes sync-in { from { opacity:0 } to { opacity:1 } }
+  @media (prefers-reduced-motion: reduce) { .notice.sync-n { animation:none } }
+  dialog#authDel { width:min(var(--dlg-w), 94vw); padding:var(--dlg-pad); background:var(--panel); color:var(--text);
+    border:var(--hair) solid var(--line); border-radius:var(--r-lg); font:inherit; font-size:var(--fs-md) }
+  dialog#authDel::backdrop { background:color-mix(in srgb, var(--bg) 78%, transparent) }
+  dialog#authDel:modal { overscroll-behavior:contain }
+  dialog#authDel:modal::backdrop { overflow:hidden; overscroll-behavior:contain }
+  dialog#authDel h3 { margin:0; font-size:var(--fs-xl); font-weight:600; line-height:1.25 }
+  dialog#authDel .lead { margin:var(--sp-2) 0 0; line-height:1.5 }
+  dialog#authDel .small { margin:var(--sp-3) 0 0; color:var(--dim); line-height:1.5 }
+  dialog#authDel .warn { color:var(--text) }
+  dialog#authDel .err { margin:var(--sp-3) 0 0; padding:var(--sp-2) var(--sp-3); border:var(--hair) solid var(--bad); border-radius:var(--r-sm);
+    background:var(--bg); color:var(--text); line-height:1.45 }
+  dialog#authDel .acts { display:flex; flex-wrap:wrap-reverse; justify-content:flex-end; gap:var(--sp-2); margin-top:var(--sp-5) }
+  /* Desktop sign-in overlay (mockup 06): one fixed card over the app, charts visible behind it.
+     Values map to the mock's .over/.card; the card width uses the small-dialog token. */
+  .desk-over { position:fixed; inset:0; z-index:61; display:grid; place-items:center; padding:var(--sp-4);
+    background:color-mix(in srgb, var(--bg) 86%, transparent) }
+  .desk-card { width:100%; max-width:var(--dlg-w); background:var(--panel); border:var(--hair) solid var(--line);
+    border-radius:var(--r-lg); padding:var(--sp-5) }
+  .desk-card .head { display:flex; gap:var(--sp-3); align-items:flex-start }
+  .desk-card .head > .spin, .desk-card .head > svg { width:var(--icon-lg); height:var(--icon-lg); margin-top:var(--badge-ps); flex:none }
+  .desk-card .head > svg { color:var(--bad) }
+  .desk-card h2 { font-size:var(--fs-xl); font-weight:600; line-height:1.25; margin:0 }
+  .desk-card h2:focus { outline:none }
+  .desk-card p { color:var(--dim); font-size:var(--fs-md); margin:var(--sp-1) 0 0 }
+  .desk-card .steps { margin:var(--sp-3) 0 0; padding-left:var(--sp-5); color:var(--text); display:grid; gap:var(--sp-1); font-size:var(--fs-md) }
+  .desk-card .steps[hidden] { display:none }
+  .desk-card .acts { display:flex; flex-wrap:wrap; gap:var(--sp-2); margin-top:var(--sp-4) }
+</style><style>
+  #dock.wide.logwide { width:min(860px, 62vw) }
+  .lg { display:flex; flex-direction:column; height:100%; min-height:0; font:12px/1.45 var(--mono) }
+  .lg-ban { padding:7px 12px; border-bottom:1px solid var(--line); cursor:pointer; color:var(--ok) }
+  .lg-ban.bad { color:var(--bad); background:color-mix(in srgb, var(--bad) 12%, transparent) }
+  .lg-ban div { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+  .lg-bar { display:flex; gap:6px; padding:6px 10px; border-bottom:1px solid var(--line); flex-wrap:wrap; align-items:center }
+  .lg-bar input[type=search] { flex:1; min-width:120px; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:3px; padding:3px 6px; font:inherit }
+  .lg-bar input[type=search]:focus { outline:none; border-color:var(--accent) }
+  .lg-bar select { font:inherit; padding:2px 4px }
+  .lg-bar label { color:var(--dim); display:flex; gap:4px; align-items:center; cursor:pointer }
+  .lg-bar label input { accent-color:var(--accent); margin:0 }
+  .lg-bar .btn { padding:2px 8px; font:inherit } .lg-bar .btn.on { color:var(--accentInk); background:var(--accent); border-color:var(--accent) }
+  .lg-src { display:flex; flex-wrap:wrap; gap:3px; padding:5px 10px; border-bottom:1px solid var(--line) }
+  .lg-src button { background:transparent; color:var(--dim); border:1px solid var(--line); border-radius:3px; padding:1px 6px; font:inherit; font-size:11px; cursor:pointer }
+  .lg-src button.off { color:var(--faint); text-decoration:line-through }
+  .lg-src button.silent { border-color:var(--bad); color:var(--bad) }
+  .lg-src button.unknown { border-color:var(--accent); color:var(--accent) }
+  .lg-body { flex:1; min-height:0; overflow:auto; background:var(--bg); padding:4px 0 }
+  .lg-l { display:flex; gap:8px; padding:0 10px; white-space:pre-wrap; word-break:break-word }
+  .lg-l time { color:var(--faint); flex:none } .lg-l b { font-weight:400; color:var(--dim); flex:none; width:88px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+  .lg-l.debug span { color:var(--faint) } .lg-l.warn span { color:var(--accent) }
+  .lg-l.error { background:color-mix(in srgb, var(--bad) 13%, transparent) } .lg-l.error span, .lg-l.error b { color:var(--bad) }
+  .lg-foot { padding:3px 10px; border-top:1px solid var(--line); color:var(--dim); font-size:11px; display:flex; justify-content:space-between; gap:10px }
+  #logBadge { cursor:pointer; white-space:nowrap; color:var(--text) } #logBadge.bad { color:color-mix(in srgb, var(--bad) 70%, var(--text)) }</style></head><body><main><header id="bar" style="position:static">
+  <div id="barScroll">
+  <h1 id="brand"><img data-hub-logo="" alt="VTradingView" src="brand/icon-light.png"></h1><span class="sep"></span>
+  <div id="pick"><input id="q" spellcheck="false" autocomplete="off" placeholder="Search instrument"><div id="list" hidden=""></div></div>
+  <div class="seg" id="brokers" title="Broker: same instrument, different price source"><button data-id="deriv" class="on" title="43 symbols"><span class="dot ok"></span>Deriv</button><button data-id="bybit" title="3412 charts"><span class="dot ok"></span>Bybit</button><button data-id="binance" disabled="" title="Not offered by this broker. public feed"><span class="dot ok"></span>Binance</button><button data-id="biquote" title="2093 symbols"><span class="dot ok"></span>Biquote</button><button data-id="fireant" disabled="" title="Not offered by this broker. "><span class="dot"></span>FireAnt</button></div>
+  <div class="lb" id="variantWrap" hidden=""><button id="variant" type="button" class="lb-btn" aria-haspopup="listbox" aria-expanded="false" title="Market type at this broker">frxXAUUSD</button><ul id="variantList" class="lb-list" role="listbox" hidden=""><li role="option" tabindex="-1" data-value="frxXAUUSD" aria-selected="true">frxXAUUSD</li></ul></div>
+  <span id="ticker">frxXAUUSD</span><span class="sep"></span>
+  <div class="tf" id="tfWrap"><button id="tfBtn" type="button" class="lb-btn" aria-expanded="true" aria-controls="tfMenu" title="Timeframe: 5 minutes" aria-label="Timeframe: 5 minutes"><span class="tf-short">5m</span><svg class="ico chev" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chevron-down"></use></svg></button><div class="seg" id="tfFavs" role="group" aria-label="Starred timeframes"><button type="button" data-id="M1" title="1 minute" aria-label="Timeframe 1 minute" aria-pressed="false">1m</button><button type="button" data-id="M5" title="5 minutes" aria-label="Timeframe 5 minutes" class="on" aria-pressed="true">5m</button><button type="button" data-id="H1" title="1 hour" aria-label="Timeframe 1 hour" aria-pressed="false">1H</button><button type="button" data-id="D1" title="1 day" aria-label="Timeframe 1 day" aria-pressed="false">D</button></div></div><span class="sep"></span>
+  <div class="lb" id="layoutWrap"><button id="layout" type="button" class="lb-btn" aria-haspopup="listbox" aria-expanded="false" title="Chart layout (Vela)">1 chart</button><ul id="layoutList" class="lb-list" role="listbox" hidden=""><li role="option" tabindex="-1" data-value="" aria-selected="true">1 chart</li><li role="option" tabindex="-1" data-value="2h" aria-selected="false">2 side by side</li><li role="option" tabindex="-1" data-value="2v" aria-selected="false">2 stacked</li><li role="option" tabindex="-1" data-value="4" aria-selected="false">4 charts</li><li role="option" tabindex="-1" data-value="8" aria-selected="false">8 charts</li></ul></div>
+  <span class="sep"></span>
+  <div class="seg" id="engines" title="Chart engine"><button data-id="vela" class="on">Vela</button><button data-id="lightweight">Lightweight</button><button data-id="klinechart">KLineChart</button></div>
+  </div>
+  <span id="authSlot"></span>
+</header><div id="tfMenu" class="pop-menu" style="position:static; max-block-size:none"><section><button type="button" class="grp-h" aria-expanded="true" aria-controls="tfgrp-minutes"><span>Minutes</span><svg class="ico chev" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chevron-down"></use></svg></button><div id="tfgrp-minutes"><div class="row" data-tf="M1"><button type="button" class="pick" data-tf="M1">1 minute</button><button type="button" class="star" aria-pressed="true" aria-label="Star 1 minute" title="Remove 1 minute from the bar"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-star"></use></svg></button></div><div class="row cur" data-tf="M5"><button type="button" class="pick" data-tf="M5" aria-current="true">5 minutes</button><button type="button" class="star" aria-pressed="true" aria-label="Star 5 minutes" title="Remove 5 minutes from the bar"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-star"></use></svg></button></div><div class="row" data-tf="M15"><button type="button" class="pick" data-tf="M15">15 minutes</button><button type="button" class="star" aria-pressed="false" aria-label="Star 15 minutes" title="Keep 15 minutes in the bar"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-star"></use></svg></button></div><div class="row" data-tf="M30"><button type="button" class="pick" data-tf="M30">30 minutes</button><button type="button" class="star" aria-pressed="false" aria-label="Star 30 minutes" title="Keep 30 minutes in the bar"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-star"></use></svg></button></div></div></section><section><button type="button" class="grp-h" aria-expanded="true" aria-controls="tfgrp-hours"><span>Hours</span><svg class="ico chev" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chevron-down"></use></svg></button><div id="tfgrp-hours"><div class="row" data-tf="H1"><button type="button" class="pick" data-tf="H1">1 hour</button><button type="button" class="star" aria-pressed="true" aria-label="Star 1 hour" title="Remove 1 hour from the bar"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-star"></use></svg></button></div><div class="row" data-tf="H4"><button type="button" class="pick" data-tf="H4">4 hours</button><button type="button" class="star" aria-pressed="false" aria-label="Star 4 hours" title="Keep 4 hours in the bar"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-star"></use></svg></button></div></div></section><section><button type="button" class="grp-h" aria-expanded="true" aria-controls="tfgrp-days"><span>Days</span><svg class="ico chev" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chevron-down"></use></svg></button><div id="tfgrp-days"><div class="row" data-tf="D1"><button type="button" class="pick" data-tf="D1">1 day</button><button type="button" class="star" aria-pressed="true" aria-label="Star 1 day" title="Remove 1 day from the bar"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-star"></use></svg></button></div></div></section></div></main></body></html>

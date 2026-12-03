@@ -1,0 +1,2 @@
+axe-core WCAG 2.2 A/AA: .paul/phases/15-mxv-smart-cache/15-20-harness-light.html
+OK: 0 violations.

@@ -1,0 +1,2 @@
+Checked 93 element-state(s) in .paul/phases/15-mxv-smart-cache/15-20-harness-dark.html
+OK: every interactive element passes WCAG AA in default, hover, and focus.

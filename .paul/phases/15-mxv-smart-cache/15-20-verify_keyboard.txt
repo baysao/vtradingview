@@ -1,0 +1,1 @@
+verify_keyboard: OK: 1 file(s), 19 control(s) + 0 composite widget(s): all reachable, Enter/Space and arrow keys answer
