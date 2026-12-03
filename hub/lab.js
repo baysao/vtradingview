@@ -31,11 +31,31 @@ window.LabFeed = (() => {
   // merges into it: a bar of the source just asked replaces the same time, every other time keeps what
   // any source delivered earlier. A switch shows that series at once and the page keeps it for next time.
   const barsCache = new Map();
-  const mergeBars = (older, newer) => {
+  const sharedWinner = new Map(); // key -> the source asked last; its bars win a shared time
+  const tfSecs = { M1: 60, M5: 300, M15: 900, M30: 1800, H1: 3600, H4: 14400, D1: 86400 };
+  const mergeBars = (older, newer, newerWins = true) => {
     const m = new Map();
     for (const b of older) m.set(b.time, b);
-    for (const b of newer) m.set(b.time, b);
+    for (const b of newer) if (newerWins || !m.has(b.time)) m.set(b.time, b);
     return [...m.values()].sort((a, b) => a.time - b.time);
+  };
+  // Bounded: at most 60 keys, each at most the newest 10,000 bars; the key written least recently goes first.
+  const storeSeries = (key, arr) => {
+    barsCache.delete(key);
+    barsCache.set(key, arr.length > 10000 ? arr.slice(-10000) : arr);
+    if (barsCache.size > 60) barsCache.delete(barsCache.keys().next().value);
+  };
+  // Served from memory only while the newest bar is recent (two bar periods). An old copy would hide a
+  // gap as if it were current: Vela's gap fill asks for the missing candles and must get them.
+  const fresh = (key, tf) => {
+    const arr = barsCache.get(key);
+    return !!arr && arr.length > 0 && (Date.now() / 1000 - arr[arr.length - 1].time) < 2 * (tfSecs[tf] || 60);
+  };
+  // Share one source's bars into the series before the chart reads it. The source asked last wins shared times.
+  const shareBars = (symbol, tf, src, bars) => {
+    const key = `${symbol}|${tf}`;
+    sharedWinner.set(key, src);
+    storeSeries(key, mergeBars(barsCache.get(key) || [], bars, true));
   };
   // One source's bars, as the server returns them. Throws on a bad answer; never merged.
   async function sourceBars(symbol, tf, toMs, limit = 1000, source) {
@@ -56,12 +76,13 @@ window.LabFeed = (() => {
     const say = (extra) => { if (window.LabEmbedded) setTimeout(() => window.parent.postMessage({ evt: "loaded", symbol, tf, ...extra }, location.origin), 120); };
     const refresh = async () => {
       const j = await sourceBars(symbol, tf, toMs, limit, source);
-      if (!toMs && j.length) barsCache.set(key, mergeBars(barsCache.get(key) || [], j));
+      // A background answer from a source that is no longer the one asked last must not overwrite its bars.
+      if (!toMs && j.length) storeSeries(key, mergeBars(barsCache.get(key) || [], j, (sharedWinner.get(key) || source) === source));
       return j;
     };
     // A combination loaded before is answered from the shared series at once; a fresh copy is
     // fetched behind it and merged in for the next switch.
-    if (!toMs && barsCache.has(key)) {
+    if (!toMs && fresh(key, tf)) {
       const hit = barsCache.get(key);
       refresh().catch(() => {});
       say({ bars: hit.length, cached: true });
@@ -163,7 +184,7 @@ window.LabFeed = (() => {
     hud(`updates/s ${ups}   |   last update ${age < 0 ? "-" : age + " ms ago"}   |   source->server ${stats.srcLag.length ? Math.round(med(stats.srcLag)) + " ms" : "-"}   |   server->screen ${Math.round(med(stats.delays))} ms` + (stats.status ? `   |   ${stats.status}` : ""));
   }, 5000);  // every 5 s: a 1 s status repaint cost about 5% of a core in the chart frame
 
-  return { history, sourceBars, live, stats };
+  return { history, sourceBars, share: shareBars, live, stats };
 })();
 
 // Markets available without a login (Binance public feed). Forex and broker gold arrive with MT5.
@@ -223,24 +244,34 @@ window.LabNotify = (symbol, tf) => { if (LabEmbedded) window.parent.postMessage(
 // keepLastGood (15-12): a switch never blanks the chart. The target's bars are requested first; the
 // feed (LabURLSource) and the chart move only when they arrive non-empty. Otherwise the bars on
 // screen stay and a note names the source that has no data.
+let switchSeq = 0; // a newer switch makes every older answer stale
 window.keepLastGood = async (d) => {
+  const my = ++switchSeq;
   const prevSym = window.LabDefaultSymbol, prevTf = window.LabDefaultTF;
   const prevSrc = window.LabURLSource || window.srcOf(prevSym) || "";
-  const sym = d.symbol, tf = d.tf || prevTf, src = d.source || prevSrc;
+  const sym = d.symbol, tf = d.tf || prevTf;
+  // A message without a source keeps the current one for the same symbol; for a new symbol it takes the list's source.
+  const src = d.source || (sym === prevSym ? prevSrc : (window.srcOf(sym) || prevSrc));
   if (sym === prevSym && tf === prevTf && src === prevSrc) return;
   try {
     const bars = await LabFeed.sourceBars(sym, tf, undefined, 1000, src);  // this source's own answer, not the shared series
+    if (my !== switchSeq) return;  // a newer switch has started: this answer is stale
     if (!bars.length) throw new Error("no bars");
+    LabFeed.share(sym, tf, src, bars);  // the new bars join the shared series before the chart reads it
     window.LabURLSource = src;
     // Vela ignores a setMarket for the symbol and timeframe it already shows, so a source-only
     // change (same symbol, same timeframe) is forced through a timeframe flip and back (owner choice, 15-12).
-    if (sym === prevSym && tf === prevTf) {
-      const other = tf === "M1" ? "M5" : "M1";
-      labChart.setMarket(sym, other);
-    }
+    if (sym === prevSym && tf === prevTf) labChart.setMarket(sym, tf === "M1" ? "M5" : "M1");
     labChart.setMarket(sym, tf);
   } catch (err) {
-    if (window.LabEmbedded) window.parent.postMessage({ evt: "note", symbol: sym, source: src, text: `${src} has no data for ${sym}; showing ${prevSrc}` }, location.origin);
+    if (my !== switchSeq) return;
+    window.LabURLSource = prevSrc;  // a commit that did not finish leaves the feed on what the chart shows
+    if (window.LabEmbedded) {
+      // The hub clears its cover only on a loaded event for the pending symbol, and follows the chart's symbol through market.
+      window.parent.postMessage({ evt: "loaded", symbol: sym, tf, bars: labChart.barCount() }, location.origin);
+      if (sym !== prevSym) window.parent.postMessage({ evt: "market", symbol: prevSym, tf: prevTf }, location.origin);
+      window.parent.postMessage({ evt: "note", symbol: sym, source: src, text: `${src} has no data for ${sym}; showing ${prevSrc}` }, location.origin);
+    }
   }
 };
 window.addEventListener("message", (e) => {

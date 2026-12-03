@@ -1,0 +1,3 @@
+== must-not-break RED (planted: empty-bars guard deleted, scratch copy)
+grep -c guard: 0
+expect 1 -> got 0: FAIL as intended

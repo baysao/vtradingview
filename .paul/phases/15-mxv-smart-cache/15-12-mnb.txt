@@ -1,0 +1,2 @@
+== must-not-break GREEN (re-run on the fixed hub/lab.js)
+node --check exit 0; grep -c guard: 1 (expect 1: PASS)
