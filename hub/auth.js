@@ -452,8 +452,12 @@
       use_fedcm_for_prompt: true,  // Google's FedCM migration: the browser shows the One Tap prompt
       callback: (r) => { if (r && r.credential) postCredential(r.credential); },
     });
-    // No status callback: Google's FedCM migration deprecates the moment methods it would read.
-    g.prompt();
+    // Under FedCM, isDismissedMoment() still works; display and skipped moments are gone, so only this one is read.
+    g.prompt((n) => {
+      if (n && typeof n.isDismissedMoment === "function" && n.isDismissedMoment()) {
+        sessionStorage.setItem(ONETAP_KEY, "1");
+      }
+    });
   }
 
   async function postCredential(credential) {
