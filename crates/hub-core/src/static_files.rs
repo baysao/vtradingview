@@ -74,10 +74,12 @@ fn policy(hashes: &[String], gis: bool, https_origin: bool) -> String {
     } else {
         "'self'".to_string()
     };
+    // The sign-in button's stylesheet comes from the Google origin; the manifest is same-origin.
+    let gis_style = if gis { format!(" {GIS}") } else { String::new() };
     let mut p = format!(
-        "default-src 'none'; script-src {script}; style-src 'self' 'unsafe-inline' {FONTS_CSS}; \
+        "default-src 'none'; script-src {script}; style-src 'self' 'unsafe-inline' {FONTS_CSS}{gis_style}; \
          font-src 'self' data: {FONTS_FILES}; img-src 'self' data:; connect-src {connect}; \
-         frame-src {frame}; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; \
+         manifest-src 'self'; frame-src {frame}; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; \
          form-action 'none'; frame-ancestors 'self'"
     );
     if https_origin {
@@ -359,6 +361,7 @@ mod tests {
             "font-src 'self' data: https://fonts.gstatic.com",
             "img-src 'self' data:",
             "connect-src 'self'",
+            "manifest-src 'self'",
             "frame-src 'none'",
             "worker-src 'self' blob:",
             "object-src 'none'",
