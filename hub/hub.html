@@ -89,7 +89,7 @@
   .lb-list li[aria-selected="true"] { color:var(--accent) }
   #list .sfilters { display:flex; flex-wrap:wrap; gap:var(--ctl-p); padding:var(--ctl-p) var(--gut); border-bottom:var(--hair) solid var(--line) }
   .chip { font:var(--fs-xs) var(--mono); color:var(--dim); background:transparent; border:var(--hair) solid var(--line); border-radius:var(--r-md); padding:var(--ctl-p) var(--gut); cursor:pointer }
-  .chip:hover { background:var(--raised) }
+  .chip:hover { background:var(--raised); color:var(--text) }
   .chip[aria-pressed="true"] { color:var(--accentInk); background:var(--accent); border-color:var(--accent) }
   .chip:disabled { opacity:.5; cursor:default }
   #list .state { display:block; padding:var(--ctl-p) var(--gut); color:var(--dim); font:var(--fs-sm) var(--mono) }
@@ -485,17 +485,27 @@ LB.variant.onPick((v) => { st.ticker = v; push(); });
 // Instrument search (15-10): ranked matches, filter chips with counts, a count line, three states.
 let hits = [], hi = 0, filt = { groups: [], exchanges: [], brokers: [] };
 const GROUP_LABEL = { stock: "Stock", forex: "Forex", crypto: "Crypto", commodity: "Commodity", index: "Index", indices: "CFD index", future: "Future", "bybit-perp": "Perpetual", "bybit-spot": "Spot", "bybit-metal": "Metal" };
-function chip(text, count, on, fn) {
-  const b = document.createElement("button"); b.type = "button"; b.className = "chip";
+function chip(text, count, on, fn, key) {
+  const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.dataset.key = key;
   b.setAttribute("aria-pressed", String(on)); b.disabled = !on && count === 0;
-  b.textContent = `${text} ${count}`; b.onmousedown = (e) => { e.preventDefault(); fn(); }; return b;
+  b.textContent = `${text} ${count}`; b.onmousedown = (e) => { e.preventDefault(); fn(); };
+  b.onclick = (e) => { if (e.detail === 0) fn(); };  // keyboard Enter/Space fires click with detail 0; mouse already handled on mousedown
+  return b;
 }
 function toggleFilter(type, v) { const a = filt[type]; filt[type] = a.includes(v) ? a.filter((x) => x !== v) : [...a, v]; search(); }
 function clearChip() { const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = "Clear filters"; b.onmousedown = (e) => { e.preventDefault(); filt = { groups: [], exchanges: [], brokers: [] }; search(); }; return b; }
 function stateLine(html) { const d = document.createElement("div"); d.className = "state"; d.innerHTML = html; return d; }
 function placeList() { const r = $("q").getBoundingClientRect(); $("list").style.left = r.left + "px"; }
+// Rebuilding the list removes the focused chip; keep focus on the same chip (by key) and ignore that focus loss.
+let listBusy = false;
 function search() {
-  const L = $("list"); L.hidden = false; L.innerHTML = ""; hits = []; hi = 0;
+  const L = $("list"), keep = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.key : null;
+  listBusy = true;
+  try { searchRender(L); } finally { listBusy = false; }
+  if (keep) { const again = L.querySelector('[data-key="' + keep + '"]'); if (again) again.focus(); }
+}
+function searchRender(L) {
+  L.hidden = false; L.innerHTML = ""; hits = []; hi = 0;
   if (symbolsState === "loading") { L.appendChild(stateLine("Loading symbols")); return placeList(); }
   if (symbolsState === "error") {
     L.appendChild(stateLine('Symbols unavailable. <button type="button" class="chip" id="symRetry">Retry</button>'));
@@ -506,9 +516,9 @@ function search() {
   const facets = SearchLogic.facetCounts(ranked);
   const bar = document.createElement("div"); bar.className = "sfilters";
   if (filt.groups.length || filt.exchanges.length || filt.brokers.length) bar.appendChild(clearChip());
-  Object.keys(facets.groups).sort().forEach((g) => bar.appendChild(chip(GROUP_LABEL[g] || g, facets.groups[g], filt.groups.includes(g), () => toggleFilter("groups", g))));
-  Object.keys(facets.exchanges).sort().forEach((e) => bar.appendChild(chip(e, facets.exchanges[e], filt.exchanges.includes(e), () => toggleFilter("exchanges", e))));
-  Object.keys(facets.brokers).sort().forEach((b) => bar.appendChild(chip(SHORT[b] || b, facets.brokers[b], filt.brokers.includes(b), () => toggleFilter("brokers", b))));
+  Object.keys(facets.groups).sort().forEach((g) => bar.appendChild(chip(GROUP_LABEL[g] || g, facets.groups[g], filt.groups.includes(g), () => toggleFilter("groups", g), "groups:" + g)));
+  Object.keys(facets.exchanges).sort().forEach((e) => bar.appendChild(chip(e, facets.exchanges[e], filt.exchanges.includes(e), () => toggleFilter("exchanges", e), "exchanges:" + e)));
+  Object.keys(facets.brokers).sort().forEach((b) => bar.appendChild(chip(SHORT[b] || b, facets.brokers[b], filt.brokers.includes(b), () => toggleFilter("brokers", b), "brokers:" + b)));
   L.appendChild(bar);
   const rows = SearchLogic.applyFilters(ranked, filt);
   if (!rows.length) {
@@ -531,7 +541,10 @@ function search() {
 function pick(k) { $("list").hidden = true; $("q").blur(); chooseInstrument(k); }
 $("q").onfocus = () => { $("q").select(); $("q").value = ""; search(); };
 $("q").oninput = search;
-$("q").onblur = () => { $("list").hidden = true; paint(); };
+// Focus may move from the input into the list (Tab reaches the chips and rows); close only when it leaves both.
+const closeList = () => { $("list").hidden = true; paint(); };
+$("q").onblur = (e) => { if (e.relatedTarget && $("list").contains(e.relatedTarget)) return; closeList(); };
+$("list").addEventListener("focusout", (e) => { if (listBusy) return; if (e.relatedTarget !== $("q") && !$("list").contains(e.relatedTarget)) closeList(); });
 $("q").onkeydown = (e) => {
   const rows = $("list").querySelectorAll(".row");
   if (e.key === "ArrowDown" || e.key === "ArrowUp") {
