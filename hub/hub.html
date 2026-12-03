@@ -463,7 +463,7 @@ LB.variant.onPick((v) => { st.ticker = v; push(); });
 
 // Instrument search (15-10): ranked matches, filter chips with counts, a count line, three states.
 let hits = [], hi = 0, filt = { groups: [], exchanges: [], brokers: [] };
-const GROUP_LABEL = { stock: "Stock", forex: "Forex", crypto: "Crypto", commodity: "Commodity", index: "Index", indices: "Index", future: "Future", "bybit-perp": "Perpetual", "bybit-spot": "Spot", "bybit-metal": "Metal" };
+const GROUP_LABEL = { stock: "Stock", forex: "Forex", crypto: "Crypto", commodity: "Commodity", index: "Index", indices: "CFD index", future: "Future", "bybit-perp": "Perpetual", "bybit-spot": "Spot", "bybit-metal": "Metal" };
 function chip(text, count, on, fn) {
   const b = document.createElement("button"); b.type = "button"; b.className = "chip";
   b.setAttribute("aria-pressed", String(on)); b.disabled = !on && count === 0;

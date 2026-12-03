@@ -22,7 +22,7 @@ min_version = "2024.11.0"
 experimental = true
 
 [tools."http:vtv"]
-version = "0.3.21"
+version = "0.3.22"
 # The source repo is private, so an anonymous fetch (mise has no credentials) 404s on its
 # releases; the binaries live on the self-hosted static registry instead.
 url = "https://registry.giaodich.online/vtv-v{{ version }}-linux-{{ arch() }}.tar.gz"
