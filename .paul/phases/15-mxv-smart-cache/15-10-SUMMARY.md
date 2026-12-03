@@ -88,3 +88,7 @@ Deploy (needs approval), then the owner checkpoint (Task 5), then the browser AC
 - Clear filters chip appears when a group filter is on, and clicking it clears all chips (pressed count 0).
 - Broker-code color in light mode: 5.01:1 on the list background (was 3.39:1).
 - Open item: two group chips both read "Index" (the `indices` and `index` groups share the same label). Not fixed in this pass.
+
+## vtv 0.3.22 (commit b3dfad1, served on vtradingview.com)
+- Deriv index group chip reads "CFD index"; the Bybit and static group still reads "Index" (both were "Index" before, which was the open item above).
+- Live check: health 200; served commit b3dfad1; instruments 8107; Binance bars 200; no panics in the last 3 minutes; the browser shows "Index 7" and "CFD index 6".
