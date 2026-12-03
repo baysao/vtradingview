@@ -141,3 +141,10 @@ Outcome: unreviewed after the fixes. The fixes were tested in the browser for fi
 ---
 *Phase: 15-mxv-smart-cache, Plan: 12*
 *Completed: 2026-12-03*
+
+## Deployment
+
+Deployed 2026-12-03 on owner go. Served revision: `0441a23` (includes `4941c15` and the hub label fix on `fix/15-12-hub-label`). Evidence: `15-12-deploy.txt`.
+- Host edits (8 uncommitted files) were backed up and stashed, not restored: decision open.
+- One incident: a hub.html change needs a `vtv.service` restart (CSP hashes computed at start). Live hub broke until restart; fixed.
+- Live checks: same-symbol switch clears the cover; failed source switch keeps the chart and reverts the hub label. Gap fill, race ordering and framed note not checked live.
