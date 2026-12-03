@@ -150,6 +150,7 @@ window.LabSymbols = (() => {
     symbols.forEach((s) => {
       if (s.source === "mt5" && !s.ticker) { s.ticker = s.name; s.group = "mt5-bridge"; }
       if (s.source === "biquote" && !s.ticker) { s.ticker = s.name; s.group = (s.type || "stock").toLowerCase(); }
+      if (s.source === "dnse" && !s.ticker) { s.ticker = s.name; s.group = "stock"; }
     });
     return symbols;
   } catch (e) {
@@ -167,6 +168,7 @@ if (window.LabSymbols.length <= 1) {
     symbols.forEach((s) => {
       if (s.source === "mt5" && !s.ticker) { s.ticker = s.name; s.group = "mt5-bridge"; }
       if (s.source === "biquote" && !s.ticker) { s.ticker = s.name; s.group = (s.type || "stock").toLowerCase(); }
+      if (s.source === "dnse" && !s.ticker) { s.ticker = s.name; s.group = "stock"; }
     });
     window.LabSymbols.length = 0;
     window.LabSymbols.push(...symbols);
