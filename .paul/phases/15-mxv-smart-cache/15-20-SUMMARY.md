@@ -103,5 +103,15 @@ pstack: disabled in config; plan skills poteto-mode/architect not applicable. de
 and a11y-audit loaded. uxui per-task rows were satisfied by the gate_all receipt run plus the
 served browser pass (SPECIAL-FLOWS gate-runner satisfaction rule). The polish-log entry has been added.
 
+## Deploy (owner go, 2026-12-04)
+- Commit `ed3f191` pushed to `feat/15-17-redis-cache`. `MISE_ENV=host mise run deploy 0.3.38 ed3f191`
+  reported `DEPLOY OK: vtv 0.3.38 at ed3f191`. The binary is unchanged, since only static files changed. Rollback: the same command with `3229323`.
+- Hosted checks on https://vtradingview.com: `/api/health` 200, `/admin/` 404 signed out,
+  `/api/bars?source=binance&symbol=BTCUSDT&tf=H1` 200. On the host, the served hub.html has `#tfBtn`
+  and the sprite, and the CSP hash matches the inline script.
+- verify_tf_menu against production (`15-20-prod.txt`, `15-20-prod-shots.json`): 48/49. Every
+  timeframe case passes. The one failure is a console error from Cloudflare's Web Analytics beacon,
+  which the CSP blocks. It is injected at the edge for real browsers and is not in the origin HTML. DEBT-111 (owner decision).
+
 ## Next
-Task 4 (checkpoint:human-verify, blocking): the owner says go for the deploy, then looks. After that, `/paul:unify`.
+Task 4 (checkpoint:human-verify, blocking): the owner looks on production (DEBT-107). After that, `/paul:unify`.

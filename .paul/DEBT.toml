@@ -1197,3 +1197,13 @@ owner = "agent"
 trigger = "phase:15"
 check = { type = "command", run = "node .paul/runs/15-20-layout-clip.mjs && DS_REQUIRE_BROWSER=1 node C:/Users/Dell/.agents/ux-ui-agent-skills/scripts/verify_interactive.mjs hub/hub.html >/dev/null 2>&1 && echo layout-fixed", expect = "layout-fixed" }
 status = "open"
+
+[[debt]]
+id = "DEBT-111"
+title = "Production console error on every hub load: Cloudflare injects its Web Analytics beacon (static.cloudflareinsights.com) for real browsers and the page CSP (script-src 'self' + hashes) blocks it. Not in the origin HTML. Owner decides: turn off Cloudflare Web Analytics for the zone, or allow the beacon in the CSP. Found by the 15-20 production run (case 5)"
+kind = "decision"
+origin = "15-20 deploy check"
+owner = "owner"
+trigger = "event:owner-cloudflare-analytics"
+check = { type = "command", run = "node scripts/verify_tf_menu.mjs https://vtradingview.com", expect = "49/49 checks passed" }
+status = "waiting"

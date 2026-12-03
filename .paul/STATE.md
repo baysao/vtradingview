@@ -44,7 +44,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 Last session: 2026-12-04T00:20+07:00
 Stopped at: session reset after UNIFY 15-18 and 15-19 (loop closed)
 Next action: owner go for the 15-20 deploy and the Task 4 look (DEBT-107), then /paul:unify 15-20
-- DUE NOW (2026-12-04): 15-20 Task 4 checkpoint:human-verify, owner deploy go + look; result to 15-20-owner-look.txt (DEBT-107)
+- DUE NOW (2026-12-04): 15-20 Task 4 checkpoint:human-verify, deployed ed3f191 (vtv 0.3.38); owner look on production, result to 15-20-owner-look.txt (DEBT-107). DEBT-111 owner call on the Cloudflare beacon
 Resume file: C:/Users/Dell/project/trade/open-source-tradingview/.paul/HANDOFF-2026-12-04.md
 Resume context:
 - Production: vtv 0.3.38, Redis 8.12.0, all under pitchfork (/app/pitchfork.toml), no systemd (D-055)
