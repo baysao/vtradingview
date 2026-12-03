@@ -3,7 +3,7 @@
 //! (`orderflow <kind> <symbol> <tf>: <msg>`, at most every 30 s per text), as Python.
 
 use super::{api_error, json_ok};
-use crate::orderflow::{Ask, Kind};
+use crate::orderflow::{Ask, Kind, UNSUPPORTED_SOURCE_PREFIX};
 use crate::AppState;
 use axum::http::StatusCode;
 use axum::response::Response;
@@ -25,7 +25,12 @@ pub async fn serve(kind: Kind, st: AppState, q: HashMap<String, String>) -> Resp
                     .to_string()
             };
             tracing::warn!(target: "server", every = 30u64, "orderflow {kind} {} {}: {}", arg("symbol"), arg("tf"), e.msg());
-            api_error(StatusCode::BAD_GATEWAY, &e.to_string())
+            let status = if e.msg().starts_with(UNSUPPORTED_SOURCE_PREFIX) {
+                StatusCode::BAD_REQUEST
+            } else {
+                StatusCode::BAD_GATEWAY
+            };
+            api_error(status, &e.to_string())
         }
     }
 }

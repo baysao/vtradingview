@@ -219,6 +219,9 @@ pub struct FootprintOpts {
     pub fill: bool,
 }
 
+/// Prefix of the refusal for a feed order flow does not cover; the route answers it with 400.
+pub const UNSUPPORTED_SOURCE_PREFIX: &str = "order flow is not available for source ";
+
 /// A parsed order-flow request.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ask {
@@ -238,6 +241,13 @@ impl Ask {
         } else {
             86_400
         };
+        // Order flow covers only these feeds. Any other source (dnse, fireant, biquote) used to fall
+        // back to Binance and fail there with an upstream 400; say so instead.
+        if let Some(f) = get("feed") {
+            if !matches!(f, "binance" | "bybit" | "deriv" | "mt5" | "arm") {
+                return Err(OfError::value(format!("{UNSUPPORTED_SOURCE_PREFIX}{f}")));
+            }
+        }
         let from_s = get("from").map_or(Ok(now - back), py_int)?;
         let to_s = get("to").map_or(Ok(now), py_int)?;
         let common = Common {
@@ -819,5 +829,29 @@ mod tests {
             "rows is parsed before va"
         );
         assert_eq!(Kind::Footprint.to_string(), "footprint");
+    }
+}
+
+#[cfg(test)]
+mod unsupported_source_tests {
+    use super::*;
+
+    #[test]
+    fn unsupported_feed_is_refused_not_sent_to_binance() {
+        let mut q = HashMap::new();
+        q.insert("symbol".to_string(), "FPT".to_string());
+        q.insert("feed".to_string(), "dnse".to_string());
+        q.insert("tf".to_string(), "M5".to_string());
+        let err = Ask::parse(Kind::Footprint, &q, 1_800_000_000.0).unwrap_err();
+        assert!(err.to_string().contains("not available for source dnse"), "{err}");
+    }
+
+    #[test]
+    fn supported_feed_still_parses() {
+        let mut q = HashMap::new();
+        q.insert("symbol".to_string(), "BTCUSD".to_string());
+        q.insert("feed".to_string(), "binance".to_string());
+        q.insert("tf".to_string(), "M5".to_string());
+        assert!(Ask::parse(Kind::Footprint, &q, 1_800_000_000.0).is_ok());
     }
 }
