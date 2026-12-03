@@ -446,11 +446,15 @@ function popMenu(trigger, panel, { onOpen, onClose } = {}) {
   const GAP = 4, EDGE = 16;   // px from the trigger; clearance from the viewport edge (= --sp-1, --sp-4)
   panel.classList.add("pop-menu");
   panel.style.position = "fixed";
+  // The panel lives under <body>: focusing a row inside it can then never scroll #barScroll.
+  document.body.appendChild(panel);
+  let at = null;   // the trigger's place when the panel was placed
   if (HAS_POPOVER) { panel.hidden = false; panel.setAttribute("popover", "auto"); }
   else { panel.hidden = true; panel.style.zIndex = "60"; }
   const isOpen = () => (HAS_POPOVER ? panel.matches(":popover-open") : !panel.hidden);
   function placePop() {
     const r = trigger.getBoundingClientRect();
+    at = { x: r.left, y: r.top };
     const vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
     panel.style.maxBlockSize = "none";
     const w = panel.offsetWidth, h = panel.offsetHeight;
@@ -478,8 +482,14 @@ function popMenu(trigger, panel, { onOpen, onClose } = {}) {
   }
   if (HAS_POPOVER) panel.addEventListener("toggle", (e) => (e.newState === "open" ? opened() : closed()));
   else panel.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); close(); } });
-  // The bar or the page scrolled (not the panel's own list), or the window resized: close.
-  addEventListener("scroll", (e) => { if (isOpen() && !panel.contains(e.target)) close(false); }, true);
+  // Close when the bar or the page scrolled the trigger away from where the panel was placed.
+  // A scroll that leaves the trigger in place (one that settles just after the tap, or the
+  // panel's own list) keeps it open: on a phone the bar's scroll event can land after the tap.
+  addEventListener("scroll", (e) => {
+    if (!isOpen() || panel.contains(e.target) || !at) return;
+    const r = trigger.getBoundingClientRect();
+    if (Math.abs(r.left - at.x) > 1 || Math.abs(r.top - at.y) > 1) close(false);
+  }, true);
   addEventListener("resize", () => { if (isOpen()) close(false); });
   return { open, close, isOpen, placePop };
 }
@@ -542,7 +552,10 @@ const TF = (() => {
   }
   function focusCurrent() {
     const cur = panel.querySelector('.pick[data-tf="' + st.tf + '"]') || picks()[0];
-    if (cur) { cur.focus(); cur.scrollIntoView({ block: "nearest" }); }
+    if (!cur) return;
+    cur.focus({ preventScroll: true });
+    const pr = panel.getBoundingClientRect(), cr = cur.getBoundingClientRect();   // scroll the panel only
+    if (cr.bottom > pr.bottom) panel.scrollTop += cr.bottom - pr.bottom; else if (cr.top < pr.top) panel.scrollTop -= pr.top - cr.top;
   }
   btn.onclick = () => (menu.isOpen() ? menu.close() : openMenu());
   btn.onkeydown = (e) => {

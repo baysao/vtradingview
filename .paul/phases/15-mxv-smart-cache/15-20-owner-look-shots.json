@@ -1,0 +1,128 @@
+{
+  "base": "http://127.0.0.1:8770",
+  "at": "2026-12-03T20:39:27.105Z",
+  "passed": 20,
+  "total": 20,
+  "results": [
+    {
+      "step": 1,
+      "name": "button shows a short label with a chevron",
+      "ok": true,
+      "detail": "1m #i-chevron-down"
+    },
+    {
+      "step": 1,
+      "name": "chips are 1m 5m 1H D",
+      "ok": true,
+      "detail": "1m 5m 1H D"
+    },
+    {
+      "step": 1,
+      "name": "chart loads on first open",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "step": 2,
+      "name": "menu headers MINUTES HOURS DAYS",
+      "ok": true,
+      "detail": "MINUTES,HOURS,DAYS"
+    },
+    {
+      "step": 2,
+      "name": "exactly the current row is highlighted",
+      "ok": true,
+      "detail": "{\"tf\":\"M1\",\"rowTf\":\"M1\",\"highlighted\":true,\"rows\":1}"
+    },
+    {
+      "step": 3,
+      "name": "pick 15 minutes: chart loaded",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "step": 3,
+      "name": "button reads 15m and chart tf is M15",
+      "ok": true,
+      "detail": "{\"src\":\"M1\",\"saved\":\"M15\"}"
+    },
+    {
+      "step": 4,
+      "name": "star 4 hours adds a 4H chip",
+      "ok": true,
+      "detail": "1m 5m 1H 4H D"
+    },
+    {
+      "step": 4,
+      "name": "4H chip still there after reload",
+      "ok": true,
+      "detail": "1m 5m 1H 4H D"
+    },
+    {
+      "step": 5,
+      "name": "on 15m (a minutes tf) MINUTES reopens expanded",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "step": 5,
+      "name": "on 1H MINUTES stays collapsed after close and reopen",
+      "ok": true,
+      "detail": "false rows visible=false"
+    },
+    {
+      "step": "1-5",
+      "name": "no page error",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "step": 6,
+      "name": "light 1280px: menu still open after the tap",
+      "ok": true,
+      "detail": "{\"open\":true,\"l\":789.46875,\"t\":36.5,\"r\":969.46875,\"b\":306.5,\"w\":180,\"vw\":1280,\"vh\":800}"
+    },
+    {
+      "step": 6,
+      "name": "light 1280px: menu inside the viewport",
+      "ok": true,
+      "detail": "{\"open\":true,\"l\":789.46875,\"t\":36.5,\"r\":969.46875,\"b\":306.5,\"w\":180,\"vw\":1280,\"vh\":800}"
+    },
+    {
+      "step": 6,
+      "name": "light 390px: menu still open after the tap",
+      "ok": true,
+      "detail": "{\"open\":true,\"l\":159.46875,\"t\":36.5,\"r\":339.46875,\"b\":306.5,\"w\":180,\"vw\":390,\"vh\":844}"
+    },
+    {
+      "step": 6,
+      "name": "light 390px: menu inside the viewport",
+      "ok": true,
+      "detail": "{\"open\":true,\"l\":159.46875,\"t\":36.5,\"r\":339.46875,\"b\":306.5,\"w\":180,\"vw\":390,\"vh\":844}"
+    },
+    {
+      "step": 6,
+      "name": "graphite 1280px: menu still open after the tap",
+      "ok": true,
+      "detail": "{\"open\":true,\"l\":789.46875,\"t\":36.5,\"r\":969.46875,\"b\":306.5,\"w\":180,\"vw\":1280,\"vh\":800}"
+    },
+    {
+      "step": 6,
+      "name": "graphite 1280px: menu inside the viewport",
+      "ok": true,
+      "detail": "{\"open\":true,\"l\":789.46875,\"t\":36.5,\"r\":969.46875,\"b\":306.5,\"w\":180,\"vw\":1280,\"vh\":800}"
+    },
+    {
+      "step": 6,
+      "name": "graphite 390px: menu still open after the tap",
+      "ok": true,
+      "detail": "{\"open\":true,\"l\":159.46875,\"t\":36.5,\"r\":339.46875,\"b\":306.5,\"w\":180,\"vw\":390,\"vh\":844}"
+    },
+    {
+      "step": 6,
+      "name": "graphite 390px: menu inside the viewport",
+      "ok": true,
+      "detail": "{\"open\":true,\"l\":159.46875,\"t\":36.5,\"r\":339.46875,\"b\":306.5,\"w\":180,\"vw\":390,\"vh\":844}"
+    }
+  ]
+}

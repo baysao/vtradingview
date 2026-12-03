@@ -113,5 +113,25 @@ served browser pass (SPECIAL-FLOWS gate-runner satisfaction rule). The polish-lo
   timeframe case passes. The one failure is a console error from Cloudflare's Web Analytics beacon,
   which the CSP blocks. It is injected at the edge for real browsers and is not in the origin HTML. DEBT-111 (owner decision).
 
+## Task 4: agent-run look (owner delegated: "auto test via playwright")
+- Script: `.paul/runs/15-20-owner-look.mjs` runs how-to-verify steps 1 to 5 and the step 6 screenshots
+  (light and dark, 1280 and 390 px, menu open). Results: `15-20-owner-look-shots.json`.
+- Production run on ed3f191 (16/16 reported) had a hollow pass. At light 390 px the menu was
+  already closed when measured (rect 0x0) and the check still passed. Probe: on a phone the
+  bar's scroll event (the browser bringing the button into view) lands after the tap, and popMenu
+  closed the menu on any bar scroll. Fixed in hub.html: close only when the trigger moved; the panel
+  lives under body; rows focus with `preventScroll`. The check now asserts the menu is still open
+  and has a real size.
+- After the fix, on the local served hub: 20/20 (`15-20-owner-look-shots.json`), verify_tf_menu 49/49,
+  gate_all 8/8. Screenshots read: `15-20-look-{light,dark}-{1280,390}.png`. The menu is placed right,
+  stays inside the viewport, and the current row and stars are clear in both themes.
+- The production redeploy of the fix is NOT done: the auto-mode classifier blocked the second
+  deploy, which waits on the owner's go. Production still runs ed3f191, which has the phone bug.
+- Against the recording (frame 00:00:00.756), for the owner to judge: TradingView's trigger is a
+  plain borderless "5m" with a tooltip and no chevron, while ours is a bordered `.lb-btn` with a
+  chevron. TradingView's menu uses a proportional font; ours uses the hub's mono, like the other dropdowns.
+- Status: verified by agent, delegated by owner. Look and feel stays with the owner in DEBT-107
+  (`kind = "uat"`), which is not discharged.
+
 ## Next
-Task 4 (checkpoint:human-verify, blocking): the owner looks on production (DEBT-107). After that, `/paul:unify`.
+The owner's go to redeploy the phone fix, then the owner's taste call (DEBT-107), then `/paul:unify`.

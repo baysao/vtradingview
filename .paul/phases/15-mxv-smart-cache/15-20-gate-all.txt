@@ -1,4 +1,4 @@
-== fingerprint ok: port 41514 commit 0498ec1 static 00fc930e5e39 started 2026-12-03T20:15:01Z
+== fingerprint ok: port 42912 commit 9d9da18 static 00fc930e5e39 started 2026-12-03T20:40:40Z
 gate                 page             result  receipt
 verify_states        hub.html         pass    verify_states.hub.html.json
 axe_audit            hub.html         pass    axe_audit.hub.html.json

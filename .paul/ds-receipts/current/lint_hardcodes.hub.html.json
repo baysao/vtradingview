@@ -1,14 +1,14 @@
 {
  "gate": "lint_hardcodes",
  "page": "hub.html",
- "base": "http://127.0.0.1:41514",
+ "base": "http://127.0.0.1:42912",
  "result": "pass",
- "ts": 1796328901.5253701,
+ "ts": 1796330440.3877695,
  "stamp": {
-  "port": 41514,
-  "commit": "0498ec1",
+  "port": 42912,
+  "commit": "9d9da18",
   "static_sha": "00fc930e5e39dd7f820906d02805ebc891c2e8f2a28cc6a903e7e31cb100ee0f",
-  "started": "2026-12-03T20:15:01Z"
+  "started": "2026-12-03T20:40:40Z"
  },
  "counts": {
   "pass": true,
