@@ -548,6 +548,8 @@ $("q").oninput = search;
 const closeList = () => { $("list").hidden = true; paint(); };
 $("q").onblur = (e) => { if (e.relatedTarget && $("list").contains(e.relatedTarget)) return; closeList(); };
 $("list").addEventListener("focusout", (e) => { if (listBusy) return; if (e.relatedTarget !== $("q") && !$("list").contains(e.relatedTarget)) closeList(); });
+// Escape from a chip or a row closes the list and drops focus out of it (the search box already handles Escape).
+$("list").addEventListener("keydown", (e) => { if (e.key !== "Escape") return; e.preventDefault(); closeList(); if ($("list").contains(document.activeElement)) document.activeElement.blur(); });
 $("q").onkeydown = (e) => {
   const rows = $("list").querySelectorAll(".row");
   if (e.key === "ArrowDown" || e.key === "ArrowUp") {
