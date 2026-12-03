@@ -346,3 +346,10 @@ with a new entry that names the old id. -->
 - **Decision:** the sync-deriv fetch requests 2 bars per call, so no window walk can run. The four-empty-batch stop stays in the hub (sources/deriv.rs) for long history. The sync's clause is pinned by test `empty_windows_leave_the_ring_unchanged`: an empty response writes nothing and never LTRIMs to empty.
 - **Why:** AC-7 asked the sync to walk back over empty windows; its design never requests more than 2 bars, so that clause cannot apply in the sync.
 - **Evidence:** `justrust test -p sync-deriv --lib empty_windows_leave_the_ring_unchanged`: 1 passed.
+
+## D-043: Demand-driven fetching stays for biquote, binance, bybit and deriv (confirms D-041)
+- **Date:** 2026-12-03  **Plan:** 15 (phase-level, after 15-05..08 UNIFY)  **Status:** decided (owner answer "yes" to the question on DEBT-076)
+- **Decision:** keep the demand reconciler as built in D-041. Fetch budget follows viewers; the sync does not walk the configured list for these four sources.
+- **Why:** the owner chose build over drop; the same decision is recorded here so the phase exit has a D-NN row, not only the debt store's DEBT-076 check.
+- **Consequences and assumptions:** the live hub-to-sync round trip is still open (DEBT-078 is marked done by its check, but the full HTTP path has not run end to end). Staging checkpoints DEBT-070 to 075 stay owner-gated.
+- **Evidence:** D-041 unit tests and the live Redis round trip recorded in DEBT-078; this decision adds no code.

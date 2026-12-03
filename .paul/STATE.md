@@ -69,6 +69,9 @@ marks (favicon, bar icon, engine lockups) are on main, uncommitted; the phase
 commit lands at the transition. v0.3.12 on vtradingview.com still runs the
 superseded 14-01 grouped-dropdown surface until the owner deploys.
 UNIFY (2026-12-02): run, not closed. Plans 15-05..08 carry SUMMARYs with AC tables and an UNIFY Status section. Hold: AC-3 built per D-041 (DEBT-076 done; unit-tested, live round trip open as DEBT-078); live/measured ACs need the owner's staging runs (DEBT-070..075); unverified ACs (DEBT-077). Next action (phase 15): APPLY complete for 15-01..15-08 (SUMMARYs + must-not-break red/green written 2026-12-02). Loop held at APPLY on the owner's staging checkpoints (DEBT-070..075, blocking phase-15-exit). Do not route to UNIFY until those are discharged; then UNIFY per plan, then the phase commit. Uncommitted: the 15-05..08 SUMMARYs, the 15-01..08 mnb files, the sync-deriv closed_only_guard test, and this STATE edit.
+UNIFY pass (2026-12-03), plans 15-01..15-09: all nine have SUMMARY.md; none is closed. 15-09 committed (b7ef4bd), its stale 'uncommitted' line corrected. 15-01 and 15-02 SUMMARYs have no AC table, so their AC counts are not recorded here. 15-03..15-08 carry open or partial ACs (AC-3 live round trip, AC-9/10 measured limits, staging runs). Phase 15 is reconciled, not UNIFIED. Changelog: .paul/phases/15-mxv-smart-cache/15-CHANGES.md.
+PLAN 15-10 (2026-12-03): search bar redesign (group, exchange, broker filters; ranked matches; listbox replaces native select). Planned, not applied; Task 5 is an owner look after deploy. Facts measured in 15-10-PLAN.md.
+APPLY 15-10 (2026-12-03): Tasks 1-4 applied in the working tree (uncommitted). 203 hub-core tests pass; search logic 6 exact groups pass; native-select guard green on hub.html. Browser ACs (3.1-3.3, 4.2) and the owner checkpoint (Task 5) wait on a deploy, which needs approval. Plan not closed. SUMMARY: .paul/phases/15-mxv-smart-cache/15-10-SUMMARY.md
 DUE NOW: checkpoint:human-verify (15-03..15-08, owner, staging) - the staging runs for DNSE, shared cache,
 biquote, binance, bybit, deriv; carried by DEBT-070..075 (blocking phase-15-exit). Owner fills the docs/*-sync.md
 measurement rows (or writes 15-03/15-04-live-evidence.md); then UNIFY per plan and the phase commit.
@@ -243,6 +246,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Accumulated Context
 
 ### Decisions
+| D-043 | Demand-driven fetching stays for biquote, binance, bybit, deriv (confirms D-041) | Phase 15 | owner answer "yes" on DEBT-076 |
 | D-042 | 15-08 AC-7 walk clause moved to the hub: the sync asks for 2 bars and never walks; pinned by empty_windows_leave_the_ring_unchanged | Phase 15 | agent, under owner instruction; reversible |
 | D-041 | Phase 15 AC-3 built: demand reconciler in biquote, binance, bybit, deriv (hub writes demand:shared on view; syncs fetch only demanded symbols; DNSE stays dropped) | Phase 15 | owner answer at /paul-unify; live round trip still untested (DEBT-078) |
 | Added Phase 15: MXV on the smart cache | Phase 14 | Extends v0.4 scope; `bars_mxv` ignores `tf` (live defect); MXV moves onto the Phase 12 `redis_bars` layer; chosen over a Phase 12 patch |
