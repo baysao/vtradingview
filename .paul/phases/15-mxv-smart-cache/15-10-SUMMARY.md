@@ -92,3 +92,10 @@ Deploy (needs approval), then the owner checkpoint (Task 5), then the browser AC
 ## vtv 0.3.22 (commit b3dfad1, served on vtradingview.com)
 - Deriv index group chip reads "CFD index"; the Bybit and static group still reads "Index" (both were "Index" before, which was the open item above).
 - Live check: health 200; served commit b3dfad1; instruments 8107; Binance bars 200; no panics in the last 3 minutes; the browser shows "Index 7" and "CFD index 6".
+
+## vtv 0.3.23 (commit 1e27ff0, served on vtradingview.com)
+- Chart frame now passes `source=<broker>`, so a Deriv symbol no longer falls back to binance (which 502s for it). Live: the frame reads `symbol=cryBTCUSD&source=deriv` on a fresh load.
+- Live check: health 200; served commit 1e27ff0; instruments 8107; Deriv bars 200; no panics in the last 3 minutes.
+- 4-chart layout on Bybit BTCUSDT: no chart data warning in the console (only Google's sign-in notice).
+- Open: after the 4-chart layout, switching broker in the list did not update the chart frame (frame stayed on the Bybit symbol). Not yet checked whether this predates 0.3.23.
+- The original "data fetch failed ... <!DOCTYPE" log line is not reproduced on the current build.
