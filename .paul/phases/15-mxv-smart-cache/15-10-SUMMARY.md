@@ -81,3 +81,10 @@ Deploy (needs approval), then the owner checkpoint (Task 5), then the browser AC
 - **Filters persist:** a filter could hide every row with no visible way out except the empty-state button. Added a "Clear filters" chip, shown whenever a group, exchange or broker filter is on.
 - **Contrast (measured):** broker codes in the list were the amber accent, 3.39:1 on the light panel (fails AA for small text). Now the dim text token: 5.01:1 light, 5.25:1 dark. Dark theme was measured at 5.25 to 13.13:1 for all list text.
 - **Verification status:** the lint guard passes and the page script parses. The fixes are not yet checked in the served hub. That needs a deploy, which needs approval.
+
+## Post-deploy verification (vtv 0.3.21, commit 5b45a7a, served on vtradingview.com)
+- Health 200; served SOURCE.txt commit 5b45a7a; instruments 8107; Binance bars 200; no panics in the last 3 minutes.
+- FireAnt chip reads "FAN 280"; the status bar no longer shows "undefined" (checked by the served page's SHORT map).
+- Clear filters chip appears when a group filter is on, and clicking it clears all chips (pressed count 0).
+- Broker-code color in light mode: 5.01:1 on the list background (was 3.39:1).
+- Open item: two group chips both read "Index" (the `indices` and `index` groups share the same label). Not fixed in this pass.
