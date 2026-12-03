@@ -95,6 +95,12 @@ pub const DEMAND_KEY: &str = "demand:shared";
 /// The sources the four shared-ring syncs serve (binance, bybit, deriv, biquote).
 pub const DEMAND_SOURCES: [&str; 5] = ["binance", "bybit", "deriv", "biquote", "dnse"];
 
+/// A DNSE ticker as the sync accepts it: 1 to 12 ASCII letters or digits (the same rule as the
+/// catalog's `select`).
+pub fn is_dnse_ticker(symbol: &str) -> bool {
+    (1..=12).contains(&symbol.len()) && symbol.chars().all(|c| c.is_ascii_alphanumeric())
+}
+
 /// The symbol a sync keys its demand on. The hub's bybit ticker may carry the `BYBIT_` prefix,
 /// but the bybit sync is configured with bare symbols, so the prefix is dropped here.
 pub fn demand_symbol<'a>(source: &str, symbol: &'a str) -> &'a str {
@@ -179,6 +185,17 @@ impl RedisBars {
             .await;
         if let Err(e) = access {
             tracing::warn!("access write failed for {source} {symbol}: {e}");
+        }
+        // A DNSE ticker the pool does not hold yet joins the pool (symbols:dnse). The catalog ranks
+        // by the access stamp just written, so the sync fetches it first. Only the sync's own ticker
+        // shape is accepted, so arbitrary text typed into a chart cannot enter the pool.
+        if source == "dnse" && is_dnse_ticker(symbol) {
+            let added: Result<i64, redis::RedisError> = conn.sadd("symbols:dnse", symbol).await;
+            match added {
+                Ok(1) => tracing::info!("added new DNSE symbol {symbol} to the symbol pool"),
+                Ok(_) => {}
+                Err(e) => tracing::warn!("pool add failed for dnse {symbol}: {e}"),
+            }
         }
     }
 
@@ -373,5 +390,20 @@ mod demand_tests {
         }
         assert!(!DEMAND_SOURCES.contains(&"mxv"));
         assert!(!DEMAND_SOURCES.contains(&"mt5"));
+    }
+}
+
+#[cfg(test)]
+mod dnse_pool_shape_tests {
+    use super::is_dnse_ticker;
+
+    #[test]
+    fn dnse_ticker_shape_matches_the_sync_catalog_rule() {
+        assert!(is_dnse_ticker("PNJ"));
+        assert!(is_dnse_ticker("CFPT2631"));
+        assert!(!is_dnse_ticker(""));
+        assert!(!is_dnse_ticker("ABCDEFGHIJKLM"));
+        assert!(!is_dnse_ticker("FPT/USD"));
+        assert!(!is_dnse_ticker("FPT USD"));
     }
 }
