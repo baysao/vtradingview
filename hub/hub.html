@@ -400,12 +400,20 @@ function btn(text, fn, id) { const b = document.createElement("button"); b.textC
 
 // Cover the chart while a switch is in flight, so a new label never sits on old candles.
 // A chart that cannot load keeps trying by itself every 15 s; the Restart button in the status bar forces it.
-let pending = null, coverTimer = null, coverRetry = null;
-function retryLoad() { clearTimeout(coverRetry); coverRetry = setTimeout(() => { if (pending) loadEngine(); }, 15000); }
+// Retries back off 1.5 s, 3 s, 6 s, 12 s, then 15 s, and the cover names the wait and the attempt.
+// A new symbol resets the backoff. A retry that fires after the symbol changed is dropped.
+let pending = null, coverRetry = null, coverAttempt = 0, coverDelay = 1500;
+function retryLoad(reason) {
+  clearTimeout(coverRetry);
+  const ticker = pending, wait = coverDelay;
+  coverDelay = Math.min(coverDelay * 2, 15000);
+  coverAttempt++;
+  $("coverText").textContent = `${ticker}: ${reason ? reason + ". " : ""}Retrying in ${(wait / 1000).toFixed(wait < 2000 ? 1 : 0)} s (attempt ${coverAttempt + 1}). Restart chart retries now.`;
+  coverRetry = setTimeout(() => { if (pending === ticker) loadEngine(); }, wait);
+}
 function cover(ticker) {
-  pending = ticker; clearTimeout(coverTimer); clearTimeout(coverRetry);
+  pending = ticker; clearTimeout(coverRetry); coverAttempt = 0; coverDelay = 1500;
   $("coverText").textContent = `Loading ${ticker} ...`; $("cover").hidden = false;
-  coverTimer = setTimeout(() => { if (pending) { $("coverText").textContent = `${ticker}: no candles after 20 s. Trying again by itself; or press Restart chart below.`; retryLoad(); } }, 20000);
 }
 // Restart button: every feed reconnects when the chart reloads.
 async function restartChart() {
@@ -539,8 +547,8 @@ window.addEventListener("message", (e) => {
   if (e.origin !== location.origin || !e.data) return;
   if (e.data.evt === "loaded") {
     if (e.data.symbol !== pending) return;
-    if (e.data.error) { $("coverText").textContent = `${pending}: ${e.data.error}. Trying again by itself; or press Restart chart below.`; retryLoad(); return; }
-    pending = null; clearTimeout(coverTimer); clearTimeout(coverRetry); $("cover").hidden = true;
+    if (e.data.error) { retryLoad(e.data.error); return; }
+    pending = null; clearTimeout(coverRetry); $("cover").hidden = true;
     if (pendingLayout) { restoreLayout(pendingLayout); pendingLayout = ""; }
     if (reapply) { reapply = false; reapplyAll(); for (const k in CAT) if (k.startsWith("vela:")) delete CAT[k]; indChanged(); }  // a fresh engine: put the saved indicators back
     return;
