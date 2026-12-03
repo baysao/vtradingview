@@ -41,6 +41,17 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ```
 ## Session Continuity
 
+Last session: 2026-12-04T00:20+07:00
+Stopped at: session reset after UNIFY 15-18 and 15-19 (loop closed)
+Next action: owner picks 15-14 / 15-15 apply, or DEBT-099 (fireant and dnse symbol sets)
+Resume file: C:/Users/Dell/project/trade/open-source-tradingview/.paul/HANDOFF-2026-12-04.md
+Resume context:
+- Production: vtv 0.3.38, Redis 8.12.0, all under pitchfork (/app/pitchfork.toml), no systemd (D-055)
+- Boot path untested (DEBT-105); dev restart over 15 s (DEBT-106); hub sandbox gone (DEBT-103)
+- Stray dev redis pid 26572 on 16379 still running on the dev box
+
+### Earlier session notes
+
 Last session: 2026-12-02 (14-02 applied end to end, checkpoint approved, UNIFY complete, transition)
 Stopped at: Phase 14 COMPLETE. The two-level theme model (3 system buttons +
 chart-only MT5 dropdown with `none`, fresh default Light + none) and the brand
