@@ -12,12 +12,12 @@
  "pages": [
   "hub.html"
  ],
- "base": "http://127.0.0.1:42912",
- "ts": 1796330440.3877695,
+ "base": "http://127.0.0.1:43705",
+ "ts": 1796331153.2019093,
  "stamp": {
-  "port": 42912,
-  "commit": "9d9da18",
+  "port": 43705,
+  "commit": "e131dc8",
   "static_sha": "00fc930e5e39dd7f820906d02805ebc891c2e8f2a28cc6a903e7e31cb100ee0f",
-  "started": "2026-12-03T20:40:40Z"
+  "started": "2026-12-03T20:52:33Z"
  }
 }

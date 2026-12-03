@@ -491,6 +491,18 @@ function popMenu(trigger, panel, { onOpen, onClose } = {}) {
     if (Math.abs(r.left - at.x) > 1 || Math.abs(r.top - at.y) > 1) close(false);
   }, true);
   addEventListener("resize", () => { if (isOpen()) close(false); });
+  // A layout change is not a scroll: when the trigger's scroll box resizes (the account control
+  // loads late and narrows #barScroll on a phone), re-place the panel if the trigger is still in
+  // view, and close it if the trigger was pushed out of view.
+  let box = trigger.parentElement;
+  while (box && box !== document.body && !/(auto|scroll|hidden)/.test(getComputedStyle(box).overflowX)) box = box.parentElement;
+  if (box && typeof ResizeObserver === "function") {
+    new ResizeObserver(() => {
+      if (!isOpen()) return;
+      const r = trigger.getBoundingClientRect(), b = box.getBoundingClientRect();
+      if (r.left >= b.left - 1 && r.right <= b.right + 1) placePop(); else close(false);
+    }).observe(box);
+  }
   return { open, close, isOpen, placePop };
 }
 

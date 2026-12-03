@@ -46,7 +46,7 @@ PASS  AC-2.6: MINUTES stays collapsed after reload
 PASS  D-proposed-6: the current tf's group opens
 PASS  AC-1.4 1280px: panel inside the viewport  ({"l":789.46875,"t":36.5,"r":969.46875,"b":306.5,"h":270,"sh":268,"vw":1280,"vh":740,"barBottom":32.5})
 PASS  AC-1.4 1280px: panel extends past the bar (not clipped)  (bottom=306.5 bar=32.5)
-PASS  AC-1.4 360px: panel inside the viewport  ({"l":16,"t":36.5,"r":196,"b":306.5,"h":270,"sh":268,"vw":360,"vh":740,"barBottom":32.5})
-PASS  AC-1.4 360px: panel extends past the bar (not clipped)  (bottom=306.5 bar=32.5)
+PASS  AC-1.4 360px: panel inside the viewport  ({"l":0,"t":0,"r":180,"b":270,"h":270,"sh":268,"vw":360,"vh":740,"barBottom":32.5})
+PASS  AC-1.4 360px: panel extends past the bar (not clipped)  (bottom=270 bar=32.5)
 
 48/49 checks passed

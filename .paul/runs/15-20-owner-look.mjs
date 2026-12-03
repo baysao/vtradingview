@@ -37,6 +37,16 @@ async function newPage(viewport, preset, chartHub) {
 const openMenu = async (p) => { if (!(await p.evaluate(() => document.getElementById("tfMenu").matches(":popover-open")))) await p.click("#tfBtn"); await p.waitForFunction(() => document.getElementById("tfMenu").matches(":popover-open")); };
 const closeMenu = async (p) => { await p.keyboard.press("Escape"); await p.waitForFunction(() => !document.getElementById("tfMenu").matches(":popover-open")); };
 const chips = (p) => p.$$eval("#tfFavs button", (bs) => bs.map((b) => b.textContent));
+// The menu is either closed, or open with its trigger in view and the panel lined up under it.
+const attached = (p) => p.evaluate(() => {
+  const el = document.getElementById("tfMenu"), open = el.matches(":popover-open");
+  const t = document.getElementById("tfBtn").getBoundingClientRect(), m = el.getBoundingClientRect();
+  const hit = document.elementFromPoint(t.left + t.width / 2, t.top + t.height / 2);
+  const visible = !!hit && document.getElementById("tfBtn").contains(hit);
+  const wantL = Math.max(16, Math.min(t.left, innerWidth - m.width - 16));
+  return { open, visible, ok: !open || (visible && Math.abs(m.left - wantL) <= 2 && m.top >= t.bottom), trig: Math.round(t.left), menuL: Math.round(m.left) };
+});
+const settled = (p) => p.waitForFunction(() => document.querySelector("#authSlot").children.length > 0, null, { timeout: 15000 }).then(() => p.waitForTimeout(500), () => {});
 const chartLoaded = (p) => p.waitForFunction(() => document.getElementById("cover").hidden, null, { timeout: 30000 }).then(() => true, () => false);
 const frameTf = (p) => p.evaluate(() => {
   const f = document.getElementById("frame"); const u = new URL(f.src, location.href);
@@ -104,12 +114,20 @@ const frameTf = (p) => p.evaluate(() => {
 for (const preset of ["light", "graphite"]) {
   for (const vp of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
     const p = await newPage(vp, preset, JSON.stringify({ tf: "M5", tfFavs: ["M1", "M5", "H1", "D1"] }));
-    await chartLoaded(p);
+    // Late layout (the account control loads after Google's script): open at once, wait, check.
+    await openMenu(p);
+    await p.waitForTimeout(3000);
+    const early = await attached(p);
+    check(6, `${preset} ${vp.width}px: menu opened during page load stays on its trigger or closes`, early.ok, JSON.stringify(early));
+    if (early.open) await closeMenu(p);
+    await chartLoaded(p); await settled(p);
     await openMenu(p);   // no pre-scroll: on a phone the click itself scrolls the bar to the button
     await p.mouse.move(vp.width - 5, vp.height - 5);
     await p.waitForTimeout(800);   // any late scroll event has landed
     const m = await p.evaluate(() => { const el = document.getElementById("tfMenu"), r = el.getBoundingClientRect(); return { open: el.matches(":popover-open"), l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, vw: innerWidth, vh: innerHeight }; });
     check(6, `${preset} ${vp.width}px: menu still open after the tap`, m.open, JSON.stringify(m));
+    const att = await attached(p);
+    check(6, `${preset} ${vp.width}px: trigger visible and panel under it`, att.open && att.ok, JSON.stringify(att));
     check(6, `${preset} ${vp.width}px: menu inside the viewport`, m.w > 0 && m.l >= 0 && m.t >= 0 && m.r <= m.vw && m.b <= m.vh, JSON.stringify(m));
     const tag = preset === "light" ? "light" : "dark";
     await p.screenshot({ path: `${DIR}/15-20-look-${tag}-${vp.width}.png` });
