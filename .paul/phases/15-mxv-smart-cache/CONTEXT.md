@@ -69,3 +69,55 @@ No DEBT row names phase 15 yet. Standing items that touch MXV:
 3. **Cutover**: dual-read window length, and when `mxv:bars:*` is retired.
 4. **Metrics names**: match the phase 12 counter names on /api/status.
 5. **Owner input needed**: DEBT-063 credentials before a live verification run.
+
+## On-demand, lazy, smart cache: how it works and whether it still holds (2026-12-03)
+
+Source: code and debt store as of this date (debt.py --run-checks, phase 15 rows).
+
+**How it is designed**
+- **Lazy by symbol:** a symbol's bars are fetched only while someone is viewing it. A hub view writes `ZADD demand:shared "{tf}:{symbol}" <epoch>` (redis_bars.rs, `touch_demand`). Each sync reconciles that set and fetches only members whose score is inside the 60 s lease, then stops when the lease expires (sync-binance/src/demand.rs).
+- **Smart cache per source and timeframe:** `bars:{source}:{tf}:{symbol}` lists with `fresh_ttl(tf)`, `cap(tf)`, last-timestamp dedupe, append, LTRIM. Reads return Fresh, Stale or Miss, and a stale ring is served when the upstream fails (redis_bars.rs).
+- **Symbol lists from Redis only:** `symbols:{src}` sets, per-source caps in `symbols:limit:{src}`, access ranking in `symbols:access:{src}` (earlier phases; no env fallback).
+
+**Status against the phase goals**
+- Demand fetching is built (D-041). Unit tests cover the lease filter and the member format.
+- The shared-key contract is proven on live Redis (15-demand-live.md, DEBT-078): the hub writes the member, the sync reads it and drops it after 61 s. The full HTTP path from a running hub to a running sync is still not run.
+- DEBT-076 (owner decision: build or drop demand fetching for biquote, binance, bybit, deriv) and DEBT-077 to 080 (missing AC evidence, the x-bars-age-s header on non-MXV stale responses, the deriv empty-window stop) show as done in the debt run. The 15-05..08 summaries and DEBT-076's origin disagree: the origin says "AC-3 FAIL on all four"; the summaries say "Pass (unit)". Reconcile this before closing the phase.
+- MXV: 15-01..09 are applied in code. The staging checkpoints (DEBT-070 to 075) are not run, and the phase is not closed.
+
+**Carried debt (replaces "No DEBT row names phase 15 yet")**
+- DEBT-076 to 080: demand decision and AC evidence, all recorded done by the debt run; reconcile the AC-3 record as above.
+- DEBT-070 to 075: staging checkpoints, owner-gated.
+- DEBT-063 (owner): FireAnt credentials before any live MXV verification.
+
+## Flow gaps: why the user sees "no data" (2026-12-03)
+
+Source: DNSE investigation on prod (FPT, PNJ), sync-dnse 0.2.1 to 0.2.6, hub 0.3.31.
+
+**What the flow does today**
+- A view on a missing ring returns 404 "no <source> bars recorded yet". The chart shows it as an error, then retries by itself.
+- The hub records each view in `demand:shared`, but the DNSE sync does not read it (D-041 drops DNSE from the demand reconciler). A viewed symbol outside the 100-symbol catalog never gets filled.
+- The catalog is the top 100 of 2133 DNSE set members by access score. About 21 of those return zero bars (covered warrants, bonds such as `ASSC12601`, `BAB124016`).
+- Fetch cadence is fixed: M5, M15, M30, H1 every 5 minutes; D1 every 6 hours; M1 only on the stream (DNSE caps a normal user at 200 channels). A new symbol waits for the next pass for every timeframe.
+- H4 is built from H1, so it is empty until the H1 pass has run.
+- An empty fetch was silent until 0.2.6 logged each symbol's count. PNJ was missing on 0.2.5 for reasons not yet found.
+- The market break (about 11:30 to 13:00 in Vietnam) gives zero new M1 bars, and nothing in the UI says so.
+
+**Why it feels bad**
+- The user sees one state, "no data", for four different causes: not fetched yet, not supported for this source, market closed, or provider has no data.
+- Nothing is shown while a fetch is pending.
+- A timeframe the source lacks stays on screen, and it could have been derived.
+
+**Proposed design (for discussion, not built)**
+1. **Miss means fetch, not error.** A view on a missing ring queues a fetch and returns "fetching" with an ETA. The chart shows progress, and it retries on its own.
+2. **Read-time derivation.** If H1 is missing but M5 or M15 is stored, aggregate on read and label it "derived".
+3. **Stale while revalidating.** Show the last stored bars with their age, and refresh in the background. Never blank a chart that has any data.
+4. **Prefill on demand.** The DNSE sync reads `demand:shared` each cycle and fetches viewed symbols for every timeframe first. The catalog stays as the background set.
+5. **Stock-only catalog.** Exclude warrants, bonds and other non-stock codes, and drop a symbol after N empty fetches.
+6. **Say why.** Each empty state names its cause: "fetching", "not offered for DNSE", "market closed until 13:00", or "DNSE has no data for this symbol".
+
+**Open questions for the owner**
+- Q1: Stock-only catalog for DNSE? (Assume yes.)
+- Q2: REST budget: how many symbol-timeframe fetches per cycle are acceptable? (Assume the current 2 requests per second.)
+- Q3: Show stale data with its age, or wait for fresh data? (Assume stale with age.)
+- Q4: Extend the demand queue to binance, bybit, deriv and biquote once DNSE works? (Assume yes, after DNSE is verified.)
