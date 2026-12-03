@@ -693,7 +693,13 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("indDl
 LB.layout.onPick((v) => { curLayout = v; const w = $("frame").contentWindow; if (w) w.postMessage({ cmd: "layout", layout: v }, location.origin); });
 
 // UTC clock in the status bar (all market times in this project are UTC).
-setInterval(() => { $("clock").textContent = new Date().toISOString().slice(11, 19) + " UTC"; }, 1000);
+// The footer clock shows hours and minutes and changes once a minute: a per-second write repaints the whole page.
+function tickClock() {
+  const t = new Date().toISOString().slice(11, 16) + " UTC";
+  if ($("clock").textContent !== t) $("clock").textContent = t;
+  setTimeout(tickClock, 60000 - (Date.now() % 60000) + 50);
+}
+tickClock();
 init();
 </script>
 <script src="log_panel.js"></script>
