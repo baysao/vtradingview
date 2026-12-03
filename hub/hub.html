@@ -78,7 +78,7 @@
   #list div { display:flex; gap:var(--gut); align-items:baseline; padding:var(--ctl-p) var(--gut); cursor:pointer }
   #list div:hover, #list div.hi { background:var(--raised) }
   #list b { min-width:var(--col-w); font-family:var(--mono); font-weight:600 } #list span { color:var(--dim); overflow:hidden; text-overflow:ellipsis; flex:1 }
-  #list i { font-style:normal; font-size:var(--fs-xs); color:var(--accent); font-family:var(--mono) }
+  #list i { font-style:normal; font-size:var(--fs-xs); color:var(--dim); font-family:var(--mono) }
   .lb { position:relative; display:inline-block }
   .lb-btn { font:var(--fs-sm) var(--mono); background:transparent; color:var(--text); border:var(--hair) solid var(--line); border-radius:var(--r-md); padding:var(--ctl-p) var(--gut); cursor:pointer }
   .lb-btn:disabled { opacity:.5; cursor:default }
@@ -336,7 +336,7 @@
 // Broker switch keeps the instrument (gold stays gold); engine switch keeps instrument, broker and timeframe.
 const ENGINES = [["vela", "Vela"], ["lightweight", "Lightweight"], ["klinechart", "KLineChart"]];
 const TFS = [["M1", "1m"], ["M5", "5m"], ["M15", "15m"], ["M30", "30m"], ["H1", "1H"], ["H4", "4H"], ["D1", "D"]];
-const SHORT = { arm: "RMT", bybit: "BYB", deriv: "DER", mt5: "MT5", binance: "BIN", mxv: "MXV", biquote: "BIQ", dnse: "DNS" };
+const SHORT = { arm: "RMT", bybit: "BYB", deriv: "DER", mt5: "MT5", binance: "BIN", mxv: "MXV", biquote: "BIQ", dnse: "DNS", fireant: "FAN" };
 const $ = (id) => document.getElementById(id);
 let DATA = { brokers: [], instruments: [] }, BY_TICKER = new Map(), status = {};
 let st = { engine: "vela", key: "XAUUSD", broker: "deriv", ticker: "frxXAUUSD", tf: "M1" };
@@ -470,6 +470,7 @@ function chip(text, count, on, fn) {
   b.textContent = `${text} ${count}`; b.onmousedown = (e) => { e.preventDefault(); fn(); }; return b;
 }
 function toggleFilter(type, v) { const a = filt[type]; filt[type] = a.includes(v) ? a.filter((x) => x !== v) : [...a, v]; search(); }
+function clearChip() { const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = "Clear filters"; b.onmousedown = (e) => { e.preventDefault(); filt = { groups: [], exchanges: [], brokers: [] }; search(); }; return b; }
 function stateLine(html) { const d = document.createElement("div"); d.className = "state"; d.innerHTML = html; return d; }
 function placeList() { const r = $("q").getBoundingClientRect(); $("list").style.left = r.left + "px"; }
 function search() {
@@ -483,6 +484,7 @@ function search() {
   const ranked = SearchLogic.rank(DATA.instruments, $("q").value);
   const facets = SearchLogic.facetCounts(ranked);
   const bar = document.createElement("div"); bar.className = "sfilters";
+  if (filt.groups.length || filt.exchanges.length || filt.brokers.length) bar.appendChild(clearChip());
   Object.keys(facets.groups).sort().forEach((g) => bar.appendChild(chip(GROUP_LABEL[g] || g, facets.groups[g], filt.groups.includes(g), () => toggleFilter("groups", g))));
   Object.keys(facets.exchanges).sort().forEach((e) => bar.appendChild(chip(e, facets.exchanges[e], filt.exchanges.includes(e), () => toggleFilter("exchanges", e))));
   Object.keys(facets.brokers).sort().forEach((b) => bar.appendChild(chip(SHORT[b] || b, facets.brokers[b], filt.brokers.includes(b), () => toggleFilter("brokers", b))));
