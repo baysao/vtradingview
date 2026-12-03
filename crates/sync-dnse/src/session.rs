@@ -69,7 +69,8 @@ pub async fn run_session(
         Ok(pair) => pair,
         Err(e) => return SessionEnd::Transient(format!("connect: {e}")),
     };
-    let (forming, closed) = channel_names("1");
+    // One forming and one closed channel per symbol for each timeframe the hub charts (M1, M15, H1).
+    let channels: Vec<(String, String)> = ["1", "15", "1H"].iter().map(|r| channel_names(r)).collect();
     let mut subscribed = false;
     let mut last_seen = tokio::time::Instant::now();
     let mut ticker = tokio::time::interval(PING_EVERY);
@@ -117,10 +118,12 @@ pub async fn run_session(
                     "auth_success" if !subscribed => {
                         let msg = channels_message(
                             "subscribe",
-                            &[
-                                (forming.clone(), symbols.to_vec()),
-                                (closed.clone(), symbols.to_vec()),
-                            ],
+                            &channels
+                                .iter()
+                                .flat_map(|(forming, closed)| {
+                                    [(forming.clone(), symbols.to_vec()), (closed.clone(), symbols.to_vec())]
+                                })
+                                .collect::<Vec<_>>(),
                         );
                         if let Err(e) = send_json(&mut ws, &msg).await {
                             return SessionEnd::Transient(e);
