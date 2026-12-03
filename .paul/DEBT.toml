@@ -1137,3 +1137,13 @@ owner = "agent"
 trigger = "event:15-19-unify"
 check = { type = "command", run = "python -c \"import sys;sys.exit(1 if '/opt/vtv' in open('ops/README.md',encoding='utf-8').read() else 0)\"" }
 status = "waiting"
+
+[[debt]]
+id = "DEBT-105"
+title = "15-19 AC-6 not verified: the owner rejected the reboot test (2026-12-04, 'we do not reboot'). Boot relies on the ubuntu crontab @reboot `cd /app && mise run up`, never exercised; vtv, vtv-redis, mise-app are disabled, so after an unplanned reboot the sites stay down if cron or mise fails. Check: after the next reboot, /home/ubuntu/boot-up.log shows both daemons started and health 200."
+kind = "verification"
+origin = "15-19 Task 6"
+owner = "owner"
+trigger = "event:host-reboot"
+check = { type = "file_exists", path = ".paul/phases/15-mxv-smart-cache/15-19-boot-verified.txt" }
+status = "waiting"
