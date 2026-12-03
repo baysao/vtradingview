@@ -14,8 +14,9 @@ use crate::AppState;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::Response;
-use hub_types::market::Bar;
+use hub_types::market::{Bar, Broker, Instrument, Variant};
 use serde_json::json;
+use indexmap::IndexMap;
 use std::collections::HashMap;
 use uuid::Uuid;
 
@@ -97,8 +98,8 @@ pub async fn symbols(
     json_ok(&st.catalog.symbols_with(extra))
 }
 
-/// The DNSE symbol entries, read from the synced set `symbols:dnse` (sorted by name).
-async fn dnse_symbol_entries(layer: &crate::market::redis_bars::RedisBars) -> Vec<serde_json::Value> {
+/// The synced DNSE symbol names (`symbols:dnse`), sorted. Empty when the set is empty or unreadable.
+async fn dnse_names(layer: &crate::market::redis_bars::RedisBars) -> Vec<String> {
     let mut conn = layer.conn.clone();
     let members: Result<Vec<String>, redis::RedisError> = redis::cmd("SMEMBERS")
         .arg("symbols:dnse")
@@ -108,23 +109,29 @@ async fn dnse_symbol_entries(layer: &crate::market::redis_bars::RedisBars) -> Ve
         Ok(mut names) => {
             names.sort();
             names
-                .into_iter()
-                .map(|s| {
-                    serde_json::json!({
-                        "name": s,
-                        "desc": s,
-                        "exchange": "DNSE",
-                        "type": "stock",
-                        "source": DNSE_WIRE,
-                    })
-                })
-                .collect()
         }
         Err(e) => {
-            tracing::warn!(target: "server", "symbols: dnse catalog unreadable: {e}");
+            tracing::warn!(target: "server", "dnse catalog unreadable: {e}");
             Vec::new()
         }
     }
+}
+
+/// The DNSE symbol entries for `/api/symbols` (the picker's catalog).
+async fn dnse_symbol_entries(layer: &crate::market::redis_bars::RedisBars) -> Vec<serde_json::Value> {
+    dnse_names(layer)
+        .await
+        .into_iter()
+        .map(|s| {
+            serde_json::json!({
+                "name": s,
+                "desc": s,
+                "exchange": "DNSE",
+                "type": "stock",
+                "source": DNSE_WIRE,
+            })
+        })
+        .collect()
 }
 
 /// The session owner's cached bridge symbols, as D-032a's entries: the bridge's `/symbols`
@@ -169,7 +176,53 @@ async fn bridge_symbol_entries(st: &AppState, user: Uuid) -> Vec<serde_json::Val
 }
 
 pub async fn instruments(State(st): State<AppState>) -> Response {
-    json_ok(&*st.catalog.instruments())
+    let Some(layer) = &st.redis_bars else {
+        return json_ok(&*st.catalog.instruments());
+    };
+    let names = dnse_names(layer).await;
+    if names.is_empty() {
+        return json_ok(&*st.catalog.instruments());
+    }
+    // The search bar reads this list, so the synced DNSE set joins it here: a new broker chip,
+    // and one instrument per symbol (a symbol another feed already lists gains the DNSE variant).
+    let mut resp = (*st.catalog.instruments()).clone();
+    if !resp.brokers.iter().any(|b| b.id == DNSE_WIRE) {
+        resp.brokers.push(Broker {
+            id: DNSE_WIRE.to_string(),
+            name: "DNSE".to_string(),
+        });
+    }
+    let mut index: HashMap<String, usize> = resp
+        .instruments
+        .iter()
+        .enumerate()
+        .map(|(i, x)| (x.key.clone(), i))
+        .collect();
+    for name in names {
+        let variant = Variant {
+            ticker: name.clone(),
+            label: String::new(),
+        };
+        match index.get(&name) {
+            Some(&i) => resp.instruments[i]
+                .brokers
+                .entry(DNSE_WIRE.to_string())
+                .or_default()
+                .push(variant),
+            None => {
+                let mut brokers = IndexMap::new();
+                brokers.insert(DNSE_WIRE.to_string(), vec![variant]);
+                index.insert(name.clone(), resp.instruments.len());
+                resp.instruments.push(Instrument {
+                    key: name.clone(),
+                    name,
+                    group: "stock".to_string(),
+                    brokers,
+                });
+            }
+        }
+    }
+    json_ok(&resp)
 }
 
 /// A bare JSON array of bars, oldest first; any failure is 502 `{"error": ...}` (Python

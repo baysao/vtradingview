@@ -94,6 +94,15 @@ async fn dnse_bars_come_only_from_the_shared_ring() {
         .unwrap();
     assert!(listing.contains("ZZTESTDNSE") && listing.contains("\"source\":\"dnse\""), "listing: {listing}");
 
+    // The search bar's list carries the DNSE broker and symbol too.
+    let instruments = reqwest::get(format!("http://127.0.0.1:{port}/api/instruments"))
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(instruments.contains("ZZTESTDNSE") && instruments.contains("\"dnse\""), "instruments: {instruments}");
+
     let _: Result<i64, _> = conn.srem("symbols:dnse", symbol).await;
     let _: Result<i64, _> = conn.del("bars:shared:M1:ZZTESTDNSE").await;
     let _: Result<i64, _> = conn.zrem("demand:shared", "M1:ZZTESTDNSE").await;
