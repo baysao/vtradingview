@@ -60,6 +60,22 @@ const datafeed = {
   unsubscribe() { if (stop) { stop(); stop = null; } },
 };
 
+// The Pro wrapper keeps its chart private. Capture the chart on creation so a switch can reset its view.
+let klChart = null, klDefaults = null, klResetPending = false;
+const klInit = klinecharts.init;
+klinecharts.init = (...args) => {
+  klChart = klInit(...args);
+  klDefaults = { barSpace: klChart.getBarSpace(), offset: klChart.getOffsetRightDistance() };
+  klChart.subscribeAction("onDataReady", () => { if (klResetPending) { klResetPending = false; resetKlineView(); } });
+  return klChart;
+};
+// A symbol or timeframe switch starts at the latest candle with the default zoom.
+function resetKlineView() {
+  if (!klChart || !klDefaults) return;
+  klChart.setBarSpace(klDefaults.barSpace);
+  klChart.setOffsetRightDistance(klDefaults.offset);
+  klChart.scrollToRealTime();
+}
 const pro = new klinechartspro.KLineChartPro({
   container: document.getElementById("chart"), theme: HubTheme.mode, locale: "en-US", watermark: "",
   symbol: SYMBOLS.find((s) => s.ticker === LabDefaultSymbol) || SYMBOLS[0], period: PERIODS[LabTF.list.indexOf(LabDefaultTF)] || PERIODS[0], periods: PERIODS, datafeed,
@@ -121,8 +137,8 @@ document.getElementById("auto").onclick = addCodeTrendline;
 window.labChart = {
   name: "klinechart-pro",
   applyTheme,
-  setMarket: (s, t) => { const x = SYMBOLS.find((y) => y.ticker === s); if (x) pro.setSymbol(x); if (t) pro.setPeriod(PERIODS[LabTF.list.indexOf(t)] || PERIODS[0]); },
-  setTF: (t) => pro.setPeriod(PERIODS[LabTF.list.indexOf(t)]),
+  setMarket: (s, t) => { klResetPending = true; const x = SYMBOLS.find((y) => y.ticker === s); if (x) pro.setSymbol(x); if (t) pro.setPeriod(PERIODS[LabTF.list.indexOf(t)] || PERIODS[0]); },
+  setTF: (t) => { klResetPending = true; pro.setPeriod(PERIODS[LabTF.list.indexOf(t)]); },
   addCodeTrendline,
   drawingCount: () => (pro._chartApi && pro._chartApi.getOverlayById ? -1 : -1),
   barCount: () => lastBars.length,

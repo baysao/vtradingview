@@ -90,6 +90,7 @@ const provider = {
 };
 
 let ws;
+let resetVelaView = false;  // set by a hub switch; the next history:complete resets the view
 // A Pine barcolor() repaints candle bodies over the user's colours. The hub's setting wins unless "Let indicators recolour candles" is on.
 class HubPineEngine extends VelaLab.PineWorkerEngine {
   execute(req, handlers) {
@@ -197,6 +198,8 @@ function build(layout) {
   window.lastRuns = {};
   try { ws.chart.on("script:run", (ev) => { if (ev && ev.id) window.lastRuns[ev.id] = { plots: ev.plots || {}, bar: ev.bar, warnings: (ev.warnings || []).length, at: Date.now() }; }); } catch (_) {}
   try { ws.chart.on("indicator:removed", (ev) => { if (LabEmbedded && ev && ev.id) window.parent.postMessage({ evt: "ind:removed", id: ev.id }, location.origin); }); } catch (_) {}
+  // A switch resets the view to the engine's "Reset chart view" (all loaded history) once the new candles are in.
+  ws.chart.on("history:complete", () => { if (resetVelaView) { resetVelaView = false; ws.chart.setVisibleRangePreset("ALL"); } });
   ws.chart.on("market:changed", ({ symbol, timeframe }) => LabNotify(String(symbol || "").replace(/^lab:/, ""), LabTF.fromAny(timeframe || "1")));
 }
 build("");
@@ -250,8 +253,8 @@ window.labChart = {
       return res;
     } catch (e) { return { ok: false, error: String(e.message || e) }; }
   },
-  setMarket: (symbol, tf) => (window.LabDefaultSymbol = symbol, window.LabDefaultTF = tf || LabDefaultTF, ws.chart.setMarket({ symbol: "lab:" + symbol, timeframe: VELA_TF[tf] || "1" })),
-  setTF: (t) => ws.chart.setTimeframe ? ws.chart.setTimeframe({ M1: "1", M5: "5", M15: "15", M30: "30", H1: "60", H4: "240", D1: "1D" }[t]) : null,
+  setMarket: (symbol, tf) => (window.LabDefaultSymbol = symbol, window.LabDefaultTF = tf || LabDefaultTF, resetVelaView = true, ws.chart.setMarket({ symbol: "lab:" + symbol, timeframe: VELA_TF[tf] || "1" })),
+  setTF: (t) => { resetVelaView = true; return ws.chart.setTimeframe ? ws.chart.setTimeframe({ M1: "1", M5: "5", M15: "15", M30: "30", H1: "60", H4: "240", D1: "1D" }[t]) : null; },
   addCodeTrendline,
   drawingCount: () => { try { return ws.chart.drawings.list().length; } catch (_) { return -1; } },
   barCount: () => lastBars.length,

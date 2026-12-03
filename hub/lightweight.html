@@ -128,6 +128,9 @@ async function load() {
   if (my !== loadGen) return;         // user switched again while loading: drop stale data
   bars = fresh;
   paintAll();
+  // A new symbol or timeframe starts at the latest candle with the zoom the chart opened with.
+  chart.timeScale().applyOptions(lwDefaultScale);
+  chart.timeScale().scrollToRealTime();
   drawings.clear();
   let lastRepaint = 0;
   stop = LabFeed.live(sym, tf, (b) => {
@@ -196,6 +199,7 @@ function applyTheme() {
   makePrice(); paintAll();
 }
 window.labChart = { name: "lightweight", applyTheme, setMarket: (s, t) => { sym = s; tf = t || tf; if (![...symSel.options].some((o) => o.value === s)) symSel.add(new Option(s, s)); symSel.value = s; markTF(); return load(); }, setTF: (t) => { tf = t; markTF(); return load(); }, addCodeTrendline, drawingCount: () => drawings.drawings().length, barCount: () => bars.length };
+const lwDefaultScale = { barSpacing: chart.timeScale().options().barSpacing, rightOffset: chart.timeScale().options().rightOffset };
 makePrice(); markTF(); load();
 </script>
 </body></html>
