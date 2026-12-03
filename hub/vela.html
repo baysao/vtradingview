@@ -62,13 +62,24 @@ const provider = {
   subscribe(ticker, timeframe, onBar) {
     const tf = LabTF.fromAny(timeframe), step = LabTF.sec[tf] * 1000;
     let chain = Promise.resolve();
+    // Live ticks inside the current candle reach Vela at most once a second (each redraw commits all of Vela's
+    // canvas layers). The newest tick is always delivered; a new candle goes through at once.
+    const HOLD_MS = 1000;
+    let held = null, holdTimer = null, lastSent = 0;
+    const deliverHeld = () => { clearTimeout(holdTimer); holdTimer = null; if (held) { const b = held; held = null; lastSent = Date.now(); push(b); } };
+    const throttled = (bar) => {
+      const last = lastBars[lastBars.length - 1];
+      if (!last || last.time !== bar.time || Date.now() - lastSent >= HOLD_MS) { deliverHeld(); lastSent = Date.now(); push(bar); return; }
+      held = bar;
+      if (!holdTimer) holdTimer = setTimeout(deliverHeld, HOLD_MS - (Date.now() - lastSent));
+    };
     const push = (bar) => {
       const last = lastBars[lastBars.length - 1];
       if (last && bar.time < last.time) return;
       if (last && last.time === bar.time) lastBars[lastBars.length - 1] = bar; else lastBars.push(bar);
       onBar(bar);
     };
-    return LabFeed.live(ticker, tf, (b) => {
+    const stop = LabFeed.live(ticker, tf, (b) => {
       HubTTFC.send();  // TTFC: the first live bar of this load (self-guarded, one POST)
       const bar = { ...b, time: b.time * 1000 };
       chain = chain.then(async () => {
@@ -83,9 +94,10 @@ const provider = {
             for (const f of fill) { const t = f.time * 1000; if (t > last.time && t < bar.time) push({ ...f, time: t }); }
           } catch (e) { console.warn("gap fill failed", e); }
         }
-        push(bar);
+        throttled(bar);
       });
     });
+    return () => { clearTimeout(holdTimer); held = null; stop(); };
   },
 };
 
