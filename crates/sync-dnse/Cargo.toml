@@ -1,6 +1,6 @@
 [package]
 name = "sync-dnse"
-version = "0.2.0"
+version = "0.2.1"
 description = "DNSE OpenAPI stock bar sync: daily and 1-minute bars into bars:shared:{tf}:{symbol}"
 edition.workspace = true
 license.workspace = true
