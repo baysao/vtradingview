@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use sync_dnse::catalog;
 use sync_dnse::config::parse_accounts;
-use sync_dnse::session::{backfill_gap, refresh_daily, refresh_intraday, run_session, SessionEnd, DAILY_EVERY, INTRADAY, INTRADAY_EVERY};
+use sync_dnse::session::{backfill_gap, refresh_daily, refresh_intraday, run_session, EmptyStreaks, SessionEnd, DAILY_EVERY, INTRADAY, INTRADAY_EVERY};
 use sync_dnse::subscriptions::{Bucket, Throttle};
 
 const MAX_BACKOFF_SECS: u64 = 60;
@@ -93,6 +93,7 @@ async fn main() -> ExitCode {
     let intra_account = Arc::clone(&account);
     let mut intra_conn = conn.clone();
     tokio::spawn(async move {
+        let mut streaks = EmptyStreaks::default();
         let mut bucket = Bucket::new(2.0, 2.0, chrono::Utc::now().timestamp());
         loop {
             let intra_symbols = match catalog::load(&mut intra_conn).await {
@@ -103,7 +104,7 @@ async fn main() -> ExitCode {
                 }
             };
             for (tf, days) in INTRADAY {
-                let n = refresh_intraday(&intra_http, &intra_account, &intra_symbols, &mut intra_conn, &mut bucket, tf, days).await;
+                let n = refresh_intraday(&intra_http, &intra_account, &intra_symbols, &mut intra_conn, &mut bucket, tf, days, &mut streaks).await;
                 eprintln!("sync-dnse: {tf} pass wrote {n} bars");
             }
             tokio::time::sleep(INTRADAY_EVERY).await;

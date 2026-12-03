@@ -224,6 +224,32 @@ pub async fn refresh_daily(
 /// REST refresh of one intraday timeframe over the last `window_days` for every symbol (the stream
 /// cannot carry these: DNSE caps a normal user at 200 channels, and M1 alone uses them all).
 /// Returns bars written. Bars are upserted through the same tail rule as the live feed.
+/// Symbols that returned no bars this many fetches in a row are skipped by the intraday passes
+/// until the process restarts. DNSE has no data for some catalog codes (warrants, bonds).
+pub const DROP_AFTER_EMPTY: u32 = 3;
+
+/// Consecutive empty fetches per symbol. In memory only: a restart tries every symbol again.
+#[derive(Debug, Default)]
+pub struct EmptyStreaks {
+    empty: std::collections::HashMap<String, u32>,
+}
+
+impl EmptyStreaks {
+    pub fn is_dropped(&self, symbol: &str) -> bool {
+        self.empty.get(symbol).copied().unwrap_or(0) >= DROP_AFTER_EMPTY
+    }
+    /// Records one fetch. Returns true on the fetch that crosses the drop threshold.
+    pub fn record(&mut self, symbol: &str, bars: usize) -> bool {
+        if bars > 0 {
+            self.empty.remove(symbol);
+            return false;
+        }
+        let n = self.empty.entry(symbol.to_string()).or_insert(0);
+        *n += 1;
+        *n == DROP_AFTER_EMPTY
+    }
+}
+
 pub async fn refresh_intraday(
     http: &reqwest::Client,
     account: &Account,
@@ -232,6 +258,7 @@ pub async fn refresh_intraday(
     bucket: &mut Bucket,
     tf: &str,
     window_days: i64,
+    streaks: &mut EmptyStreaks,
 ) -> usize {
     let dur = match tf {
         "M5" => 300,
@@ -244,6 +271,9 @@ pub async fn refresh_intraday(
     let now = now_secs();
     let from = now - window_days * 86_400;
     for symbol in symbols {
+        if streaks.is_dropped(symbol) {
+            continue;
+        }
         while !bucket.try_take(now_secs()) {
             tokio::time::sleep(Duration::from_millis(500)).await;
         }
@@ -252,6 +282,9 @@ pub async fn refresh_intraday(
                 let now = now_secs();
                 // Diagnostic: every symbol's count, so a silent empty fetch shows up in the log.
                 eprintln!("sync-dnse: {tf} {symbol} fetched {} bar(s)", bars.len());
+                if streaks.record(symbol, bars.len()) {
+                    eprintln!("sync-dnse: {symbol} returned no bars {DROP_AFTER_EMPTY} times in a row; skipping it until restart");
+                }
                 for bar in &bars {
                     let complete = bar.ts + dur <= now;
                     match upsert_live(conn, tf, symbol, bar, complete).await {
@@ -326,5 +359,34 @@ mod h4_tests {
         assert_eq!(h4.len(), 2);
         assert_eq!((h4[0].ts, h4[0].o, h4[0].h, h4[0].l, h4[0].c, h4[0].v), (base, 10.0, 12.0, 8.5, 9.2, 10.0));
         assert_eq!((h4[1].ts, h4[1].o, h4[1].c, h4[1].v), (base + 14400, 9.2, 9.8, 5.0));
+    }
+}
+
+#[cfg(test)]
+mod streak_tests {
+    use super::{EmptyStreaks, DROP_AFTER_EMPTY};
+
+    #[test]
+    fn drops_after_the_threshold_of_empty_fetches_and_reports_the_crossing_once() {
+        let mut st = EmptyStreaks::default();
+        for i in 1..DROP_AFTER_EMPTY {
+            assert!(!st.record("CFPT2631", 0), "fetch {i} is below the threshold");
+            assert!(!st.is_dropped("CFPT2631"));
+        }
+        assert!(st.record("CFPT2631", 0));
+        assert!(st.is_dropped("CFPT2631"));
+        assert!(!st.record("CFPT2631", 0), "the crossing is reported once");
+    }
+
+    #[test]
+    fn a_bar_resets_the_streak_and_other_symbols_are_unaffected() {
+        let mut st = EmptyStreaks::default();
+        st.record("PNJ", 0);
+        st.record("PNJ", 0);
+        assert!(!st.record("PNJ", 137));
+        st.record("PNJ", 0);
+        st.record("PNJ", 0);
+        assert!(!st.is_dropped("PNJ"), "two empties after a bar are not three in a row");
+        assert!(!st.is_dropped("FPT"));
     }
 }
