@@ -13,7 +13,7 @@
   const ticker = (h) => String(h.symbol).replace(/^[a-z]+:/i, "");
   // The feed an order-flow request names: the page's pinned ?source=, else the symbol list. Never a guess:
   // "unknown" makes the server refuse, instead of sending the request to Binance.
-  const feedOf = (t) => window.LabURLSource || (window.srcOf && srcOf(t)) || "unknown";
+  const feedOf = (t) => (window.srcOf && srcOf(t)) || window.LabURLSource || "unknown";
 
   // ================= Volume footprint =================
   const FP = "volume_footprint";
