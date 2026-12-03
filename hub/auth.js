@@ -449,6 +449,7 @@
       client_id: clientId,
       auto_select: false,
       cancel_on_tap_outside: true,
+      use_fedcm_for_prompt: true,  // Google's FedCM migration: the browser shows the One Tap prompt
       callback: (r) => { if (r && r.credential) postCredential(r.credential); },
     });
     g.prompt((n) => {
