@@ -66,7 +66,8 @@ async fn dnse_bars_come_only_from_the_shared_ring() {
     let symbol = "ZZTESTDNSE";
     let _: Result<i64, _> = conn.sadd("symbols:dnse", symbol).await;
     let _: Result<i64, _> = conn.del("bars:shared:M1:ZZTESTDNSE").await;
-    let _: Result<i64, _> = conn.del("bars:v2:M1:ZZTESTDNSE").await;
+    let _: Result<i64, _> = conn.del("bars:fresh:M1:ZZTESTDNSE").await;
+    let _: Result<i64, _> = conn.del("bars:span:M1:ZZTESTDNSE").await;
 
     let mut cfg = Config::from_lookup(|_| None).unwrap();
     cfg.http_port = 8774;
@@ -85,7 +86,8 @@ async fn dnse_bars_come_only_from_the_shared_ring() {
     assert!(resp.text().await.unwrap().contains("unknown dnse symbol"));
     assert_eq!(calls.load(Ordering::SeqCst), 0);
 
-    // 15-17: an old sync ring no longer answers; a miss goes to the origin and is cached.
+    // 15-18: a stored closed bar without a fresh marker: the origin is asked since that bar and
+    // its answer is merged and served.
     let layer2 = hub_core::market::redis_bars::RedisBars::connect(&url).await.expect("connect");
     layer2
         .record_shared_closed(
@@ -122,5 +124,6 @@ async fn dnse_bars_come_only_from_the_shared_ring() {
 
     let _: Result<i64, _> = conn.srem("symbols:dnse", symbol).await;
     let _: Result<i64, _> = conn.del("bars:shared:M1:ZZTESTDNSE").await;
-    let _: Result<i64, _> = conn.del("bars:v2:M1:ZZTESTDNSE").await;
+    let _: Result<i64, _> = conn.del("bars:fresh:M1:ZZTESTDNSE").await;
+    let _: Result<i64, _> = conn.del("bars:span:M1:ZZTESTDNSE").await;
 }

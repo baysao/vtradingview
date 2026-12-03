@@ -24,8 +24,11 @@ pub struct OriginRequest {
     pub wire: String,
     pub ticker: String,
     pub tf: Tf,
-    /// Newest bar wanted, epoch milliseconds (zoom-out). Such requests skip the cache.
+    /// Newest bar wanted, epoch milliseconds (zoom-out).
     pub to_ms: Option<i64>,
+    /// Oldest bar wanted, epoch seconds (15-18 head refresh: the newest stored bar). `None`: the
+    /// origin's full window.
+    pub since: Option<i64>,
     /// The parsed query for deriv, bybit and binance.
     pub regular: Option<BarsQuery>,
 }
@@ -37,6 +40,20 @@ pub trait OriginFetch: Send + Sync + 'static {
         st: &'a AppState,
         r: &'a OriginRequest,
     ) -> BoxFuture<'a, Result<Vec<Bar>, String>>;
+}
+
+/// Bars from `t` to `now_s`, both ends counted: ceil((now - t) / tf) + 1. Unclamped.
+pub fn bars_since(now_s: i64, t: i64, tf: Tf) -> i64 {
+    let s = tf.secs();
+    (now_s - t).max(0).div_euclid(s) + i64::from((now_s - t).max(0).rem_euclid(s) != 0) + 1
+}
+
+/// The bar count a count-only origin is asked for: the full window, or the bars since `since`.
+pub fn want(since: Option<i64>, tf: Tf) -> usize {
+    match since {
+        Some(t) => bars_since(now_s(), t, tf).clamp(1, MISS_LIMIT as i64) as usize,
+        None => MISS_LIMIT,
+    }
 }
 
 /// The refusal for a timeframe the source does not have (D-052), or `None`.
@@ -84,7 +101,8 @@ impl LiveOrigin {
             .regular
             .as_ref()
             .ok_or_else(|| format!("no query for source {}", r.wire))?;
-        let wide = BarsQuery::new(q.source, q.symbol.clone(), q.tf, MISS_LIMIT as i64, q.to_ms);
+        let n = if r.to_ms.is_some() { MISS_LIMIT } else { want(r.since, r.tf) };
+        let wide = BarsQuery::new(q.source, q.symbol.clone(), q.tf, n as i64, r.to_ms);
         st.bars
             .get(&wide, Freshness::Fresh)
             .await
@@ -99,7 +117,7 @@ impl LiveOrigin {
             .ok_or_else(|| "dnse credentials not set (SYNC_DNSE_ACCOUNTS)".to_string())?;
         let to = r.to_ms.map(|ms| ms / 1000).unwrap_or_else(now_s);
         // A trading day is shorter than 24 h: ask for four times the span so 1,000 bars fit.
-        let from = to - r.tf.secs() * MISS_LIMIT as i64 * 4;
+        let from = r.since.unwrap_or(to - r.tf.secs() * MISS_LIMIT as i64 * 4);
         let raw = sync_dnse::client::fetch_ohlc(
             &self.http,
             account,
@@ -137,7 +155,11 @@ impl LiveOrigin {
             .unwrap_or_else(chrono::Utc::now)
             .date_naive();
         // Calendar days cover weekends and holidays: 1,000 trading rows fit in 1,500 days.
-        let from = to - chrono::Duration::days(1500);
+        let from = r
+            .since
+            .and_then(|t| chrono::DateTime::from_timestamp(t, 0))
+            .map(|d| d.date_naive())
+            .unwrap_or(to - chrono::Duration::days(1500));
         let rows = if r.wire == "mxv" {
             let base = crate::feeds::mxv::MxvSource::base_code(&r.ticker);
             api.bars(base, from, to).await
@@ -180,7 +202,7 @@ impl OriginFetch for LiveOrigin {
                         "biquote is not mounted (no REDIS_URL, or BIQUOTE_ENABLED=0)".to_string()
                     })?;
                     client
-                        .ohlc(&r.ticker, r.tf, MISS_LIMIT)
+                        .ohlc(&r.ticker, r.tf, want(r.since, r.tf))
                         .await
                         .map_err(|e| e.0)
                 }
@@ -247,6 +269,22 @@ mod tests {
                 assert!(unsupported(wire, tf).is_none());
             }
         }
+    }
+
+    #[test]
+    fn bars_since_counts_both_ends_and_rounds_up() {
+        assert_eq!(bars_since(1_000, 1_000, Tf::M1), 1);
+        assert_eq!(bars_since(1_060, 1_000, Tf::M1), 2);
+        assert_eq!(bars_since(1_061, 1_000, Tf::M1), 3);
+        assert_eq!(bars_since(1_000 + 86_400 * 3, 1_000, Tf::D1), 4);
+        assert_eq!(bars_since(900, 1_000, Tf::M1), 1, "a clock behind the bar asks for the bar");
+    }
+
+    #[test]
+    fn want_is_clamped_to_the_window() {
+        assert_eq!(want(None, Tf::M1), MISS_LIMIT);
+        assert_eq!(want(Some(0), Tf::M1), MISS_LIMIT);
+        assert_eq!(want(Some(now_s()), Tf::M1), 1);
     }
 
     #[test]

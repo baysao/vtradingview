@@ -212,15 +212,18 @@ impl RedisBars {
         self.record_key(&key, tf, bars).await
     }
 
-    /// Records into an explicit key (the shared-ring form).
+    /// Records into the shared series (15-18: the sorted set `bar_cache` owns; a bar is replaced
+    /// by time, never duplicated).
     pub async fn record_shared(
         &self,
         tf: Tf,
         instrument: &str,
         bars: &[Bar],
     ) -> Result<(), redis::RedisError> {
-        self.record_key(&Self::shared_key(tf, instrument), tf, bars)
+        let cap = self.cap_override.unwrap_or(crate::market::bar_cache::CAP);
+        crate::market::bar_cache::merge(&self.conn, tf, instrument, bars, crate::market::bar_cache::Mode::Stream, cap)
             .await
+            .map(|_| ())
     }
 
     /// Records into the shared ring only the bars whose end has passed: a history reply's
@@ -296,9 +299,13 @@ impl RedisBars {
         self.read_key(&Self::key(source, tf, symbol), tf).await
     }
 
-    /// Reads the shared ring for an instrument (12-03).
+    /// Reads the shared series for an instrument: closed bars only (the set also holds the forming
+    /// bar a chart load fetched), the newest `cap(tf)` of them, Fresh or Stale by the newest's age.
     pub async fn read_shared(&self, tf: Tf, instrument: &str) -> Result<ReadOutcome, String> {
-        self.read_key(&Self::shared_key(tf, instrument), tf).await
+        let stored = crate::market::bar_cache::tail(&self.conn, tf, instrument, cap(tf) as usize)
+            .await
+            .map_err(|e| format!("redis bars read failed: {e}"))?;
+        Ok(classify(closed_bars(&stored, tf, now_s()), tf))
     }
 
     async fn read_key(&self, key: &str, tf: Tf) -> Result<ReadOutcome, String> {
@@ -310,21 +317,26 @@ impl RedisBars {
         if raw.is_empty() {
             return Ok(ReadOutcome::Miss);
         }
-        let bars = closed_from_raw(&raw)?;
-        if bars.is_empty() {
-            return Ok(ReadOutcome::Miss);
-        }
-        let newest = bars.last().map(|b| b.time).unwrap_or_default();
-        let age = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs() as i64)
-            .unwrap_or(0)
-            - newest;
-        if age <= fresh_ttl(tf).as_secs() as i64 {
-            Ok(ReadOutcome::Fresh(bars))
-        } else {
-            Ok(ReadOutcome::Stale(bars))
-        }
+        Ok(classify(closed_from_raw(&raw)?, tf))
+    }
+}
+
+fn now_s() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+/// Fresh when the newest bar is inside the tf's window, Stale after, Miss when empty.
+fn classify(bars: Vec<Bar>, tf: Tf) -> ReadOutcome {
+    let Some(newest) = bars.last().map(|b| b.time) else {
+        return ReadOutcome::Miss;
+    };
+    if now_s() - newest <= fresh_ttl(tf).as_secs() as i64 {
+        ReadOutcome::Fresh(bars)
+    } else {
+        ReadOutcome::Stale(bars)
     }
 }
 

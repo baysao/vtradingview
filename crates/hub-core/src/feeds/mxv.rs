@@ -1,15 +1,14 @@
 //! The MXV commodity source (11-02): reads what sync-fireant writes into Redis
 //! (docs/commodity-sync.md is the key contract).
 //!
-//! - `bars:shared:D1:{base}` — LIST of JSON candles {ts,o,h,l,c,v}, oldest to newest, capped 500.
-//!   The only key MXV uses. The sync writes it; the hub reads it through `RedisBars::read_shared`.
+//! - `bars:shared:D1:{base}`: the shared D1 sorted set (15-18, `market::bar_cache`). The only key
+//!   MXV reads; the hub's chart route fills it from FireAnt on a miss.
 //!
 //! The 57 tradable codes come from sync-fireant's pinned mapping (one table for both
-//! crates); the 28 aliases resolve to their base chain before any read. The hub never
-//! calls FireAnt. `REDIS_URL` absent = the source does not mount at all.
+//! crates); the 28 aliases resolve to their base chain before any read. `REDIS_URL` absent =
+//! the source does not mount at all.
 
 use redis::aio::ConnectionManager;
-use redis::AsyncCommands;
 
 /// The wire value a subscribe carries (`"source":"mxv"`). `Source` keeps its three free
 /// feeds (D-009's unknown-means-Binance parity untouched); mxv detection lives in
@@ -82,46 +81,27 @@ impl MxvSource {
 
     /// The stored bars for a code (through its base chain), oldest first.
     pub async fn bars(&self, code: &str, limit: usize) -> Result<Vec<MxvBar>, String> {
-        let key = format!("bars:shared:D1:{}", Self::base_code(code));
-        let mut conn = self.conn.clone();
-        let n: isize = conn.llen(&key).await.map_err(|e| e.to_string())?;
-        let start = (n.saturating_sub(limit as isize)).max(0);
-        let raw: Vec<String> = conn
-            .lrange(&key, start, -1)
+        // 15-18: the shared D1 series is the sorted set bar_cache owns.
+        let bars = crate::market::bar_cache::tail(&self.conn, hub_types::market::Tf::D1, Self::base_code(code), limit)
             .await
             .map_err(|e| e.to_string())?;
-        let mut out = Vec::with_capacity(raw.len());
-        for line in raw {
-            match serde_json::from_str::<StoredCandle>(&line) {
-                Ok(c) => out.push(MxvBar {
-                    time: c.ts,
-                    open: c.o,
-                    high: c.h,
-                    low: c.l,
-                    close: c.c,
-                    volume: c.v as f64,
-                }),
-                Err(e) => return Err(format!("stored candle did not parse: {e}")),
-            }
-        }
-        Ok(out)
+        Ok(bars
+            .into_iter()
+            .map(|b| MxvBar {
+                time: b.time,
+                open: b.open,
+                high: b.high,
+                low: b.low,
+                close: b.close,
+                volume: b.volume,
+            })
+            .collect())
     }
 
     /// The newest stored bar for a code (through its base chain): the /wait long-poll's trigger.
     pub async fn latest(&self, code: &str) -> Result<Option<MxvBar>, String> {
         Ok(self.bars(code, 1).await?.pop())
     }
-}
-
-/// The stored candle shape sync-fireant writes ({ts,o,h,l,c,v}).
-#[derive(serde::Deserialize)]
-struct StoredCandle {
-    ts: i64,
-    o: f64,
-    h: f64,
-    l: f64,
-    c: f64,
-    v: i64,
 }
 
 /// MXV serves daily bars only (15-01). Any other timeframe is refused with the cause, never

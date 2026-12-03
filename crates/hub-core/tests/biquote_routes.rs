@@ -93,7 +93,7 @@ async fn unmounted_source_refuses_and_merges_nothing() {
     );
 }
 
-/// The cache-hit path (15-17): a stored `bars:v2` key answers without the
+/// The cache-hit path (15-18): a stored head with its fresh marker answers without the
 /// upstream, and the hit counter moves. Requires REDIS_TEST_URL.
 #[tokio::test]
 async fn fresh_ring_answers_without_the_upstream() {
@@ -355,7 +355,8 @@ async fn upstream_failure_is_a_502_with_the_cause_and_no_stale_ring() {
     let idx = n - 2 - (std::process::id() as usize % 5);
     let symbol = entries[idx]["name"].as_str().unwrap().to_string();
     let symbol = symbol.as_str();
-    // An old sync ring exists; under D-051b it is never served (pure expiry, no stale copy).
+    // A stored bar with no fresh marker: the refresh goes to the origin, and a failure is a 502
+    // (15-18 A2: no stale copy is served).
     let old_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -368,7 +369,14 @@ async fn upstream_failure_is_a_502_with_the_cause_and_no_stale_ring() {
         .unwrap();
     let mut conn = layer.conn.clone();
     let _: () = redis::cmd("DEL")
-        .arg(format!("bars:v2:M1:{symbol}"))
+        .arg(format!("bars:fresh:M1:{symbol}"))
+        .query_async(&mut conn)
+        .await
+        .unwrap();
+    let before: Vec<String> = redis::cmd("ZRANGE")
+        .arg(format!("bars:shared:M1:{symbol}"))
+        .arg(0)
+        .arg(-1)
         .query_async(&mut conn)
         .await
         .unwrap();
@@ -388,10 +396,18 @@ async fn upstream_failure_is_a_502_with_the_cause_and_no_stale_ring() {
     assert_eq!(status, 502, "no stale copy under D-051b: {body}");
     let err = body["error"].as_str().expect("an error body");
     assert!(err.starts_with("biquote:") && err.contains("127.0.0.1:9"), "the cause verbatim: {err}");
-    let exists: bool = redis::cmd("EXISTS")
-        .arg(format!("bars:v2:M1:{symbol}"))
+    let marker: bool = redis::cmd("EXISTS")
+        .arg(format!("bars:fresh:M1:{symbol}"))
         .query_async(&mut conn)
         .await
         .unwrap();
-    assert!(!exists, "a failed fetch stores nothing");
+    assert!(!marker, "a failed fetch sets no marker");
+    let after: Vec<String> = redis::cmd("ZRANGE")
+        .arg(format!("bars:shared:M1:{symbol}"))
+        .arg(0)
+        .arg(-1)
+        .query_async(&mut conn)
+        .await
+        .unwrap();
+    assert_eq!(after, before, "a failed fetch writes nothing");
 }

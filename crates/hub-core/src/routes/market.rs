@@ -415,24 +415,33 @@ pub async fn bars(
     if let Some(msg) = crate::market::origin::unsupported(&req.wire, req.tf) {
         return api_error(StatusCode::BAD_GATEWAY, &msg);
     }
-    let cache = match (&st.bar_cache, req.to_ms) {
-        (Some(c), None) => c,
-        _ => {
-            return match st.origin.fetch(&st, &req).await {
-                Ok(bars) => json_ok(&tail(bars, limit)),
-                Err(e) => {
-                    tracing::warn!(target: "server", every = 30, "{} {} {}: bars request failed: {}", req.wire, req.ticker, req.tf, e);
-                    api_error(StatusCode::BAD_GATEWAY, &e)
-                }
-            };
-        }
+    let Some(cache) = st.bar_cache.as_ref() else {
+        return match st.origin.fetch(&st, &req).await {
+            Ok(bars) => json_ok(&tail(bars, limit)),
+            Err(e) => {
+                tracing::warn!(target: "server", every = 30, "{} {} {}: bars request failed: {}", req.wire, req.ticker, req.tf, e);
+                api_error(StatusCode::BAD_GATEWAY, &e)
+            }
+        };
     };
     let name = st.cache_name(&req);
     let counters = &st.cache_metrics;
-    match cache
-        .get_or_fetch(req.tf, &name, || st.origin.fetch(&st, &req))
-        .await
-    {
+    let state = &st;
+    let fetch = |since: Option<i64>| {
+        let mut r = req.clone();
+        r.since = since;
+        async move { state.origin.fetch(state, &r).await }
+    };
+    let res = match req.to_ms {
+        None => cache.head(req.tf, &name, limit, fetch).await,
+        // Biquote takes no `to` (15-18 F3): its pages come from the set only.
+        Some(to_ms) => {
+            cache
+                .page(req.tf, &name, to_ms.div_euclid(1000), limit, req.wire != "biquote", || fetch(None))
+                .await
+        }
+    };
+    match res {
         Ok((bars, Outcome::Hit)) => {
             counters.hits.fetch_add(1, Ordering::Relaxed);
             json_ok(&tail(bars, limit))
@@ -496,6 +505,7 @@ async fn origin_request(
         ticker: ticker.to_string(),
         tf,
         to_ms,
+        since: None,
         regular: None,
     };
     match wire {
@@ -566,6 +576,7 @@ async fn origin_request(
                     ticker: q.symbol.as_str().to_string(),
                     tf: q.tf,
                     to_ms: q.to_ms,
+                    since: None,
                     regular: Some(q),
                 },
                 limit,

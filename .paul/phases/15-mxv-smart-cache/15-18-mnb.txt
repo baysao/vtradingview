@@ -1,0 +1,2 @@
+green exit 0
+green: justrust: ok: 13 tests passed (bar_cache, restored code). Full output: 15-18-mnb.raw
