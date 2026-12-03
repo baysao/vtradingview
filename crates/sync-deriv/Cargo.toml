@@ -1,6 +1,6 @@
 [package]
 name = "sync-deriv"
-version = "0.1.0"
+version = "0.2.0"
 description = "Deriv candle sync: fetches each closed candle for the configured symbols into bars:shared:{tf}:{instrument}"
 edition.workspace = true
 license.workspace = true

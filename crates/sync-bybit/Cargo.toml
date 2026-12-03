@@ -1,6 +1,6 @@
 [package]
 name = "sync-bybit"
-version = "0.1.0"
+version = "0.2.0"
 description = "Bybit kline sync: fetches each closed bar for the configured symbols into bars:shared:{tf}:{symbol}"
 edition.workspace = true
 license.workspace = true

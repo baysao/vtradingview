@@ -12,6 +12,10 @@ pub fn set_key() -> String {
     format!("symbols:{SOURCE}")
 }
 
+pub fn access_key() -> String {
+    format!("symbols:access:{SOURCE}")
+}
+
 pub fn limit_key() -> String {
     format!("symbols:limit:{SOURCE}")
 }
@@ -28,14 +32,17 @@ pub fn parse_limit(raw: Option<&str>) -> Result<Option<usize>, String> {
     }
 }
 
-/// The symbols to poll: sorted, de-duplicated, then the first `limit`. No cap means none.
-pub fn select(symbols: &[String], limit: Option<usize>) -> Vec<String> {
+/// The symbols to poll, highest priority first: most recently accessed (largest unix time), then name
+/// order for the rest. Duplicates are dropped and the list is cut to `limit`. No cap means none. Pure.
+pub fn select(symbols: &[String], access: &[(String, f64)], limit: Option<usize>) -> Vec<String> {
     let Some(n) = limit else { return Vec::new() };
-    let mut out: Vec<String> = symbols.iter().filter(|s| !s.is_empty()).cloned().collect();
-    out.sort();
-    out.dedup();
-    out.truncate(n);
-    out
+    let mut members: Vec<String> = symbols.iter().filter(|s| !s.is_empty()).cloned().collect();
+    members.sort();
+    members.dedup();
+    let score = |s: &String| access.iter().filter(|(a, _)| a == s).map(|(_, t)| *t).fold(0.0_f64, f64::max);
+    let mut ranked: Vec<(f64, String)> = members.into_iter().map(|s| (score(&s), s)).collect();
+    ranked.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal).then_with(|| a.1.cmp(&b.1)));
+    ranked.into_iter().take(n).map(|(_, s)| s).collect()
 }
 
 /// Reads the cap and the set in one round trip each. Errors are returned, never guessed.
@@ -43,7 +50,11 @@ pub async fn load(conn: &mut ConnectionManager) -> Result<Vec<String>, String> {
     let raw: Option<String> = conn.get(limit_key()).await.map_err(|e| format!("GET {}: {e}", limit_key()))?;
     let limit = parse_limit(raw.as_deref())?;
     let members: Vec<String> = conn.smembers(set_key()).await.map_err(|e| format!("SMEMBERS {}: {e}", set_key()))?;
-    Ok(select(&members, limit))
+    let access: Vec<(String, f64)> = conn
+        .zrange_withscores(access_key(), 0, -1)
+        .await
+        .map_err(|e| format!("ZRANGE {}: {e}", access_key()))?;
+    Ok(select(&members, &access, limit))
 }
 
 #[cfg(test)]
@@ -67,14 +78,14 @@ mod tests {
     #[test]
     fn no_cap_polls_nothing() {
         let all = vec!["XAUUSD".to_string(), "EURUSD".to_string()];
-        assert!(select(&all, None).is_empty());
+        assert!(select(&all, &[], None).is_empty());
     }
 
     #[test]
     fn cap_takes_the_first_n_sorted_and_deduped() {
         let all = vec!["ZZZ".into(), "AAA".into(), "AAA".into(), "MMM".into()];
-        assert_eq!(select(&all, Some(2)), vec!["AAA", "MMM"]);
-        assert_eq!(select(&all, Some(0)), Vec::<String>::new());
-        assert_eq!(select(&all, Some(99)), vec!["AAA", "MMM", "ZZZ"]);
+        assert_eq!(select(&all, &[], Some(2)), vec!["AAA", "MMM"]);
+        assert_eq!(select(&all, &[], Some(0)), Vec::<String>::new());
+        assert_eq!(select(&all, &[], Some(99)), vec!["AAA", "MMM", "ZZZ"]);
     }
 }

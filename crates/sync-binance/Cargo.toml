@@ -1,6 +1,6 @@
 [package]
 name = "sync-binance"
-version = "0.1.0"
+version = "0.2.0"
 description = "Binance klines sync: fetches each closed bar for the configured crypto symbols into bars:shared:{tf}:{symbol}"
 edition.workspace = true
 license.workspace = true

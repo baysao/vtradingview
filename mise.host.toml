@@ -138,3 +138,18 @@ run = "bash mise-tasks/symbols-loop"
 version = "0.2.1"
 url = "https://registry.giaodich.online/sync-biquote/sync-biquote-v{{ version }}-linux-x64.tar.gz"
 rename_exe = "sync-biquote"
+
+[tools."http:sync-binance"]
+version = "0.2.0"
+url = "https://registry.giaodich.online/sync-binance/sync-binance-v{{ version }}-linux-x64.tar.gz"
+rename_exe = "sync-binance"
+
+[tools."http:sync-bybit"]
+version = "0.2.0"
+url = "https://registry.giaodich.online/sync-bybit/sync-bybit-v{{ version }}-linux-x64.tar.gz"
+rename_exe = "sync-bybit"
+
+[tools."http:sync-deriv"]
+version = "0.2.0"
+url = "https://registry.giaodich.online/sync-deriv/sync-deriv-v{{ version }}-linux-x64.tar.gz"
+rename_exe = "sync-deriv"
