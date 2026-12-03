@@ -167,6 +167,10 @@ pub struct AppState {
     /// The smart tick cache's Redis layer (12-02): present only when REDIS_URL is
     /// set; /api/bars and ws history read it first, upstream on miss.
     pub redis_bars: Option<market::redis_bars::RedisBars>,
+    /// The Redis read-through bar cache (15-17); present when `redis_bars` is.
+    pub bar_cache: Option<market::bar_cache::BarCache>,
+    /// The origin a bar-cache miss calls (15-17). Tests swap in a counting fake.
+    pub origin: Arc<dyn market::origin::OriginFetch>,
     /// The biquote source (13-01): the REST client + pinned catalog. Mounted when
     /// REDIS_URL is set (its rings are the read path) unless BIQUOTE_ENABLED=0.
     pub biquote: Option<feeds::biquote::BiquoteClient>,
@@ -331,6 +335,15 @@ impl AppState {
     /// The bars-cache key's instrument for a ticker (12-03): the owner's config
     /// pairs first (HUB_SYMBOL_MAP), then the structural rules (deriv prefixes,
     /// the BYBIT_ strip).
+    /// The cache key name for a bars request (15-17): `cache_instrument` for deriv, bybit and
+    /// binance; the configured symbol map for the other wires (one key per instrument, D-045).
+    pub fn cache_name(&self, req: &market::origin::OriginRequest) -> String {
+        match &req.regular {
+            Some(q) => self.cache_instrument(q.source, q.symbol.as_str()),
+            None => apply_symbol_map(&self.cfg.symbol_map, &req.ticker),
+        }
+    }
+
     pub fn cache_instrument(&self, source: Source, ticker: &str) -> String {
         let current = apply_symbol_map(&self.cfg.symbol_map, ticker);
         match source {
@@ -642,6 +655,11 @@ impl AppState {
             bridge_pollers: Default::default(),
             biquote_pollers: Default::default(),
             mxv,
+            bar_cache: cache
+                .redis_bars
+                .as_ref()
+                .map(|l| market::bar_cache::BarCache::new(l.conn.clone())),
+            origin: Arc::new(market::origin::LiveOrigin::from_env()),
             redis_bars: cache.redis_bars,
             biquote: cache.biquote,
             cache_metrics: cache.cache_metrics,
@@ -720,6 +738,26 @@ impl AppState {
                         }
                         Ok(_) => {}
                         Err(e) => tracing::warn!(target: "server", "state: backup prune failed: {e:?}"),
+                    }
+                }
+            }));
+        }
+        // The search bar's symbol relation (15-17): built once at boot, then every
+        // SYMBOLS_INTERVAL seconds. A build that finds nothing keeps the stored key.
+        if let Some(layer) = self.redis_bars.clone() {
+            let catalog = self.catalog.clone();
+            let secs = market::relation::interval_secs();
+            tasks.push(tokio::spawn(async move {
+                // The catalog's own lists load in their first refresh; give it a moment.
+                tokio::time::sleep(std::time::Duration::from_secs(20)).await;
+                let mut tick = tokio::time::interval(std::time::Duration::from_secs(secs));
+                tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+                loop {
+                    tick.tick().await;
+                    if market::relation::rebuild(&layer, &catalog).await {
+                        tracing::info!(target: "server", "symbol relation rebuilt");
+                    } else {
+                        tracing::warn!(target: "server", every = 30, "symbol relation: nothing to build, stored key kept");
                     }
                 }
             }));

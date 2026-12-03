@@ -166,6 +166,15 @@ impl RedisSink {
     }
 }
 
+impl RedisSink {
+    /// True when the shared D1 ring for `code` already has data. Used by the all-symbols backfill,
+    /// which must not merge into a ring another source (deriv, binance) already writes.
+    pub async fn ring_exists(&self, code: &str) -> Result<bool, redis::RedisError> {
+        let mut conn = self.conn.clone();
+        redis::cmd("EXISTS").arg(shared_d1_key(code)).query_async::<bool>(&mut conn).await
+    }
+}
+
 #[cfg(test)]
 mod merge_tests {
     use super::*;
@@ -180,7 +189,7 @@ mod merge_tests {
 
     #[test]
     fn union_is_oldest_first_and_incoming_wins_a_clash() {
-        let existing = vec![c(100, 1.0), c(200, 2.0)]
+        let existing = [c(100, 1.0), c(200, 2.0)]
             .iter()
             .map(|x| serde_json::to_string(x).unwrap())
             .collect::<Vec<_>>();
@@ -209,14 +218,5 @@ mod merge_tests {
         let out = merge_raw(&[], &incoming, 3);
         let ts: Vec<i64> = out.iter().map(|r| ts_of(r)).collect();
         assert_eq!(ts, vec![7, 8, 9]);
-    }
-}
-
-impl RedisSink {
-    /// True when the shared D1 ring for `code` already has data. Used by the all-symbols backfill,
-    /// which must not merge into a ring another source (deriv, binance) already writes.
-    pub async fn ring_exists(&self, code: &str) -> Result<bool, redis::RedisError> {
-        let mut conn = self.conn.clone();
-        redis::cmd("EXISTS").arg(shared_d1_key(code)).query_async::<bool>(&mut conn).await
     }
 }

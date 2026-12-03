@@ -93,8 +93,8 @@ async fn unmounted_source_refuses_and_merges_nothing() {
     );
 }
 
-/// The cache-hit path: a fresh shared ring answers without the upstream, and
-/// the hit counter moves. Requires REDIS_TEST_URL.
+/// The cache-hit path (15-17): a stored `bars:v2` key answers without the
+/// upstream, and the hit counter moves. Requires REDIS_TEST_URL.
 #[tokio::test]
 async fn fresh_ring_answers_without_the_upstream() {
     let Some(url) = redis_url() else {
@@ -112,17 +112,8 @@ async fn fresh_ring_answers_without_the_upstream() {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_secs() as i64;
-    layer
-        .record(
-            "biquote",
-            hub_types::market::Tf::M1,
-            symbol,
-            &[bq_bar(now_ms)],
-        )
-        .await
-        .unwrap();
-    layer
-        .record_shared(hub_types::market::Tf::M1, symbol, &[bq_bar(now_ms)])
+    hub_core::market::bar_cache::BarCache::new(layer.conn.clone())
+        .put(hub_types::market::Tf::M1, symbol, &[bq_bar(now_ms)])
         .await
         .unwrap();
     let state = AppState::build_with_biquote(
@@ -346,12 +337,10 @@ fn iso(ms: i64) -> String {
     )
 }
 
-/// AC-4's stale-on-error half: a ring exists (aged out of Fresh), the upstream
-/// fails, and the route serves the stale ring instead of the 502. The ring's
-/// freshness window for M1 is 90 s, so the test ages the newest bar by writing
-/// an old ts. Requires REDIS_TEST_URL.
+/// 15-17 (D-051b, pure expiry): an upstream failure is a 502 with the cause verbatim; an old
+/// sync ring is never served and nothing is stored. Requires REDIS_TEST_URL.
 #[tokio::test]
-async fn upstream_failure_serves_the_stale_ring_not_a_502() {
+async fn upstream_failure_is_a_502_with_the_cause_and_no_stale_ring() {
     let Some(url) = redis_url() else {
         return;
     };
@@ -366,7 +355,7 @@ async fn upstream_failure_serves_the_stale_ring_not_a_502() {
     let idx = n - 2 - (std::process::id() as usize % 5);
     let symbol = entries[idx]["name"].as_str().unwrap().to_string();
     let symbol = symbol.as_str();
-    // An M1 bar from an hour ago: the ring exists but is Stale (M1's window is 90 s).
+    // An old sync ring exists; under D-051b it is never served (pure expiry, no stale copy).
     let old_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -374,16 +363,13 @@ async fn upstream_failure_serves_the_stale_ring_not_a_502() {
         - 3600;
     let old_ms = old_ms - old_ms % 60;
     layer
-        .record(
-            "biquote",
-            hub_types::market::Tf::M1,
-            symbol,
-            &[bq_bar(old_ms)],
-        )
+        .record_shared(hub_types::market::Tf::M1, symbol, &[bq_bar(old_ms)])
         .await
         .unwrap();
-    layer
-        .record_shared(hub_types::market::Tf::M1, symbol, &[bq_bar(old_ms)])
+    let mut conn = layer.conn.clone();
+    let _: () = redis::cmd("DEL")
+        .arg(format!("bars:v2:M1:{symbol}"))
+        .query_async(&mut conn)
         .await
         .unwrap();
     // The client points at a dead port: the upstream fetch always fails.
@@ -399,11 +385,13 @@ async fn upstream_failure_serves_the_stale_ring_not_a_502() {
         &format!("/api/bars?source=biquote&symbol={symbol}&tf=M1"),
     )
     .await;
-    assert_eq!(status, 200, "stale-on-error: {body}");
-    let bars = body.as_array().expect("bare array of bars");
-    assert!(
-        bars.iter().any(|b| b["time"] == old_ms),
-        "the stale ring's bars came back: {}",
-        bars.len()
-    );
+    assert_eq!(status, 502, "no stale copy under D-051b: {body}");
+    let err = body["error"].as_str().expect("an error body");
+    assert!(err.starts_with("biquote:") && err.contains("127.0.0.1:9"), "the cause verbatim: {err}");
+    let exists: bool = redis::cmd("EXISTS")
+        .arg(format!("bars:v2:M1:{symbol}"))
+        .query_async(&mut conn)
+        .await
+        .unwrap();
+    assert!(!exists, "a failed fetch stores nothing");
 }

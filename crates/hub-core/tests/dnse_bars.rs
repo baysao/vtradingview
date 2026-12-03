@@ -1,11 +1,28 @@
-//! DNSE bars (option 2): the route reads the shared ring the DNSE sync writes, never an upstream.
-//! A symbol outside `symbols:dnse` is refused, a symbol with no ring says so (404), and a recorded
-//! ring answers with its bars. Requires REDIS_TEST_URL; without it the case returns early.
+//! DNSE bars (15-17): a symbol outside `symbols:dnse` is refused before any origin call; a known
+//! symbol reads the bar cache and, on a miss, the origin (never the old sync ring). Requires REDIS_TEST_URL; without it the case returns early.
 use hub_core::config::Config;
 use hub_core::sources::Endpoints;
 use hub_core::AppState;
 use hub_types::market::{Bar, Tf};
 use redis::AsyncCommands;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+
+/// The test origin: one sentinel bar, and a call count.
+struct Sentinel(Arc<AtomicUsize>);
+
+impl hub_core::market::origin::OriginFetch for Sentinel {
+    fn fetch<'a>(
+        &'a self,
+        _st: &'a AppState,
+        _r: &'a hub_core::market::origin::OriginRequest,
+    ) -> futures_util::future::BoxFuture<'a, Result<Vec<Bar>, String>> {
+        Box::pin(async move {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            Ok(vec![Bar { time: 1_700_000_000, open: SENTINEL, high: SENTINEL, low: SENTINEL, close: SENTINEL, volume: 1.0 }])
+        })
+    }
+}
 
 const SENTINEL: f64 = 123456.5;
 
@@ -49,41 +66,41 @@ async fn dnse_bars_come_only_from_the_shared_ring() {
     let symbol = "ZZTESTDNSE";
     let _: Result<i64, _> = conn.sadd("symbols:dnse", symbol).await;
     let _: Result<i64, _> = conn.del("bars:shared:M1:ZZTESTDNSE").await;
+    let _: Result<i64, _> = conn.del("bars:v2:M1:ZZTESTDNSE").await;
 
     let mut cfg = Config::from_lookup(|_| None).unwrap();
     cfg.http_port = 8774;
     cfg.redis_url = Some(url.clone());
-    let state = AppState::build_with_biquote(cfg, endpoints(), None, Some(layer));
+    let mut state = AppState::build_with_biquote(cfg, endpoints(), None, Some(layer));
+    let calls = Arc::new(AtomicUsize::new(0));
+    state.origin = Arc::new(Sentinel(calls.clone()));
     let port = spawn(state).await;
     let get = |sym: &str| {
         format!("http://127.0.0.1:{port}/api/bars?source=dnse&symbol={sym}&tf=M1")
     };
 
-    // No ring yet: 404 with the cause, never a made-up bar.
-    let resp = reqwest::get(get(symbol)).await.unwrap();
-    assert_eq!(resp.status(), 404);
-    let body = resp.text().await.unwrap();
-    assert!(body.contains("no dnse bars recorded yet"), "{body}");
-
-    // A symbol outside the synced set is refused.
+    // A symbol outside the synced set is refused before any origin call.
     let resp = reqwest::get(get("ZZNOTDNSE")).await.unwrap();
     assert_eq!(resp.status(), 404);
     assert!(resp.text().await.unwrap().contains("unknown dnse symbol"));
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
 
-    // The sync's ring answers with its bars.
+    // 15-17: an old sync ring no longer answers; a miss goes to the origin and is cached.
     let layer2 = hub_core::market::redis_bars::RedisBars::connect(&url).await.expect("connect");
     layer2
         .record_shared_closed(
             Tf::M1,
             symbol,
-            &[Bar { time: now - 60, open: SENTINEL, high: SENTINEL, low: SENTINEL, close: SENTINEL, volume: 1.0 }],
+            &[Bar { time: now - 60, open: 1.0, high: 1.0, low: 1.0, close: 1.0, volume: 1.0 }],
         )
         .await
         .unwrap();
     let resp = reqwest::get(get(symbol)).await.unwrap();
     assert_eq!(resp.status(), 200);
     let body = resp.text().await.unwrap();
-    assert!(body.contains("123456.5"), "the shared ring did not answer: {body}");
+    assert!(body.contains("123456.5"), "the origin did not answer: {body}");
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    let _: Result<i64, _> = conn.del("symbols:relation").await;
 
     // The listing carries the DNSE symbol with its source.
     let listing = reqwest::get(format!("http://127.0.0.1:{port}/api/symbols"))
@@ -105,5 +122,5 @@ async fn dnse_bars_come_only_from_the_shared_ring() {
 
     let _: Result<i64, _> = conn.srem("symbols:dnse", symbol).await;
     let _: Result<i64, _> = conn.del("bars:shared:M1:ZZTESTDNSE").await;
-    let _: Result<i64, _> = conn.zrem("demand:shared", "M1:ZZTESTDNSE").await;
+    let _: Result<i64, _> = conn.del("bars:v2:M1:ZZTESTDNSE").await;
 }

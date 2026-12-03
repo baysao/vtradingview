@@ -40,7 +40,7 @@ pub fn rank(symbols: &[String], access: &[(String, f64)], limit: Option<usize>) 
     let mut members: Vec<&String> = symbols.iter().filter(|s| !s.is_empty()).collect();
     members.sort();
     members.dedup();
-    let score = |s: &String| access.iter().filter(|(h, _)| h == s).map(|(_, c)| *c).fold(0.0_f64, f64::max);
+    let score = |s: &String| access.iter().filter(|(h, _)| h == s).map(|(_, c)| *c).fold(0.0_f64, |m, x| if x > m { x } else { m });
     let mut ranked: Vec<(f64, &String)> = members.into_iter().map(|s| (score(s), s)).collect();
     ranked.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal).then_with(|| a.1.cmp(b.1)));
     ranked.into_iter().take(n).map(|(_, s)| s.clone()).collect()

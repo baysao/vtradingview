@@ -4,7 +4,9 @@ use super::auth::auth_error;
 use super::mt5::bridge_key;
 use super::{api_error, json_ok};
 use crate::auth::{AuthError, Viewer};
-use crate::bars_cache::Freshness;
+use crate::market::bar_cache::Outcome;
+use crate::market::origin::{tail, OriginRequest};
+use std::sync::atomic::Ordering;
 use crate::bridges::client::BarsQuery as BridgeBarsQuery;
 use crate::bridges::crypto;
 use crate::bridges::guard::vet_url;
@@ -14,7 +16,7 @@ use crate::AppState;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::Response;
-use hub_types::market::{Bar, Broker, Instrument, Variant};
+use hub_types::market::{Bar, Broker, Instrument, Tf, Variant};
 use serde_json::json;
 use indexmap::IndexMap;
 use std::collections::HashMap;
@@ -272,10 +274,41 @@ async fn synced_items(layer: &crate::market::redis_bars::RedisBars, feed: &Synce
     out
 }
 
+/// `GET /api/instruments`: the stored relation (`symbols:relation`, 15-17) with one GET. When the
+/// key is missing the hub builds it once, stores it and serves it; without Redis, the catalog.
 pub async fn instruments(State(st): State<AppState>) -> Response {
     let Some(layer) = &st.redis_bars else {
         return json_ok(&*st.catalog.instruments());
     };
+    if let Some(body) = crate::market::relation::load(layer).await {
+        return raw_json(body);
+    }
+    match build_relation(layer, &st.catalog).await {
+        Some(resp) => {
+            crate::market::relation::store(layer, &resp).await;
+            json_ok(&resp)
+        }
+        None => json_ok(&*st.catalog.instruments()),
+    }
+}
+
+/// A stored JSON body with the API headers of `json_ok`.
+fn raw_json(body: String) -> Response {
+    use axum::http::{header, HeaderValue};
+    use axum::response::IntoResponse;
+    let mut resp = (StatusCode::OK, body).into_response();
+    let h = resp.headers_mut();
+    h.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    resp
+}
+
+/// The `/api/instruments` body built from the catalog and the `symbols:*` sets, or `None` when no
+/// synced feed has symbols (the caller then keeps the stored relation, or serves the catalog).
+pub(crate) async fn build_relation(
+    layer: &crate::market::redis_bars::RedisBars,
+    catalog: &crate::catalog::Catalog,
+) -> Option<hub_types::market::InstrumentsResponse> {
     let mut feeds = Vec::new();
     for feed in SYNCED_FEEDS.iter() {
         let items = synced_items(layer, feed).await;
@@ -284,11 +317,11 @@ pub async fn instruments(State(st): State<AppState>) -> Response {
         }
     }
     if feeds.is_empty() {
-        return json_ok(&*st.catalog.instruments());
+        return None;
     }
     // The search bar reads this list, so each synced set joins it here: a broker chip per feed,
     // and one instrument per symbol (a symbol another feed already lists gains the variant).
-    let mut resp = (*st.catalog.instruments()).clone();
+    let mut resp = (*catalog.instruments()).clone();
     for (feed, _) in &feeds {
         if !resp.brokers.iter().any(|b| b.id == feed.wire) {
             resp.brokers.push(Broker {
@@ -343,7 +376,7 @@ pub async fn instruments(State(st): State<AppState>) -> Response {
         }
     }
     resp.facets = Some(facets_of(&resp.instruments));
-    json_ok(&resp)
+    Some(resp)
 }
 
 /// Counts instruments per group, per exchange and per broker. A symbol with two exchanges counts once
@@ -362,10 +395,11 @@ fn facets_of(instruments: &[Instrument]) -> hub_types::market::Facets {
     f
 }
 
-/// A bare JSON array of bars, oldest first; any failure is 502 `{"error": ...}` (Python
-/// parity). `source=mt5` with a `bridge` id (or `local` when auth is off, D-033) reads the
-/// bridge's own `/bars` through the pinned client; every other query is today's cache path,
-/// untouched (D-009 parity).
+/// A bare JSON array of bars, oldest first; a failure is `{"error": ...}` with the cause verbatim
+/// (D-032e). `source=mt5` with a `bridge` id (or `local` when auth is off, D-033) reads the
+/// bridge's own `/bars`: per user, never cached (15-17 A3). Every other source reads the Redis bar
+/// cache first and, on a miss, the origin; the answer is stored under the normalized symbol for
+/// one timeframe length (15-17, D-051). A zoom-out page (`to`) skips the cache (A1).
 pub async fn bars(
     State(st): State<AppState>,
     viewer: Option<axum::Extension<Viewer>>,
@@ -374,373 +408,169 @@ pub async fn bars(
     if let Some(raw) = p.get("bridge").map(|s| s.trim()).filter(|s| !s.is_empty()) {
         return bars_bridge(&st, viewer, raw, &p).await;
     }
-    // The mxv path (11-02): source=mxv with a known code reads Redis only. Unknown codes
-    // fall through to the regular path (D-009's unknown-means-off parity).
-    if p.get("source").map(|s| s.as_str()) == Some("mxv") {
-        return bars_mxv(&st, &p).await;
-    }
-    // The biquote path (13-01): the cache-first flow with the REST poller as the
-    // upstream of last resort.
-    if p.get("source").map(|s| s.as_str()) == Some(DNSE_WIRE) {
-        return bars_dnse(&st, &p).await;
-    }
-    if p.get("source").map(|s| s.as_str()) == Some(crate::feeds::biquote::BIQUOTE_WIRE) {
-        return bars_biquote(&st, &p).await;
-    }
-    let q = match BarsQuery::from_params(&p) {
-        Ok(q) => q,
-        Err(e) => return api_error(StatusCode::BAD_GATEWAY, &e.0),
+    let (req, limit) = match origin_request(&st, &p).await {
+        Ok(v) => v,
+        Err(resp) => return resp,
     };
-    // The view is demand for the syncs (15-05): a symbol nobody views is not fetched.
-    if let Some(layer) = &st.redis_bars {
-        layer
-            .touch_demand(q.source.as_str(), q.tf, q.symbol.as_str())
-            .await;
-    }
-    // The smart tick cache (12-02): a fresh ring answers without the upstream; an
-    // upstream failure serves the stale ring instead of the 502; a successful fetch
-    // records into the ring (write-through).
-    if let Some(layer) = &st.redis_bars {
-        // The shared ring (12-03) is the only cache read. Per-source keys are no longer
-        // written, so a second read of them could only add a round trip or serve legacy data.
-        let instrument = st.cache_instrument(q.source, q.symbol.as_str());
-        if let Ok(crate::market::redis_bars::ReadOutcome::Fresh(bars)) =
-            layer.read_shared(q.tf, &instrument).await
-        {
-            st.cache_metrics
-                .hits
-                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            return json_ok(&bars);
-        }
-        st.cache_metrics
-            .misses
-            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        // Stale/Miss fall through to the upstream path below.
-    }
-    match st.bars.get(&q, Freshness::Cached).await {
-        Ok(bars) => {
-            if let Some(layer) = &st.redis_bars {
-                let instrument = st.cache_instrument(q.source, q.symbol.as_str());
-                layer.record_shared_closed(q.tf, &instrument, &bars).await.ok();
-            }
-            json_ok(&*bars)
-        }
-        Err(e) => {
-            tracing::warn!(target: "server", every = 30, "{} {} {}: bars request failed: {}", q.source, q.symbol, q.tf, e);
-            // Stale-on-error (12-02): an aged ring is better than a 502.
-            if let Some(layer) = &st.redis_bars {
-                let instrument = st.cache_instrument(q.source, q.symbol.as_str());
-                if let Ok(crate::market::redis_bars::ReadOutcome::Stale(bars)) =
-                    layer.read_shared(q.tf, &instrument).await
-                {
-                    st.cache_metrics
-                        .stale_served
-                        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    return with_stale_age(json_ok(&bars), bars.last().map(|b| b.time));
-                }
-            }
-            api_error(StatusCode::BAD_GATEWAY, &e.0)
-        }
-    }
-}
-
-/// The mxv bars path (11-02): no Ticker validation (the codes are the mapping's), limit
-/// capped at the Redis ring (500), errors carry the exact cause verbatim (D-032e).
-async fn bars_mxv(st: &AppState, p: &HashMap<String, String>) -> Response {
-    let Some(source) = &st.mxv else {
-        return api_error(StatusCode::BAD_GATEWAY, "mxv is not mounted (no REDIS_URL)");
-    };
-    let code = p
-        .get("symbol")
-        .map(|s| s.trim())
-        .filter(|s| !s.is_empty())
-        .unwrap_or("ZL");
-    if !crate::feeds::mxv::MxvSource::has(code) {
-        return api_error(
-            StatusCode::BAD_GATEWAY,
-            &format!("unknown mxv code '{code}'"),
-        );
-    }
-    let tf_raw = p.get("tf").map(|s| s.as_str()).unwrap_or("D1");
-    let Some(tf) = hub_types::market::Tf::parse(tf_raw) else {
-        return api_error(StatusCode::BAD_GATEWAY, &format!("'{tf_raw}'"));
-    };
-    // 15-01: MXV has daily bars only. Refuse the other timeframes with the cause, before any
-    // read, so an intraday label can never sit on daily candles.
-    if let Some(msg) = crate::feeds::mxv::tf_refusal(tf) {
+    if let Some(msg) = crate::market::origin::unsupported(&req.wire, req.tf) {
         return api_error(StatusCode::BAD_GATEWAY, &msg);
     }
-    let limit = p
-        .get("limit")
-        .and_then(|s| s.parse::<usize>().ok())
-        .unwrap_or(500)
-        .clamp(1, 500);
-    // D1 through the shared ring (Fresh / Stale / Miss): `bars:shared:D1:{base}`, the key the
-    // sync writes. A Miss falls through to `source.bars`, which reads the same key.
-    if let Some(layer) = &st.redis_bars {
-        use crate::market::redis_bars::ReadOutcome;
-        let base = crate::feeds::mxv::MxvSource::base_code(code);
-        let counters = &st.cache_metrics;
-        match layer.read_shared(tf, base).await {
-            Ok(ReadOutcome::Fresh(bars)) => {
-                counters
-                    .mxv_hits
-                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                return mxv_bars_response(bars, limit, None);
-            }
-            Ok(ReadOutcome::Stale(bars)) => {
-                // A stale ring is served with its age in a header: the body shape is unchanged.
-                counters
-                    .mxv_stale_served
-                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                let now = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map(|d| d.as_secs() as i64)
-                    .unwrap_or(0);
-                let age = bars.last().map(|b| now - b.time).unwrap_or(0);
-                return mxv_bars_response(bars, limit, Some(age));
-            }
-            _ => {
-                counters
-                    .mxv_misses
-                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            }
-        }
-    }
-    match source.bars(code, limit).await {
-        Ok(bars) => json_ok(&bars),
-        Err(e) => api_error(StatusCode::BAD_GATEWAY, &e),
-    }
-}
-
-/// The MXV bar array (the MxvBar shape, oldest first) with the newest `limit` bars. A stale
-/// ring also carries `x-bars-age-s`, the seconds since its newest bar.
-/// Stale-on-error responses carry `x-bars-age-s`, the seconds since the newest bar (AC-9 of 15-06,
-/// AC-10 of 15-07, AC-11 of 15-08). The MXV path sets it through mxv_bars_response; this is the same
-/// header for the other sources' stale fallbacks.
-fn with_stale_age(mut resp: Response, newest_bar_time: Option<i64>) -> Response {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0);
-    if let Some(t) = newest_bar_time {
-        if let Ok(v) = axum::http::HeaderValue::from_str(&(now - t).to_string()) {
-            resp.headers_mut().insert("x-bars-age-s", v);
-        }
-    }
-    resp
-}
-
-#[cfg(test)]
-mod stale_header_tests {
-    use super::*;
-
-    #[test]
-    fn stale_non_mxv_carries_age_header() {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_secs() as i64;
-        let bars = vec![Bar { time: now - 120, open: 1.0, high: 1.0, low: 1.0, close: 1.0, volume: 1.0 }];
-        let resp = with_stale_age(json_ok(&bars), bars.last().map(|b| b.time));
-        let age: i64 = resp
-            .headers()
-            .get("x-bars-age-s")
-            .expect("stale non-MXV response must carry x-bars-age-s")
-            .to_str()
-            .unwrap()
-            .parse()
-            .unwrap();
-        assert!((age - 120).abs() <= 2, "age {age} should be about 120 s");
-    }
-}
-
-fn mxv_bars_response(
-    bars: Vec<hub_types::market::Bar>,
-    limit: usize,
-    stale_age_s: Option<i64>,
-) -> Response {
-    let start = bars.len().saturating_sub(limit);
-    let mut resp = json_ok(&bars[start..].to_vec());
-    if let Some(age) = stale_age_s {
-        if let Ok(v) = axum::http::HeaderValue::from_str(&age.to_string()) {
-            resp.headers_mut().insert("x-bars-age-s", v);
-        }
-    }
-    resp
-}
-
-/// The biquote bars path (13-01): the 12-cache flow with the REST poller as the
-/// upstream of last resort — a fresh ring answers without the upstream, a miss
-/// fetches once and records, an upstream failure serves the stale ring (never a
-/// 502 while a ring exists; the plan's must-not-break). A genuine miss with no
-/// mounted client (or an unknown symbol) carries the cause verbatim (D-032e).
-async fn bars_biquote(st: &AppState, p: &HashMap<String, String>) -> Response {
-    let Some(client) = &st.biquote else {
-        return api_error(
-            StatusCode::BAD_GATEWAY,
-            "biquote is not mounted (no REDIS_URL, or BIQUOTE_ENABLED=0)",
-        );
-    };
-    let symbol = p
-        .get("symbol")
-        .map(|s| s.trim())
-        .filter(|s| !s.is_empty())
-        .unwrap_or("XAUUSD");
-    if !crate::feeds::biquote::BiquoteClient::has(symbol) {
-        return api_error(
-            StatusCode::BAD_GATEWAY,
-            &format!("unknown biquote symbol '{symbol}'"),
-        );
-    }
-    let tf_raw = p.get("tf").map(|s| s.as_str()).unwrap_or("M1");
-    let Some(tf) = hub_types::market::Tf::parse(tf_raw) else {
-        return api_error(StatusCode::BAD_GATEWAY, &format!("'{tf_raw}'"));
-    };
-    let limit = p
-        .get("limit")
-        .and_then(|s| s.parse::<usize>().ok())
-        .unwrap_or(500)
-        .clamp(1, 1000);
-    // The view is demand for the biquote sync (15-05).
-    if let Some(layer) = &st.redis_bars {
-        layer
-            .touch_demand(crate::feeds::biquote::BIQUOTE_WIRE, tf, symbol)
-            .await;
-    }
-    if let Some(layer) = &st.redis_bars {
-        // The shared ring first (12-03's read order), then the per-source ring.
-        if let Ok(crate::market::redis_bars::ReadOutcome::Fresh(bars)) =
-            layer.read_shared(tf, symbol).await
-        {
-            st.cache_metrics
-                .hits
-                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            return json_ok(&tail(bars, limit));
-        }
-        match layer
-            .read(crate::feeds::biquote::BIQUOTE_WIRE, tf, symbol)
-            .await
-        {
-            Ok(crate::market::redis_bars::ReadOutcome::Fresh(bars)) => {
-                st.cache_metrics
-                    .hits
-                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                return json_ok(&tail(bars, limit));
-            }
-            _ => {
-                st.cache_metrics
-                    .misses
-                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            }
-        }
-    }
-    // A miss: one upstream fetch, recorded into both rings.
-    match client.ohlc(symbol, tf, limit).await {
-        Ok(bars) => {
-            if let Some(layer) = &st.redis_bars {
-                layer.record_shared_closed(tf, symbol, &bars).await.ok();
-            }
-            json_ok(&bars)
-        }
-        Err(e) => {
-            tracing::warn!(target: "server", every = 30, "biquote bars {symbol} {tf} failed: {e}");
-            // Stale-on-error (the 12-02 pattern, the plan's AC-4): an aged ring
-            // is better than a 502.
-            if let Some(layer) = &st.redis_bars {
-                if let Ok(crate::market::redis_bars::ReadOutcome::Stale(bars)) =
-                    layer.read_shared(tf, symbol).await
-                {
-                    st.cache_metrics
-                        .stale_served
-                        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    let newest = bars.last().map(|b| b.time);
-                    return with_stale_age(json_ok(&tail(bars, limit)), newest);
+    let cache = match (&st.bar_cache, req.to_ms) {
+        (Some(c), None) => c,
+        _ => {
+            return match st.origin.fetch(&st, &req).await {
+                Ok(bars) => json_ok(&tail(bars, limit)),
+                Err(e) => {
+                    tracing::warn!(target: "server", every = 30, "{} {} {}: bars request failed: {}", req.wire, req.ticker, req.tf, e);
+                    api_error(StatusCode::BAD_GATEWAY, &e)
                 }
-            }
-            api_error(StatusCode::BAD_GATEWAY, &e.0)
+            };
         }
-    }
-}
-
-/// The wire name of the DNSE source (sync-dnse writes `bars:shared:{tf}:{symbol}`).
-const DNSE_WIRE: &str = "dnse";
-
-/// The DNSE bars path. The hub has no DNSE upstream: sync-dnse writes the shared ring, and a view
-/// is demand for it. A symbol outside the synced set (`symbols:dnse`) is refused, and a symbol with
-/// no ring yet says so (404). No bar is ever made up.
-async fn bars_dnse(st: &AppState, p: &HashMap<String, String>) -> Response {
-    let Some(layer) = &st.redis_bars else {
-        return api_error(StatusCode::SERVICE_UNAVAILABLE, "dnse bars need REDIS_URL");
     };
-    let symbol = p
-        .get("symbol")
-        .map(|s| s.trim())
-        .filter(|s| !s.is_empty())
-        .unwrap_or("");
-    if symbol.is_empty() {
-        return api_error(StatusCode::BAD_REQUEST, "symbol is required");
-    }
-    let tf_raw = p.get("tf").map(|s| s.as_str()).unwrap_or("M1");
-    let Some(tf) = hub_types::market::Tf::parse(tf_raw) else {
-        return api_error(StatusCode::BAD_REQUEST, &format!("'{tf_raw}'"));
-    };
-    let limit = p
-        .get("limit")
-        .and_then(|s| s.parse::<usize>().ok())
-        .unwrap_or(500)
-        .clamp(1, 1000);
-    let mut conn = layer.conn.clone();
-    let known: Result<bool, redis::RedisError> = redis::cmd("SISMEMBER")
-        .arg("symbols:dnse")
-        .arg(symbol)
-        .query_async(&mut conn)
-        .await;
-    match known {
-        Ok(true) => {}
-        Ok(false) => {
-            return api_error(StatusCode::NOT_FOUND, &format!("unknown dnse symbol '{symbol}'"));
-        }
-        Err(e) => {
-            return api_error(StatusCode::SERVICE_UNAVAILABLE, &format!("dnse catalog unreadable: {e}"));
-        }
-    }
-    // The view is demand for the DNSE sync (15-05).
-    layer.touch_demand(DNSE_WIRE, tf, symbol).await;
-    match layer.read_shared(tf, symbol).await {
-        Ok(crate::market::redis_bars::ReadOutcome::Fresh(bars)) => {
-            st.cache_metrics
-                .hits
-                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let name = st.cache_name(&req);
+    let counters = &st.cache_metrics;
+    match cache
+        .get_or_fetch(req.tf, &name, || st.origin.fetch(&st, &req))
+        .await
+    {
+        Ok((bars, Outcome::Hit)) => {
+            counters.hits.fetch_add(1, Ordering::Relaxed);
             json_ok(&tail(bars, limit))
         }
-        Ok(crate::market::redis_bars::ReadOutcome::Stale(bars)) => {
-            st.cache_metrics
-                .stale_served
-                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            let newest = bars.last().map(|b| b.time);
-            with_stale_age(json_ok(&tail(bars, limit)), newest)
+        Ok((bars, Outcome::Miss)) => {
+            counters.misses.fetch_add(1, Ordering::Relaxed);
+            json_ok(&tail(bars, limit))
         }
-        Ok(crate::market::redis_bars::ReadOutcome::Miss) => {
-            st.cache_metrics
-                .misses
-                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            api_error(
-                StatusCode::NOT_FOUND,
-                &format!("no dnse bars recorded yet for '{symbol}' {}", tf.as_str()),
-            )
+        Err(e) => {
+            counters.misses.fetch_add(1, Ordering::Relaxed);
+            tracing::warn!(target: "server", every = 30, "{} {} {}: bars request failed: {}", req.wire, req.ticker, req.tf, e);
+            api_error(StatusCode::BAD_GATEWAY, &e)
         }
-        Err(e) => api_error(StatusCode::SERVICE_UNAVAILABLE, &format!("dnse ring unreadable: {e}")),
     }
 }
 
-/// The newest `limit` bars of an oldest-first page (the ring may hold more than
-/// the query asked for).
-fn tail(bars: Vec<hub_types::market::Bar>, limit: usize) -> Vec<hub_types::market::Bar> {
-    if bars.len() <= limit {
-        bars
-    } else {
-        bars[bars.len() - limit..].to_vec()
+/// The wire name of the DNSE source.
+const DNSE_WIRE: &str = "dnse";
+
+// The refusal is the HTTP response itself, returned straight out of the handler.
+#[allow(clippy::result_large_err)]
+fn parse_tf(p: &HashMap<String, String>, default: &str, status: StatusCode) -> Result<Tf, Response> {
+    let raw = p.get("tf").map(|s| s.as_str()).filter(|s| !s.is_empty()).unwrap_or(default);
+    Tf::parse(raw).ok_or_else(|| api_error(status, &format!("'{raw}'")))
+}
+
+fn parse_limit(p: &HashMap<String, String>, default: usize, max: usize) -> usize {
+    p.get("limit")
+        .and_then(|s| s.trim().parse::<usize>().ok())
+        .unwrap_or(default)
+        .clamp(1, max)
+}
+
+/// `to` in epoch milliseconds, with the Python error text (the regular path's wording).
+// The refusal is the HTTP response itself, returned straight out of the handler.
+#[allow(clippy::result_large_err)]
+fn parse_to(p: &HashMap<String, String>) -> Result<Option<i64>, Response> {
+    match p.get("to").map(|s| s.trim()).filter(|s| !s.is_empty()) {
+        None => Ok(None),
+        Some(v) => v.parse::<f64>().map(|f| Some(f as i64)).map_err(|_| {
+            api_error(
+                StatusCode::BAD_GATEWAY,
+                &format!("invalid literal for int() with base 10: '{v}'"),
+            )
+        }),
+    }
+}
+
+/// Validates the query and builds the origin request, keeping each source's earlier refusals
+/// (status and text): mxv and biquote 502, dnse 400/404/503, fireant 400.
+// The refusal is the HTTP response itself, returned straight out of the handler.
+#[allow(clippy::result_large_err)]
+async fn origin_request(
+    st: &AppState,
+    p: &HashMap<String, String>,
+) -> Result<(OriginRequest, usize), Response> {
+    let wire = p.get("source").map(|s| s.trim()).unwrap_or("");
+    let symbol = p.get("symbol").map(|s| s.trim()).filter(|s| !s.is_empty());
+    let special = |wire: &str, ticker: &str, tf: Tf, to_ms: Option<i64>| OriginRequest {
+        wire: wire.to_string(),
+        ticker: ticker.to_string(),
+        tf,
+        to_ms,
+        regular: None,
+    };
+    match wire {
+        "mxv" => {
+            let code = symbol.unwrap_or("ZL");
+            if !crate::feeds::mxv::MxvSource::has(code) {
+                return Err(api_error(StatusCode::BAD_GATEWAY, &format!("unknown mxv code '{code}'")));
+            }
+            let tf = parse_tf(p, "D1", StatusCode::BAD_GATEWAY)?;
+            let base = crate::feeds::mxv::MxvSource::base_code(code);
+            Ok((special("mxv", base, tf, parse_to(p)?), parse_limit(p, 500, 500)))
+        }
+        crate::feeds::biquote::BIQUOTE_WIRE => {
+            if st.biquote.is_none() {
+                return Err(api_error(
+                    StatusCode::BAD_GATEWAY,
+                    "biquote is not mounted (no REDIS_URL, or BIQUOTE_ENABLED=0)",
+                ));
+            }
+            let sym = symbol.unwrap_or("XAUUSD");
+            if !crate::feeds::biquote::BiquoteClient::has(sym) {
+                return Err(api_error(StatusCode::BAD_GATEWAY, &format!("unknown biquote symbol '{sym}'")));
+            }
+            let tf = parse_tf(p, "M1", StatusCode::BAD_GATEWAY)?;
+            Ok((special(wire, sym, tf, parse_to(p)?), parse_limit(p, 500, 1000)))
+        }
+        DNSE_WIRE => {
+            let Some(layer) = &st.redis_bars else {
+                return Err(api_error(StatusCode::SERVICE_UNAVAILABLE, "dnse bars need REDIS_URL"));
+            };
+            let Some(sym) = symbol else {
+                return Err(api_error(StatusCode::BAD_REQUEST, "symbol is required"));
+            };
+            let tf = parse_tf(p, "M1", StatusCode::BAD_REQUEST)?;
+            let mut conn = layer.conn.clone();
+            let known: Result<bool, redis::RedisError> = redis::cmd("SISMEMBER")
+                .arg("symbols:dnse")
+                .arg(sym)
+                .query_async(&mut conn)
+                .await;
+            match known {
+                Ok(true) => {}
+                Ok(false) => {
+                    return Err(api_error(StatusCode::NOT_FOUND, &format!("unknown dnse symbol '{sym}'")));
+                }
+                Err(e) => {
+                    return Err(api_error(StatusCode::SERVICE_UNAVAILABLE, &format!("dnse catalog unreadable: {e}")));
+                }
+            }
+            Ok((special(DNSE_WIRE, sym, tf, parse_to(p)?), parse_limit(p, 500, 1000)))
+        }
+        "fireant" => {
+            let Some(sym) = symbol else {
+                return Err(api_error(StatusCode::BAD_REQUEST, "symbol is required"));
+            };
+            if !crate::market::redis_bars::is_dnse_ticker(sym) {
+                return Err(api_error(StatusCode::BAD_REQUEST, &format!("invalid fireant symbol '{sym}'")));
+            }
+            let tf = parse_tf(p, "D1", StatusCode::BAD_REQUEST)?;
+            Ok((special("fireant", sym, tf, parse_to(p)?), parse_limit(p, 500, 1000)))
+        }
+        _ => {
+            let q = BarsQuery::from_params(p).map_err(|e| api_error(StatusCode::BAD_GATEWAY, &e.0))?;
+            let limit = q.limit.max(1) as usize;
+            Ok((
+                OriginRequest {
+                    wire: q.source.as_str().to_string(),
+                    ticker: q.symbol.as_str().to_string(),
+                    tf: q.tf,
+                    to_ms: q.to_ms,
+                    regular: Some(q),
+                },
+                limit,
+            ))
+        }
     }
 }
 

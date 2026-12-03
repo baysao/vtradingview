@@ -1,0 +1,111 @@
+15-17 must-not-break RED runs (2026-12-03T14:54:19Z)
+Command: REDIS_TEST_URL=redis://127.0.0.1:16380 justrust test -p hub-core --test bar_cache
+
+=== Plant 1: SET without EX (key never expires) ===
+justrust: reflink probe failed; isolated build slots cannot be seeded or refreshed (no artifact copies)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\bar_cache-df3d1134a42dd1be.exe (pid 13668)
+test ac2_ttl_is_one_timeframe_and_expiry_refetches ... FAILED <0.118s>
+
+failures:
+
+---- ac2_ttl_is_one_timeframe_and_expiry_refetches stdout ----
+
+thread 'ac2_ttl_is_one_timeframe_and_expiry_refetches' (29996) panicked at crates\hub-core\tests\bar_cache.rs:141:9:
+bars:v2:M1:XAUUSD TTL -1, want (55, 60]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+failures:
+    ac2_ttl_is_one_timeframe_and_expiry_refetches
+
+test result: FAILED. 7 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s
+
+error: test failed: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\bar_cache-df3d1134a42dd1be.exe exited with code 101 (justrust ran test binaries in parallel; JUSTRUST_TEST_PARALLEL=0 runs them one at a time)
+
+justrust: FAILED: 1 of 8 tests failed [your code] in 13.3s
+  time    startup 1.08s | compile 10.95s | gaps 0.84s | tests 0.38s | after 0.05s
+  idle    gaps: shim 0.4s, cargo 0.4s | startup: cargo 0.9s, shim 0.2s | shim 1.3s of job time over 4 units (local-key 1.2s, store 0.1s)
+  units   4 compiled (4 local, 0 deps, 0 build scripts), 272 fresh, localcache 0 hit/4 miss. Rebuilt because: edited crates\sync-dnse\src\session.rs (sync-dnse); edited crates\sync-fireant\src\mxv\redis_sink.rs (sync-fireant); sync-dnse changed (hub-core)
+  phases  compiler timings for 0/4 compiled units; missing phase data is not zero compiler work. `justrust show 20261203-215419438-24840` explains coverage
+          hub_core                           6.56s  cpu  11.1s      9 MB
+          bar_cache (test)                   2.99s  cpu   3.3s      9 MB
+          sync_dnse                          0.72s  cpu   1.5s      9 MB
+          sync_fireant                       0.68s  cpu   1.3s      9 MB
+  tests   7 passed, 1 failed, 0 ignored, 0 filtered out, 1 binary in 0.38s
+  cpu     205.8s total (sampled process lower bound), avg 15.5/peak 8.0 of 8 cores; others used 0.1 cores (1 other rustc)
+  memory  peak 783 MB build, 9 MB largest rustc, 2.4 GB free; stalls not measured (no PSI on this machine)
+  waste   1 issue (estimated cost each; they can overlap):
+          ~  6.6s  hub-core rebuilt only because sync-dnse changed (edited crates\sync-fireant\src\mxv\redis_sink.rs and 1 more) (6.6s). Specifically, edits to sync-dnse::session cost ~12.6s each here (10 recorded runs). Moving sync-dnse::session (397 of 1397 lines) into its own crate that depends on sync-dnse would stop them rebuilding sync-dnse and 2 dependents, saving ~1.5s per edit. Ready to move: `justrust split --apply sync-dnse::session --dry-run`, then without --dry-run (clean git tree; verifies and commits) (`justrust split` for all candidates)
+  more    `justrust log 20261203-215419438-24840` full output, `justrust show 20261203-215419438-24840` full profile
+exit=101
+=== Plant 2: normalizer returns a constant (every symbol one key) ===
+justrust: reflink probe failed; isolated build slots cannot be seeded or refreshed (no artifact copies)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\bar_cache-df3d1134a42dd1be.exe (pid 33768)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\bar_cache-df3d1134a42dd1be.exe (pid 42260)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\bar_cache-df3d1134a42dd1be.exe (pid 38604)
+test ac2_ttl_is_one_timeframe_and_expiry_refetches ... FAILED <0.115s>
+
+failures:
+
+---- ac2_ttl_is_one_timeframe_and_expiry_refetches stdout ----
+
+thread 'ac2_ttl_is_one_timeframe_and_expiry_refetches' (19252) panicked at crates\hub-core\tests\bar_cache.rs:141:9:
+bars:v2:M1:XAUUSD TTL -2, want (55, 60]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+failures:
+    ac2_ttl_is_one_timeframe_and_expiry_refetches
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+error: test failed: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\bar_cache-df3d1134a42dd1be.exe exited with code 101 (justrust ran test binaries in parallel; JUSTRUST_TEST_PARALLEL=0 runs them one at a time)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\bar_cache-df3d1134a42dd1be.exe (pid 38900)
+test ac1_second_load_is_a_hit_with_no_origin_call ... FAILED <0.119s>
+test ac5_every_wire_reaches_its_origin_and_failures_store_nothing ... FAILED <0.123s>
+test ac3_one_normalized_symbol_one_entry_distinct_symbols_never_share ... FAILED <0.130s>
+
+failures:
+
+---- ac1_second_load_is_a_hit_with_no_origin_call stdout ----
+
+thread 'ac1_second_load_is_a_hit_with_no_origin_call' (10440) panicked at crates\hub-core\tests\bar_cache.rs:125:5:
+assertion `left == right` failed
+  left: Array [Object {"time": Number(1700000000), "open": Number(296.0), "high": Number(296.0), "low": Number(296.0), "close": Number(296.0), "volume": Number(1.0)}, Object {"time": Number(1700000060), "open": Number(296.0), "high": Number(296.0), "low": Number(296.0), "close": Number(296.0), "volume": Number(1.0)}, Object {"time": Number(1700000120), "open": Number(296.0), "high": Number(296.0), "low": Number(296.0), "close": Number(296.0), "volume": Number(1.0)}]
+ right: Array [Object {"time": Number(1700000000), "open": Number(303.0), "high": Number(303.0), "low": Number(303.0), "close": Number(303.0), "volume": Number(1.0)}, Object {"time": Number(1700000060), "open": Number(303.0), "high": Number(303.0), "low": Number(303.0), "close": Number(303.0), "volume": Number(1.0)}, Object {"time": Number(1700000120), "open": Number(303.0), "high": Number(303.0), "low": Number(303.0), "close": Number(303.0), "volume": Number(1.0)}]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- ac5_every_wire_reaches_its_origin_and_failures_store_nothing stdout ----
+
+thread 'ac5_every_wire_reaches_its_origin_and_failures_store_nothing' (2916) panicked at crates\hub-core\tests\bar_cache.rs:218:9:
+assertion `left == right` failed: deriv
+  left: None
+ right: Some(1)
+
+---- ac3_one_normalized_symbol_one_entry_distinct_symbols_never_share stdout ----
+
+thread 'ac3_one_normalized_symbol_one_entry_distinct_symbols_never_share' (16444) panicked at crates\hub-core\tests\bar_cache.rs:174:5:
+assertion `left != right` failed: two symbols must never share an entry
+  left: Array [Object {"time": Number(1700000000), "open": Number(303.0), "high": Number(303.0), "low": Number(303.0), "close": Number(303.0), "volume": Number(1.0)}, Object {"time": Number(1700000060), "open": Number(303.0), "high": Number(303.0), "low": Number(303.0), "close": Number(303.0), "volume": Number(1.0)}, Object {"time": Number(1700000120), "open": Number(303.0), "high": Number(303.0), "low": Number(303.0), "close": Number(303.0), "volume": Number(1.0)}]
+ right: Array [Object {"time": Number(1700000000), "open": Number(303.0), "high": Number(303.0), "low": Number(303.0), "close": Number(303.0), "volume": Number(1.0)}, Object {"time": Number(1700000060), "open": Number(303.0), "high": Number(303.0), "low": Number(303.0), "close": Number(303.0), "volume": Number(1.0)}, Object {"time": Number(1700000120), "open": Number(303.0), "high": Number(303.0), "low": Number(303.0), "close": Number(303.0), "volume": Number(1.0)}]
+
+failures:
+    ac1_second_load_is_a_hit_with_no_origin_call
+    ac3_one_normalized_symbol_one_entry_distinct_symbols_never_share
+    ac5_every_wire_reaches_its_origin_and_failures_store_nothing
+
+test result: FAILED. 4 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s
+
+error: test failed: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\bar_cache-df3d1134a42dd1be.exe exited with code 101 (justrust ran test binaries in parallel; JUSTRUST_TEST_PARALLEL=0 runs them one at a time)
+
+justrust: FAILED: 4 of 8 tests failed [your code] in 11.0s
+  time    startup 1.02s | compile 8.42s | gaps 0.90s | tests 0.55s | after 0.07s
+  idle    gaps: cargo 0.5s, shim 0.4s | startup: cargo 0.8s, shim 0.2s
+  units   2 compiled (2 local, 0 deps, 0 build scripts), 274 fresh, localcache 0 hit/2 miss. Rebuilt because: edited crates\hub-core\src\lib.rs (hub-core)
+  phases  compiler timings for 0/2 compiled units; missing phase data is not zero compiler work. `justrust show 20261203-215433087-18064` explains coverage
+          hub_core                           5.95s  cpu  11.6s      9 MB
+          bar_cache (test)                   2.47s  cpu   3.0s      9 MB
+  tests   4 passed, 4 failed, 0 ignored, 0 filtered out, 1 binary in 0.55s
+  cpu     181.0s total (sampled process lower bound), avg 16.5/peak 8.0 of 8 cores; others used 0.3 cores (1 other rustc)
+  memory  peak 764 MB build, 9 MB largest rustc, 2.3 GB free; stalls not measured (no PSI on this machine)
+  waste   none detected
+  more    `justrust log 20261203-215433087-18064` full output, `justrust show 20261203-215433087-18064` full profile
+exit=101

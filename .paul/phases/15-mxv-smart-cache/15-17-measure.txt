@@ -1,0 +1,34 @@
+15-17 Task 1: measure before change (2026-12-03, read from code at e628a84 plus the uncommitted tree)
+
+(a) source=fireant on /api/bars today
+- bars() has no fireant branch (routes/market.rs:369-447). BarsQuery::from_params maps any unknown
+  wire to Binance (hub-types market.rs:25-30), so source=fireant&symbol=FPT is parsed as a Binance
+  ticker. Intraday FPT bars seen in 15-14 came from the shared key bars:shared:{tf}:FPT, written by sync-dnse.
+- Not run against a live hub: the reading above is from code (inferred, not measured on the wire).
+
+(b) /api/instruments Redis cost per request (from code, market.rs:226-349)
+- Per synced feed (SYNCED_FEEDS: dnse-like sets for fireant, bybit, ...): 1 SMEMBERS on the set,
+  1 SMEMBERS per group key (bybit: 3), and 1 pipelined round trip of N HMGET (N = members).
+- Bybit plus FireAnt plus the others: at least 5 SMEMBERS and 2 pipelines per request, N in the thousands
+  (9,544 symbols:meta keys before the flush, STATE.md). INFO commandstats run: not done (no seeded scratch Redis yet).
+
+(c) Credential env var names (names only)
+- FireAnt: SYNC_FIREANT_ACCOUNTS (sync-fireant config.rs:88), format user:pass|user:pass.
+- DNSE: Account { key, secret } parsed by sync_dnse::config::parse_accounts(spec) (config.rs:34);
+  the env var name is read in sync-dnse main or config further down (to confirm in Task 3).
+
+(d) Origin signatures to wrap
+- deriv, bybit, binance: AppState.bars: BarsCache::get(&BarsQuery, Freshness) (bars_cache.rs:162);
+  it holds an in-memory LRU with TTL_NEWEST and a per-source budget. Calling with Freshness::Live
+  (or the HistoryFetch directly) bypasses reuse.
+- biquote: BiquoteClient::ohlc(symbol, tf, limit) (feeds/biquote.rs:142).
+- dnse: sync_dnse::client::fetch_ohlc(http, &Account, symbol, tf, market_type, from, to) (client.rs:69).
+  Resolutions: M1, M5, M15, M30, H1, D1. No H4 (client.rs resolution()).
+- fireant: FireAntApi::history_page(symbol, from_date, to_date, offset, limit) (fireant.rs:397),
+  DAILY ONLY (historical-quotes takes dates). No intraday endpoint in sync-fireant.
+- mxv: FireAnt::bars(code, from_date, to_date) (fireant.rs:276), historical-quotes with range=1: DAILY ONLY.
+
+Findings that change the plan
+- F10 measured. FireAnt and MXV origins serve D1 only. AC-5 "miss on every source reaches the origin"
+  cannot hold for fireant or mxv on M1..H4. Needs an owner answer (asked at APPLY Task 1).
+- F11 measured. DNSE has no H4 resolution; a dnse H4 miss has no origin either.
