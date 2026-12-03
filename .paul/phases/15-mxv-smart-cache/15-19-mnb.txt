@@ -12,3 +12,11 @@ restored: health 200
 PASS health back after 15s
 check exit 0
 redis-server on 16381: 
+
+UNIFY rerun (2026-12-03T17:10:31Z), run = mise run vtv:serve, retry = true
+PASS health back after 17s
+check exit 0
+serve --stop: stopped redis hub symbols
+Correction at UNIFY: the check counts 15 iterations of `sleep 1` plus a curl, not wall-clock seconds, so "PASS after 17s"
+is over the 15 s bound. Dev (Windows) recovery: 11 s, 15 s, 17 s -> AC-3 FAILS on dev; host 2.55 s and 4.59 s pass.
+The check now uses a wall-clock deadline (plan must_not_break, DEBT-106).

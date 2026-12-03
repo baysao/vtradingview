@@ -20,46 +20,25 @@ after v0.3.
 
 ## Current Position
 
-Milestone: v0.4 — REOPENED for phase 15 (11 + 12 + 13 + patch 14 complete)
-Phase: 14 (MT5 chart color schemes) — COMPLETE (14-01 + 14-02; 14-02 unified)
-Plan: 14-02 DEPLOYED — v0.3.13 (the two-level model + brand marks) is LIVE on
-vtradingview.com (2026-12-02); the superseded 14-01 surface is retired
-Status: the production host runs hub-server binary 0.3.13 (musl zigbuild,
-systemd pin repointed to http-vtv/0.3.13) and the static tree at
-/app/vtradingview/repo checked out at v0.3.13 (223294a) with a real
-SOURCE.txt offer. Public verification: health green, SOURCE names the rev,
-theme.js carries chartPreset, /brand/* 200, all pages 200, log clean.
-Deploy gotchas recorded in 14-DEPLOY-SUMMARY.md: mise 2026.11.13 skipped
-rename_exe (fixed by hand); host repo origin was the OLD public repo
-(repointed to baysao/vtradingview).
-Last activity: 2026-12-02 — Phase 15 (MXV on the smart cache) code committed (9cc1f58); SUMMARYs for 15-05..15-08 written from the committed code, with redis tests re-run against dev Redis. Live checkpoints still open (see Phase 15 status below). DEBT-067/068/069 discharged.
-Prior: 2026-12-02T16:00+07:00 — v0.3.13 deployed and verified live.
+Milestone: v0.4, reopened for phase 15
+Phase: 15 (MXV smart cache), IN PROGRESS: 15-17, 15-18, 15-19 unified 2026-12-04; 15-14 and 15-15 planned, not applied
+Plan: none open. Loop closed at 15-19 UNIFY.
+Status: production runs vtv 0.3.38 (sorted-set bar cache) on mise Redis 8.12.0, all under pitchfork with no
+systemd (D-055): /app/pitchfork.toml daemons app/caddy and app/vtradingview (`mise run vtv:serve` at 3229323);
+boot by cron @reboot (untested, DEBT-105).
+Last activity: 2026-12-04, UNIFY 15-18 and 15-19.
 
 Progress:
-- Milestone v0.4: [██████████] 100% (11 + 12 + 13 complete; 14 = patch)
-- Phase 14: [██████████] 100% COMPLETE (14-01 shipped/superseded + 14-02
-  corrective landed, gated, owner-approved, unified; DEBT-066 discharged)
-
-Phase 15 status (2026-12-02; code committed 9cc1f58, SUMMARYs for 15-05..08 unstaged):
-- Code: 15-01 through 15-08 applied and committed. Full hub-core + sync-fireant run with REDIS_TEST_URL set: 314 of 314 passing (earlier run). Plans 15-05..08 had no SUMMARY until 2026-12-02; now written.
-- Open checkpoints (owner, staging): 15-03 DNSE live in trading hours; 15-04 SHARED_CACHE_LIVE=1 on staging;
-  15-05 biquote, 15-06 binance, 15-07 bybit, 15-08 deriv staging runs, with measurement tables in
-  docs/*-sync.md (all "not run" today); 15-05 chart check before BIQUOTE_SYNC=1; 15-08 pool size.
-- Decided: mxv.cache field kept in the contract fixture; Bybit scope = all categories keyed by hub ticker;
-  Deriv with no list = all active symbols in the hub groups, refreshed hourly.
-- Open debt: DEBT-063 (FireAnt credentials; presence check passes on prod, row still waiting for owner to close).
-  DEBT-014, DEBT-064, DEBT-065 remain open from earlier phases.
+- Phase 15: 15-01..15-12, 15-17, 15-18, 15-19 have SUMMARYs; 15-13 dropped; 15-14, 15-15 open; 15-16 none.
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [14-02 UNIFIED: two-level theme model + brand
-                            marks landed and owner-approved; loop closed.
-                            Phase 14 complete: 14-01 superseded by 14-02.
-                            Next: the phase commit (transition), then
-                            Route B (next milestone / review / stop)]```
+  ✓        ✓        ✓     [15-19 UNIFIED (15-18 before it). Next: /paul:plan or /paul:apply for 15-14 / 15-15,
+                            or the owner's call on DEBT-099 (fireant and dnse symbol sets), DEBT-103, DEBT-106]
+```
 ## Session Continuity
 
 Last session: 2026-12-02 (14-02 applied end to end, checkpoint approved, UNIFY complete, transition)

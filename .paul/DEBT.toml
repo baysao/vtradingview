@@ -1147,3 +1147,13 @@ owner = "owner"
 trigger = "event:host-reboot"
 check = { type = "file_exists", path = ".paul/phases/15-mxv-smart-cache/15-19-boot-verified.txt" }
 status = "waiting"
+
+[[debt]]
+id = "DEBT-106"
+title = "15-19 AC-3 fails on dev (Windows): hub crash to health 200 takes 11 to 17 s wall clock against the 15 s bound (each group restart goes through cmd, mise, bash and PowerShell for redis). Host passes (2.55 s, 4.59 s). Owner decides: speed up the Windows path or set a dev bound."
+kind = "tech"
+origin = "15-19 UNIFY"
+owner = "owner"
+trigger = "phase:15"
+check = { type = "file_exists", path = ".paul/phases/15-mxv-smart-cache/15-19-dev-restart-decision.txt" }
+status = "waiting"

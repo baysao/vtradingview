@@ -1,7 +1,7 @@
 ---
 phase: 15-mxv-smart-cache
 plan: 18
-status: applied and deployed (0.3.38 on Redis 8.12.0)
+status: unified 2026-12-04 (deployed 0.3.38 on Redis 8.12.0)
 date: 2026-12-03
 type: Summary
 about: "vtradingview"
@@ -63,8 +63,21 @@ about: "vtradingview"
 - One parallel-run flake fixed: two tests in one binary both cleared XAUUSD.
 
 ## Debt
-- Waiting: DEBT-102 (deploy go and AC-11), DEBT-097 (stale review, A2 kept), DEBT-099, DEBT-100, DEBT-098.
+- Done: DEBT-102 (deployed 0.3.38, AC-11 passed), DEBT-096, DEBT-101.
+- Waiting: DEBT-097 (stale review, A2 kept), DEBT-098, DEBT-099 (fireant and dnse symbol sets empty), DEBT-100 (mxv D1 empty).
 - DEBT-084 (mixed D1 anchors) is more likely now that pages merge; named at approval, not fixed.
 
-## Next
-Owner go: commit, BGSAVE, delete the bars:shared LISTs, deploy 0.3.38, AC-11 into 15-18-live.txt. Then UNIFY 15-18.
+## Must Not Break
+| Sentence | Level | Red run | Green run |
+|---|---|---|---|
+| An incremental update must not duplicate or lose a bar | bounded | 15-18-mnb-red.txt: both plants exit 101 | 15-18-mnb.txt; UNIFY rerun 15-18-mnb-unify.raw: 13 passed, 0 failed |
+
+## Unify
+- Skill audit: SPECIAL-FLOWS rows are all UI (design and frontend); no task built or changed a page, so every row is n/a.
+- Deviation found live: the host ran apt Redis 6.0.16, not the 8.12.0 pin; owner moved Redis to mise 8.12.0 and chose an empty start (15-18-live.txt).
+
+## Reflect and RSI
+
+- reflect: skipped (reflect: none)
+- instruction edits proposed: none
+- rsi: skipped (reflect: none)
