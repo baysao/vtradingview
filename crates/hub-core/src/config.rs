@@ -118,9 +118,11 @@ pub fn symbol_map_parse(spec: Option<&str>) -> Result<Vec<(String, String)>, Con
         Some(spec) if !spec.trim().is_empty() => spec
             .split(',')
             .map(|pair| {
+                // Split at the LAST '=': a broker name may end in '=' (MT5 "XAUUSD="), written
+                // `XAUUSD==XAUUSD`; no canonical result contains '=' (15-17, DEBT-101).
                 let (pattern, result) =
                     pair.trim()
-                        .split_once('=')
+                        .rsplit_once('=')
                         .ok_or_else(|| ConfigError::Invalid {
                             key: "HUB_SYMBOL_MAP",
                             value: pair.to_string(),
@@ -708,6 +710,21 @@ mod symbol_map_tests {
         let rules = super::symbol_map_parse(Some("cryBTCUSD=BTCUSD, frx*=, *m="))
             .expect("documented examples parse");
         assert_eq!(rules.len(), 3);
+    }
+
+    #[test]
+    fn broker_name_ending_in_equals_keeps_the_canonical_result() {
+        // The host map holds 64 such entries; split at the first '=' made XAUUSD -> "=XAUUSD".
+        let rules = super::symbol_map_parse(Some("XAUUSD==XAUUSD, AU200==ASX200, XAUUSDm=XAUUSD"))
+            .expect("parses");
+        assert_eq!(rules[0], ("XAUUSD=".to_string(), "XAUUSD".to_string()));
+        assert_eq!(rules[1], ("AU200=".to_string(), "ASX200".to_string()));
+        assert_eq!(crate::apply_symbol_map(&rules, "XAUUSD"), "XAUUSD");
+        assert_eq!(crate::apply_symbol_map(&rules, "XAUUSD="), "XAUUSD");
+        assert_eq!(crate::apply_symbol_map(&rules, "AU200="), "ASX200");
+        assert_eq!(crate::apply_symbol_map(&rules, "XAUUSDm"), "XAUUSD");
+        let empty = super::symbol_map_parse(Some("frx*=")).expect("parses");
+        assert_eq!(empty[0], ("frx*".to_string(), String::new()));
     }
 
     #[test]
