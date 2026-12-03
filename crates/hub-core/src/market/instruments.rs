@@ -100,13 +100,6 @@ fn group_rank(group: &str) -> u32 {
     }
 }
 
-/// One mxv row for the instrument join: the mapping's {code, name} per chain
-/// (each alias code joins its base's instrument by sharing the base key).
-pub struct MxvInstrument {
-    pub code: String,
-    pub name: String,
-}
-
 /// One biquote row for the instrument join (13-01): the catalog's symbol and
 /// display name, with the picker group the catalog's `type` names.
 pub struct BiquoteInstrument {
@@ -118,13 +111,11 @@ pub struct BiquoteInstrument {
 pub use hub_types::market::deriv_symbol_base;
 
 /// Builds the response from the symbols in Python's order: Deriv, Bybit, Binance,
-/// then the mxv catalog (11-03: the picker reads /api/instruments, so a feed absent
-/// here is invisible no matter what /api/symbols carries).
+/// then biquote. MXV is removed: it has no instrument rows and no broker chip.
 pub fn build(
     deriv: &[SymbolEntry],
     bybit: &[SymbolEntry],
     binance: &[SymbolEntry],
-    mxv: &[MxvInstrument],
     biquote: &[BiquoteInstrument],
 ) -> InstrumentsResponse {
     struct Draft {
@@ -162,32 +153,6 @@ pub fn build(
             let name = s.name().replace("Remote MT5 - ", "");
             draft.inst.name = name.split(" (").next().unwrap_or("").to_string();
         }
-    }
-    // The mxv leg (11-03): each tradable code is its own instrument with one
-    // "mxv" broker; aliases carry their base's code in the name (as in /api/symbols).
-    for m in mxv {
-        map.entry(m.code.clone()).or_insert_with(|| Draft {
-            inst: Instrument {
-                key: m.code.clone(),
-                name: m.name.clone(),
-                group: "commodity".to_string(),
-                brokers: IndexMap::new(),
-                exchanges: Vec::new(),
-                kinds: Vec::new(),
-            },
-            ranks: IndexMap::new(),
-        });
-        let draft = map.get_mut(&m.code).expect("just inserted");
-        draft
-            .inst
-            .brokers
-            .entry("mxv".to_string())
-            .or_default()
-            .push(Variant {
-                ticker: m.code.clone(),
-                label: String::new(),
-            });
-        draft.ranks.entry("mxv".to_string()).or_default().push(0);
     }
     // The biquote leg (13-01): the catalog's names are the keys; one broker
     // variant each (the OHLC feed serves every symbol).
@@ -250,10 +215,6 @@ pub fn build(
     // per-instrument broker buttons both read this list. biquote (13-01) rides
     // after it: its symbols serve through /api/symbols (the mt5 pattern), so
     // the chip is the picker's only per-feed surface.
-    brokers.push(Broker {
-        id: "mxv".to_string(),
-        name: "MXV".to_string(),
-    });
     brokers.push(Broker {
         id: "biquote".to_string(),
         name: "Biquote".to_string(),

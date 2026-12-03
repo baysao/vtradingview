@@ -92,9 +92,6 @@ name = "bridge_routes"
 required-features = ["test-idp"]
 
 [[test]]
-name = "mxv_routes"
-required-features = ["test-idp"]
-[[test]]
 name = "biquote_routes"
 required-features = ["test-idp"]
 

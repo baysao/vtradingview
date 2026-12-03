@@ -458,19 +458,6 @@ impl AppState {
         )
     }
 
-    /// The mxv mount (11-02): REDIS_URL absent = `None`; set = connect or fail the boot.
-    async fn connect_mxv(
-        redis_url: &Option<String>,
-    ) -> Result<Option<feeds::mxv::MxvSource>, StartError> {
-        match redis_url {
-            None => Ok(None),
-            Some(url) => feeds::mxv::MxvSource::connect(url)
-                .await
-                .map(Some)
-                .map_err(|e| StartError::Mxv(e.to_string())),
-        }
-    }
-
     /// The biquote mount (13-01): the client is connectionless, so the only
     /// conditions are REDIS_URL being set (the rings are the read path) and
     /// BIQUOTE_ENABLED not opting out.
@@ -490,7 +477,8 @@ impl AppState {
     /// hosted mode opens and migrates the account database first, then builds the [`auth::Auth`]
     /// service with the production Idp and the wall clock.
     pub async fn start(cfg: Config) -> Result<AppState, StartError> {
-        let mxv = Self::connect_mxv(&cfg.redis_url).await?;
+        // MXV is removed from the hub: no feed is mounted, so it has no rows, no broker and no routes.
+        let mxv: Option<feeds::mxv::MxvSource> = None;
         let biquote = Self::connect_biquote(&cfg);
         // The bars layer (12-02): same REDIS_URL, same never-half-mount contract —
         // a set-but-unreachable Redis fails the boot like an unreachable mxv.
@@ -569,30 +557,6 @@ impl AppState {
         let sources = Arc::new(Sources::new(endpoints));
         let catalog = Catalog::new(cfg.http_port);
 
-        // The mxv instrument rows (11-03): the picker reads /api/instruments, so a
-        // feed absent there is invisible. Set once when the source is mounted —
-        // the mapping is pinned code, no refresh loop. Aliases join their base's
-        // instrument? No: each code is its own instrument (the picker selects a
-        // code, not a chain), with the base named in the alias's name.
-        if mxv.is_some() {
-            catalog.set_mxv(
-                sync_fireant::mxv::mapping::CHAIN_TABLE
-                    .iter()
-                    .flat_map(|c| {
-                        std::iter::once(market::instruments::MxvInstrument {
-                            code: c.code.to_string(),
-                            name: c.name.to_string(),
-                        })
-                        .chain(c.aliases.iter().map(|a| {
-                            market::instruments::MxvInstrument {
-                                code: a.to_string(),
-                                name: format!("{} ({})", c.name, c.code),
-                            }
-                        }))
-                    })
-                    .collect(),
-            );
-        }
         // The biquote instrument rows (13-01): the picker's search and the
         // broker chips read /api/instruments, so a feed absent there is
         // invisible. The catalog is pinned — set once, no refresh loop.
