@@ -579,11 +579,12 @@ window.addEventListener("message", (e) => {
   if (e.data.evt === "ind:ready") { onReady(e.data); return; }
   if (e.data.evt === "hud") { $("hud").textContent = e.data.text; return; }
   if (e.data.evt !== "market") return;
-  const { symbol, tf } = e.data; if (!symbol) return;
-  if (symbol === st.ticker && (!tf || tf === st.tf)) return;  // our own switch echoed back
+  const { symbol, tf, source } = e.data; if (!symbol) return;
+  if (symbol === st.ticker && (!tf || tf === st.tf) && (!source || source === st.broker)) return;  // our own switch echoed back
   const m = BY_TICKER.get(symbol);
   if (m) Object.assign(st, { key: m.key, broker: m.broker });
   else st.key = symbol;  // a symbol outside the instrument map: shown raw
+  if (source) st.broker = source;  // the chart fell back to this source after a failed switch (15-12)
   st.ticker = symbol; if (tf) st.tf = tf;
   save(); paint();
 });
