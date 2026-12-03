@@ -124,7 +124,7 @@ let loadGen = 0;
 async function load() {
   const my = ++loadGen;               // a newer switch cancels this one
   if (stop) { stop(); stop = null; }
-  const fresh = await LabFeed.history(sym, tf, null, 1000, srcOf(sym));
+  const fresh = await LabFeed.history(sym, tf, null, 1000, (srcOf(sym) || "binance"));
   if (my !== loadGen) return;         // user switched again while loading: drop stale data
   bars = fresh;
   paintAll();
@@ -143,14 +143,14 @@ async function load() {
     price.update(priceData(b));
     if (volS) volS.update({ time: b.time, value: b.volume, color: b.close >= b.open ? HubTheme.upVol : HubTheme.downVol });
     if (isNew || Date.now() - lastRepaint > 2000) { lastRepaint = Date.now(); if (isNew) paintAll(); }
-  }, srcOf(sym));
+  }, (srcOf(sym) || "binance"));
 }
 
 chart.timeScale().subscribeVisibleLogicalRangeChange(async (r) => {
   if (!r || r.from > 20 || loadingOlder || !bars.length) return;
   loadingOlder = true;
   try {
-    const older = await LabFeed.history(sym, tf, bars[0].time * 1000 - 1, 1000, srcOf(sym));
+    const older = await LabFeed.history(sym, tf, bars[0].time * 1000 - 1, 1000, (srcOf(sym) || "binance"));
     const fresh = older.filter((b) => b.time < bars[0].time);
     if (fresh.length) { bars = fresh.concat(bars); paintAll(); }
   } finally { loadingOlder = false; }

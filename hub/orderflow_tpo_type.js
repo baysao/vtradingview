@@ -76,6 +76,7 @@
       const key = t + "|" + tf, inc = !full && this.key === key && this.bars && this.bars.length;
       this.busy = true;
       try {   // first load 1000 blocks; after that only the last 6 (keeps the remote MT5 link light)
+        await (window.LabSymbolsReady || Promise.resolve());   // the symbol list decides the source; never a guess
         const r = await fetch(`/api/bars?symbol=${encodeURIComponent(t)}&tf=${tf}&limit=${inc ? 6 : 1000}&source=${F.feedOf(t)}`);
         const j = await r.json(); if (!Array.isArray(j)) throw new Error(j.error || "no bars");
         if (inc) { const m = new Map(this.bars.map((b) => [b.time, b])); j.forEach((b) => m.set(b.time, b)); this.bars = [...m.values()].sort((x, y) => x.time - y.time).slice(-1200); }

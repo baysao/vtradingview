@@ -28,7 +28,7 @@ window.LabFeed = (() => {
   window.labStats = stats;
 
   async function history(symbol, tf, toMs, limit = 1000, source) {
-    source = source || window.LabURLSource || window.srcOf(symbol);
+    source = source || window.LabURLSource || window.srcOf(symbol) || "binance";
     // A bridge symbol's bars come through its bridge (07-03): source=mt5 alone stays the
     // D-009 Off feed, the `bridge` id is what routes the query to the owner's bridge.
     const entry = (window.LabSymbols || []).find((x) => x.ticker === symbol);
@@ -52,7 +52,7 @@ window.LabFeed = (() => {
   // (DEBT-003). The stop() this returns cancels a pending retry, so switching symbol on a dead
   // feed never leaves a second socket fighting the new one.
   function live(symbol, tf, onBar, source) {
-    source = source || window.LabURLSource || window.srcOf(symbol);
+    source = source || window.LabURLSource || window.srcOf(symbol) || "binance";
     let ws = null;
     let stopped = false;
     let attempt = 0;      // retries since the last healthy minute
@@ -162,8 +162,7 @@ window.LabSymbols = (() => {
 // status 0), leaving the one-entry fallback — srcOf then mis-routes every non-binance
 // symbol to binance and the chart blanks. Load the list asynchronously and refresh in
 // place (same array, so every closure that captured LabSymbols sees the update).
-if (window.LabSymbols.length <= 1) {
-  fetch("/api/symbols").then((r) => r.json()).then((j) => {
+window.LabSymbolsReady = window.LabSymbols.length > 1 ? Promise.resolve() : fetch("/api/symbols").then((r) => r.json()).then((j) => {
     window.LabMT5Status = j.mt5; window.LabARMStatus = j.arm; window.LabWsPort = j.ws_port;
     const symbols = j.symbols || [];
     symbols.forEach((s) => {
@@ -174,8 +173,8 @@ if (window.LabSymbols.length <= 1) {
     window.LabSymbols.length = 0;
     window.LabSymbols.push(...symbols);
   }).catch(() => {});
-}
-window.srcOf = (t) => { const s = LabSymbols.find((x) => x.ticker === t); return s ? s.source : "binance"; };
+// No guess: an unknown ticker has no source until the list is in. Callers decide (chart: binance; order flow: refuse).
+window.srcOf = (t) => { const s = LabSymbols.find((x) => x.ticker === t); return s ? s.source : null; };
 window.LabDefaultSymbol = (LabSymbols.find((s) => s.ticker === "RMT_XAUUSD") || LabSymbols.find((s) => s.ticker === "frxXAUUSD") || LabSymbols.find((s) => /^XAUUSD/.test(s.ticker) && s.source === "mt5") || LabSymbols.find((s) => s.ticker === "BTCUSD")).ticker;
 
 // VTradingView: the shell opens a page as hub-frame with ?symbol=&tf=&embed=1, sends {cmd:"set"} to switch,
