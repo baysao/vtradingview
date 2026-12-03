@@ -191,6 +191,8 @@ window.LabDefaultTF = ["M1", "M5", "M15", "M30", "H1", "H4", "D1"].includes(LabP
 window.LabNotify = (symbol, tf) => { if (LabEmbedded) window.parent.postMessage({ evt: "market", symbol, tf }, location.origin); };
 window.addEventListener("message", (e) => {
   if (e.origin !== location.origin || !e.data || !window.labChart) return;
+  // The hub names the broker with each switch; without it the bars fall back to srcOf (binance).
+  if (e.data.cmd === "set" && e.data.source) window.LabURLSource = e.data.source;
   if (e.data.cmd === "set" && labChart.setMarket) labChart.setMarket(e.data.symbol, e.data.tf);
   if (e.data.cmd === "layout" && labChart.setLayout) labChart.setLayout(e.data.layout);
   if (e.data.cmd === "pine:add") {

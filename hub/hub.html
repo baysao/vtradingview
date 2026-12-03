@@ -438,7 +438,7 @@ function push() {
   const w = $("frame").contentWindow;
   cover(st.ticker);
   if (curLayout) { loadEngine(curLayout); return; }  // Vela only moves its active pane in place; reload to move every pane
-  if (w && w.labChart && w.labChart.setMarket) w.postMessage({ cmd: "set", symbol: st.ticker, tf: st.tf }, location.origin);
+  if (w && w.labChart && w.labChart.setMarket) w.postMessage({ cmd: "set", symbol: st.ticker, tf: st.tf, source: st.broker }, location.origin);
   else loadEngine();
 }
 function chooseInstrument(k) {
