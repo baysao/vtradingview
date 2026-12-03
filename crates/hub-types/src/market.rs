@@ -308,6 +308,12 @@ pub struct Instrument {
     pub name: String,
     pub group: String,
     pub brokers: IndexMap<String, Vec<Variant>>,
+    /// Exchanges across the broker variants, from the Redis meta hashes (15-10). Empty when none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exchanges: Vec<String>,
+    /// Kinds across the broker variants (stock, warrant, linear, spot, ...). Empty when none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub kinds: Vec<String>,
 }
 
 /// `GET /api/instruments`.
@@ -316,6 +322,18 @@ pub struct Instrument {
 pub struct InstrumentsResponse {
     pub brokers: Vec<Broker>,
     pub instruments: Vec<Instrument>,
+    /// Counts of instruments per group, exchange and broker (15-10). Absent on the static path.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub facets: Option<Facets>,
+}
+
+/// Instrument counts for the search bar's filter chips. Each count is the number of instruments.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Facets {
+    pub groups: std::collections::BTreeMap<String, usize>,
+    pub exchanges: std::collections::BTreeMap<String, usize>,
+    pub brokers: std::collections::BTreeMap<String, usize>,
 }
 
 /// Every API error body: `{"error": "<text>"}`.

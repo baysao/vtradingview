@@ -79,6 +79,22 @@
   #list div:hover, #list div.hi { background:var(--raised) }
   #list b { min-width:var(--col-w); font-family:var(--mono); font-weight:600 } #list span { color:var(--dim); overflow:hidden; text-overflow:ellipsis; flex:1 }
   #list i { font-style:normal; font-size:var(--fs-xs); color:var(--accent); font-family:var(--mono) }
+  .lb { position:relative; display:inline-block }
+  .lb-btn { font:var(--fs-sm) var(--mono); background:transparent; color:var(--text); border:var(--hair) solid var(--line); border-radius:var(--r-md); padding:var(--ctl-p) var(--gut); cursor:pointer }
+  .lb-btn:disabled { opacity:.5; cursor:default }
+  .lb-btn:focus-visible, .chip:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
+  .lb-list { position:absolute; top:100%; left:0; margin-top:var(--ctl-p); padding:0; list-style:none; min-inline-size:100%; background:var(--panel); border:var(--hair) solid var(--line); border-radius:var(--r-md); box-shadow:var(--shadow-1); z-index:11 }
+  .lb-list li { padding:var(--ctl-p) var(--gut); cursor:pointer; white-space:nowrap; font:var(--fs-sm) var(--mono); color:var(--text) }
+  .lb-list li:hover, .lb-list li:focus { background:var(--raised); outline:none }
+  .lb-list li[aria-selected="true"] { color:var(--accent) }
+  #list .sfilters { display:flex; flex-wrap:wrap; gap:var(--ctl-p); padding:var(--ctl-p) var(--gut); border-bottom:var(--hair) solid var(--line) }
+  .chip { font:var(--fs-xs) var(--mono); color:var(--dim); background:transparent; border:var(--hair) solid var(--line); border-radius:var(--r-md); padding:var(--ctl-p) var(--gut); cursor:pointer }
+  .chip:hover { background:var(--raised) }
+  .chip[aria-pressed="true"] { color:var(--accent); border-color:var(--accent) }
+  .chip:disabled { opacity:.5; cursor:default }
+  #list .state { display:block; padding:var(--ctl-p) var(--gut); color:var(--dim); font:var(--fs-sm) var(--mono) }
+  #list .foot { border-top:var(--hair) solid var(--line); font-size:var(--fs-xs) }
+  #list .row { display:flex; gap:var(--gut); align-items:baseline; padding:var(--ctl-p) var(--gut); cursor:pointer }
   #ticker { color:var(--dim); font:var(--fs-sm) var(--mono) }
   #stage { position:relative; grid-row:2; grid-column:1; min-width:0 }
   #frame { position:absolute; inset:0; width:100%; height:100%; border:0; display:block; background:var(--bg) }
@@ -294,10 +310,10 @@
   <h1 id="brand"><img data-hub-logo alt="VTradingView" src="brand/icon-light.png"></h1><span class="sep"></span>
   <div id="pick"><input id="q" spellcheck="false" autocomplete="off" placeholder="Search instrument"><div id="list" hidden></div></div>
   <div class="seg" id="brokers" title="Broker: same instrument, different price source"></div>
-  <select id="variant" title="Market type at this broker" hidden></select>
+  <div class="lb" id="variantWrap" hidden><button id="variant" type="button" class="lb-btn" aria-haspopup="listbox" aria-expanded="false" title="Market type at this broker"></button><ul id="variantList" class="lb-list" role="listbox" hidden></ul></div>
   <span id="ticker"></span><span class="sep"></span>
   <div class="seg" id="tfs"></div><span class="sep"></span>
-  <select id="layout" title="Chart layout (Vela)" aria-label="Chart layout"><option value="">1 chart</option><option value="2h">2 side by side</option><option value="2v">2 stacked</option><option value="4">4 charts</option><option value="8">8 charts</option></select>
+  <div class="lb" id="layoutWrap"><button id="layout" type="button" class="lb-btn" aria-haspopup="listbox" aria-expanded="false" title="Chart layout (Vela)"></button><ul id="layoutList" class="lb-list" role="listbox" hidden></ul></div>
   <span class="sep"></span>
   <div class="seg" id="engines" title="Chart engine"></div>
   </div>
@@ -314,6 +330,7 @@
 <footer id="status"><span id="lights"></span><button id="restart" title="Restart this chart. For Remote MT5: reconnects the SSH link and, if configured, restarts the bridge. Drawings on the chart are cleared.">Restart chart</button><span id="restartMsg"></span><span id="hud"></span><span id="clock"></span><span id="legal"><a href="privacy.html">Privacy</a> <a href="notices.html">Notices</a></span></footer>
 </div>
 <script src="pine_convert.js"></script><script src="pine_style.js"></script><script src="ind_core.js"></script><script src="ind_dialog.js"></script><script src="pine_editor.js"></script>
+<script src="search_logic.js"></script>
 <script>
 // VTradingView: one shell over every broker and every chart engine.
 // Broker switch keeps the instrument (gold stays gold); engine switch keeps instrument, broker and timeframe.
@@ -327,8 +344,48 @@ try { Object.assign(st, JSON.parse(localStorage.getItem("chartHub") || "{}")); }
 const save = () => { try { localStorage.setItem("chartHub", JSON.stringify(st)); } catch (_) {} };
 const inst = (k) => DATA.instruments.find((i) => i.key === k);
 
+let symbolsState = "loading";  // symbols load in init(); declared before init runs
+// Listbox (replaces the native selects, house rule): button trigger, keyboard parity, one value.
+const LAYOUT_ITEMS = [["", "1 chart"], ["2h", "2 side by side"], ["2v", "2 stacked"], ["4", "4 charts"], ["8", "8 charts"]].map(([value, label]) => ({ value, label }));
+function listbox(id) {
+  const btn = $(id), ul = $(id + "List"), wrap = $(id + "Wrap");
+  let items = [], value = "", onPick = () => {};
+  const close = () => { ul.hidden = true; btn.setAttribute("aria-expanded", "false"); };
+  const open = () => { ul.hidden = false; btn.setAttribute("aria-expanded", "true"); const cur = ul.querySelector('[aria-selected="true"]') || ul.firstElementChild; if (cur) cur.focus(); };
+  const render = () => {
+    ul.innerHTML = "";
+    items.forEach((o) => {
+      const li = document.createElement("li");
+      li.setAttribute("role", "option"); li.tabIndex = -1; li.dataset.value = o.value;
+      li.setAttribute("aria-selected", String(o.value === value)); li.textContent = o.label;
+      li.onmousedown = (e) => { e.preventDefault(); pickItem(o.value); };
+      ul.appendChild(li);
+    });
+    const hit = items.find((o) => o.value === value) || items[0];
+    btn.textContent = hit ? hit.label : "";
+  };
+  function pickItem(v) { value = v; render(); close(); btn.focus(); onPick(v); }
+  btn.onclick = () => (ul.hidden ? open() : close());
+  btn.onkeydown = (e) => { if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } else if (e.key === "Escape") close(); };
+  ul.onkeydown = (e) => {
+    const lis = [...ul.children], i = lis.indexOf(document.activeElement);
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if (lis.length) lis[(i + (e.key === "ArrowDown" ? 1 : lis.length - 1) + lis.length) % lis.length].focus(); }
+    else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if (i >= 0) pickItem(lis[i].dataset.value); }
+    else if (e.key === "Escape") { close(); btn.focus(); }
+  };
+  document.addEventListener("mousedown", (e) => { if (!wrap.contains(e.target)) close(); });
+  return {
+    set(list, current) { items = list; value = current; render(); },
+    show(on) { wrap.hidden = !on; },
+    enabled(on) { btn.disabled = !on; },
+    onPick(fn) { onPick = fn; },
+  };
+}
+const LB = { variant: listbox("variant"), layout: listbox("layout") };
+LB.layout.set(LAYOUT_ITEMS, "");
+
 async function init() {
-  DATA = await (await fetch("/api/instruments")).json();
+  try { DATA = await (await fetch("/api/instruments")).json(); symbolsState = "ready"; } catch (_) { symbolsState = "error"; }
   DATA.instruments.forEach((i) => Object.entries(i.brokers).forEach(([b, opts]) => opts.forEach((o) => BY_TICKER.set(o.ticker, { key: i.key, broker: b }))));
   if (!inst(st.key) || !inst(st.key).brokers[st.broker]) Object.assign(st, { key: "XAUUSD", broker: "deriv", ticker: "frxXAUUSD" });
   ENGINES.forEach(([id, n]) => $("engines").appendChild(btn(n, () => { st.engine = id; save(); paint(); loadEngine(); }, id)));
@@ -360,7 +417,7 @@ async function restartChart() {
 }
 function loadEngine() {
   cover(st.ticker);
-  $("layout").value = "";  // a freshly loaded engine starts with one chart
+  LB.layout.set(LAYOUT_ITEMS, "");  // a freshly loaded engine starts with one chart
   reapply = true; liveIds = {};
   $("frame").src = `${st.engine}.html?symbol=${encodeURIComponent(st.ticker)}&tf=${st.tf}&embed=1`;
 }
@@ -389,7 +446,7 @@ function paint() {
   const i = inst(st.key);
   if (document.activeElement !== $("q")) $("q").value = i ? `${i.key}  ${i.name}` : st.ticker;
   $("engines").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.id === st.engine));
-  $("layout").disabled = st.engine !== "vela"; if (st.engine !== "vela") $("layout").value = "";
+  LB.layout.enabled(st.engine === "vela"); if (st.engine !== "vela") LB.layout.set(LAYOUT_ITEMS, "");
   $("tfs").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.id === st.tf));
   $("brokers").querySelectorAll("button").forEach((b) => {
     const has = !!(i && i.brokers[b.dataset.id]), s = status[b.dataset.id];
@@ -398,39 +455,66 @@ function paint() {
     b.querySelector(".dot").className = "dot" + (s ? (s.ok ? " ok" : " bad") : "");
   });
   const opts = (i && i.brokers[st.broker]) || [];
-  const v = $("variant"); v.hidden = opts.length < 2; v.innerHTML = "";
-  opts.forEach((o) => v.add(new Option(o.label || o.ticker, o.ticker)));
-  v.value = st.ticker;
+  LB.variant.show(opts.length >= 2);
+  LB.variant.set(opts.map((o) => ({ value: o.ticker, label: o.label || o.ticker })), st.ticker);
   $("ticker").textContent = st.ticker;
 }
-$("variant").onchange = (e) => { st.ticker = e.target.value; push(); };
+LB.variant.onPick((v) => { st.ticker = v; push(); });
 
-// Instrument search
-let hits = [], hi = 0;
+// Instrument search (15-10): ranked matches, filter chips with counts, a count line, three states.
+let hits = [], hi = 0, filt = { groups: [], exchanges: [], brokers: [] };
+const GROUP_LABEL = { stock: "Stock", forex: "Forex", crypto: "Crypto", commodity: "Commodity", index: "Index", indices: "Index", future: "Future", "bybit-perp": "Perpetual", "bybit-spot": "Spot", "bybit-metal": "Metal" };
+function chip(text, count, on, fn) {
+  const b = document.createElement("button"); b.type = "button"; b.className = "chip";
+  b.setAttribute("aria-pressed", String(on)); b.disabled = !on && count === 0;
+  b.textContent = `${text} ${count}`; b.onmousedown = (e) => { e.preventDefault(); fn(); }; return b;
+}
+function toggleFilter(type, v) { const a = filt[type]; filt[type] = a.includes(v) ? a.filter((x) => x !== v) : [...a, v]; search(); }
+function stateLine(html) { const d = document.createElement("div"); d.className = "state"; d.innerHTML = html; return d; }
+function placeList() { const r = $("q").getBoundingClientRect(); $("list").style.left = r.left + "px"; }
 function search() {
-  const q = $("q").value.trim().toUpperCase(), words = q.split(/\s+/).filter(Boolean);
-  hits = DATA.instruments.filter((i) => words.every((w) => i.key.includes(w) || i.name.toUpperCase().includes(w))).slice(0, 150);
-  hi = 0; const L = $("list"); L.innerHTML = "";
+  const L = $("list"); L.hidden = false; L.innerHTML = ""; hits = []; hi = 0;
+  if (symbolsState === "loading") { L.appendChild(stateLine("Loading symbols")); return placeList(); }
+  if (symbolsState === "error") {
+    L.appendChild(stateLine('Symbols unavailable. <button type="button" class="chip" id="symRetry">Retry</button>'));
+    $("symRetry").onmousedown = (e) => { e.preventDefault(); location.reload(); };
+    return placeList();
+  }
+  const ranked = SearchLogic.rank(DATA.instruments, $("q").value);
+  const facets = SearchLogic.facetCounts(ranked);
+  const bar = document.createElement("div"); bar.className = "sfilters";
+  Object.keys(facets.groups).sort().forEach((g) => bar.appendChild(chip(GROUP_LABEL[g] || g, facets.groups[g], filt.groups.includes(g), () => toggleFilter("groups", g))));
+  Object.keys(facets.exchanges).sort().forEach((e) => bar.appendChild(chip(e, facets.exchanges[e], filt.exchanges.includes(e), () => toggleFilter("exchanges", e))));
+  Object.keys(facets.brokers).sort().forEach((b) => bar.appendChild(chip(SHORT[b] || b, facets.brokers[b], filt.brokers.includes(b), () => toggleFilter("brokers", b))));
+  L.appendChild(bar);
+  const rows = SearchLogic.applyFilters(ranked, filt);
+  if (!rows.length) {
+    L.appendChild(stateLine('No symbol matches. <button type="button" class="chip" id="symClear">Clear filters</button>'));
+    $("symClear").onmousedown = (e) => { e.preventDefault(); filt = { groups: [], exchanges: [], brokers: [] }; search(); };
+    return placeList();
+  }
+  hits = rows.slice(0, 150);
   hits.forEach((i, n) => {
-    const d = document.createElement("div"); if (n === 0) d.className = "hi";
+    const d = document.createElement("div"); d.className = "row" + (n === 0 ? " hi" : "");
     d.innerHTML = `<b></b><span></span><i></i>`;
     d.children[0].textContent = i.key; d.children[1].textContent = i.name;
-    d.children[2].textContent = Object.keys(i.brokers).map((b) => SHORT[b]).join(" ");
+    d.children[2].textContent = [(i.exchanges || []).join(" "), Object.keys(i.brokers).map((b) => SHORT[b] || b).join(" ")].filter(Boolean).join(" · ");
     d.onmousedown = (e) => { e.preventDefault(); pick(i.key); };
     L.appendChild(d);
   });
-  const r = $("q").getBoundingClientRect(); L.style.left = r.left + "px"; L.hidden = !hits.length;
+  const foot = stateLine(`showing ${hits.length} of ${rows.length}`); foot.classList.add("foot"); L.appendChild(foot);
+  placeList();
 }
 function pick(k) { $("list").hidden = true; $("q").blur(); chooseInstrument(k); }
 $("q").onfocus = () => { $("q").select(); $("q").value = ""; search(); };
 $("q").oninput = search;
 $("q").onblur = () => { $("list").hidden = true; paint(); };
 $("q").onkeydown = (e) => {
-  const rows = $("list").children;
+  const rows = $("list").querySelectorAll(".row");
   if (e.key === "ArrowDown" || e.key === "ArrowUp") {
     e.preventDefault(); if (!rows.length) return;
-    rows[hi].className = ""; hi = (hi + (e.key === "ArrowDown" ? 1 : rows.length - 1)) % rows.length;
-    rows[hi].className = "hi"; rows[hi].scrollIntoView({ block: "nearest" });
+    rows[hi].classList.remove("hi"); hi = (hi + (e.key === "ArrowDown" ? 1 : rows.length - 1)) % rows.length;
+    rows[hi].classList.add("hi"); rows[hi].scrollIntoView({ block: "nearest" });
   } else if (e.key === "Enter" && hits[hi]) pick(hits[hi].key);
   else if (e.key === "Escape") $("q").blur();
 };
@@ -496,7 +580,7 @@ function renderSettings() {
     sys.appendChild(b);
   });
   // Chart level = the canvas inside the frame: a button-triggered ARIA listbox (never
-  // a native <select>) offering `none` plus the four MT5 schemes, light first. Full
+  // a native select element) offering `none` plus the four MT5 schemes, light first. Full
   // keyboard parity: Enter/Space open, arrows + Home/End move, Enter/Space select,
   // Escape closes and refocuses the trigger.
   const sel = document.createElement("div"); sel.className = "psel"; pre.appendChild(sel);
@@ -582,7 +666,7 @@ document.querySelectorAll("#rail button").forEach((b) => (b.onclick = () => {
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("indDlg") && !$("indDlg").hidden) { closeIndDlg(); return; } if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); openIndDlg(); } });
 
 // Layout (Vela only): the engine rebuilds its grid on the current market.
-$("layout").onchange = (e) => { const w = $("frame").contentWindow; if (w) w.postMessage({ cmd: "layout", layout: e.target.value }, location.origin); };
+LB.layout.onPick((v) => { const w = $("frame").contentWindow; if (w) w.postMessage({ cmd: "layout", layout: v }, location.origin); });
 
 // UTC clock in the status bar (all market times in this project are UTC).
 setInterval(() => { $("clock").textContent = new Date().toISOString().slice(11, 19) + " UTC"; }, 1000);

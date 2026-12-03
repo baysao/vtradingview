@@ -213,8 +213,17 @@ const SYNCED_FEEDS: [SyncedFeed; 3] = [
     },
 ];
 
-/// The symbols of one synced feed with their instrument group, sorted. Empty when unreadable.
-async fn synced_items(layer: &crate::market::redis_bars::RedisBars, feed: &SyncedFeed) -> Vec<(String, String)> {
+/// One synced symbol on the search bar: its group, and the exchange and kind from its Redis meta
+/// hash (`symbols:meta:{src}:{SYM}`). A symbol with no meta hash gets empty exchange and kind.
+struct SyncedItem {
+    name: String,
+    group: String,
+    exchange: String,
+    kind: String,
+}
+
+/// The symbols of one synced feed, sorted by name. Empty when the set is unreadable.
+async fn synced_items(layer: &crate::market::redis_bars::RedisBars, feed: &SyncedFeed) -> Vec<SyncedItem> {
     let mut conn = layer.conn.clone();
     let members: Vec<String> = match redis::cmd("SMEMBERS").arg(feed.set).query_async(&mut conn).await {
         Ok(m) => m,
@@ -234,14 +243,32 @@ async fn synced_items(layer: &crate::market::redis_bars::RedisBars, feed: &Synce
             group_of.entry(m).or_insert(group);
         }
     }
-    let mut out: Vec<(String, String)> = members
+    // One pipelined round trip for every member's meta hash (exchange, kind).
+    let mut pipe = redis::pipe();
+    for m in &members {
+        pipe.cmd("HMGET")
+            .arg(format!("symbols:meta:{}:{}", feed.wire, m))
+            .arg("exchange")
+            .arg("kind");
+    }
+    let meta: Vec<(Option<String>, Option<String>)> = pipe
+        .query_async(&mut conn)
+        .await
+        .unwrap_or_else(|_| vec![(None, None); members.len()]);
+    let mut out: Vec<SyncedItem> = members
         .into_iter()
-        .map(|m| {
-            let g = group_of.get(&m).copied().unwrap_or(feed.default_group).to_string();
-            (m, g)
+        .zip(meta)
+        .map(|(m, (exchange, kind))| {
+            let group = group_of.get(&m).copied().unwrap_or(feed.default_group).to_string();
+            SyncedItem {
+                name: m,
+                group,
+                exchange: exchange.unwrap_or_default(),
+                kind: kind.unwrap_or_default(),
+            }
         })
         .collect();
-    out.sort();
+    out.sort_by(|a, b| a.name.cmp(&b.name));
     out
 }
 
@@ -277,17 +304,19 @@ pub async fn instruments(State(st): State<AppState>) -> Response {
         .map(|(i, x)| (x.key.clone(), i))
         .collect();
     for (feed, items) in feeds {
-        for (name, group) in items {
+        for item in items {
+            let name = item.name;
             let variant = Variant {
                 ticker: name.clone(),
                 label: String::new(),
             };
-            match index.get(&name) {
+            let i = match index.get(&name) {
                 Some(&i) => {
                     let list = resp.instruments[i].brokers.entry(feed.wire.to_string()).or_default();
                     if !list.iter().any(|v| v.ticker == name) {
                         list.push(variant);
                     }
+                    i
                 }
                 None => {
                     let mut brokers = IndexMap::new();
@@ -295,15 +324,42 @@ pub async fn instruments(State(st): State<AppState>) -> Response {
                     index.insert(name.clone(), resp.instruments.len());
                     resp.instruments.push(Instrument {
                         key: name.clone(),
-                        name,
-                        group,
+                        name: name.clone(),
+                        group: item.group.clone(),
                         brokers,
+                        exchanges: Vec::new(),
+                        kinds: Vec::new(),
                     });
+                    resp.instruments.len() - 1
                 }
+            };
+            let inst = &mut resp.instruments[i];
+            if !item.exchange.is_empty() && !inst.exchanges.contains(&item.exchange) {
+                inst.exchanges.push(item.exchange);
+            }
+            if !item.kind.is_empty() && !inst.kinds.contains(&item.kind) {
+                inst.kinds.push(item.kind);
             }
         }
     }
+    resp.facets = Some(facets_of(&resp.instruments));
     json_ok(&resp)
+}
+
+/// Counts instruments per group, per exchange and per broker. A symbol with two exchanges counts once
+/// under each; a symbol listed by two brokers counts once under each broker.
+fn facets_of(instruments: &[Instrument]) -> hub_types::market::Facets {
+    let mut f = hub_types::market::Facets::default();
+    for i in instruments {
+        *f.groups.entry(i.group.clone()).or_insert(0) += 1;
+        for e in &i.exchanges {
+            *f.exchanges.entry(e.clone()).or_insert(0) += 1;
+        }
+        for b in i.brokers.keys() {
+            *f.brokers.entry(b.clone()).or_insert(0) += 1;
+        }
+    }
+    f
 }
 
 /// A bare JSON array of bars, oldest first; any failure is 502 `{"error": ...}` (Python

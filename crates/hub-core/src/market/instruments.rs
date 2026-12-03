@@ -142,6 +142,8 @@ pub fn build(
                 name: String::new(),
                 group: s.group().as_str().to_string(),
                 brokers: IndexMap::new(),
+                exchanges: Vec::new(),
+                kinds: Vec::new(),
             },
             ranks: IndexMap::new(),
         });
@@ -170,6 +172,8 @@ pub fn build(
                 name: m.name.clone(),
                 group: "commodity".to_string(),
                 brokers: IndexMap::new(),
+                exchanges: Vec::new(),
+                kinds: Vec::new(),
             },
             ranks: IndexMap::new(),
         });
@@ -194,6 +198,8 @@ pub fn build(
                 name: m.name.clone(),
                 group: m.group.clone(),
                 brokers: IndexMap::new(),
+                exchanges: Vec::new(),
+                kinds: Vec::new(),
             },
             ranks: IndexMap::new(),
         });
@@ -255,6 +261,7 @@ pub fn build(
     InstrumentsResponse {
         brokers,
         instruments: out,
+        facets: None,
     }
 }
 
