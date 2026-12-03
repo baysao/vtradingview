@@ -415,6 +415,14 @@ async function restartChart() {
   } catch (e) { msg.textContent = "Chart server not answering: run start.bat (Windows) or start.sh"; }
   b.disabled = false; setTimeout(() => { msg.textContent = ""; }, 15000);
 }
+// The chart may not be ready to take a layout command the moment it reports "loaded", so resend until its selector matches.
+function restoreLayout(want, tries = 0) {
+  const lw = $("frame").contentWindow;
+  let at = null; try { at = lw && lw.document.getElementById("layout"); } catch (_) {}
+  if (!want || want !== curLayout || (at && at.value === want)) return;
+  if (lw) lw.postMessage({ cmd: "layout", layout: want }, location.origin);
+  if (tries < 10) setTimeout(() => restoreLayout(want, tries + 1), 500);
+}
 // Multi-pane layout survives a reload: curLayout is the layout in use, pendingLayout is restored on "loaded".
 let curLayout = "", pendingLayout = "";
 function loadEngine(keepLayout = "") {
@@ -532,7 +540,7 @@ window.addEventListener("message", (e) => {
     if (e.data.symbol !== pending) return;
     if (e.data.error) { $("coverText").textContent = `${pending}: ${e.data.error}. Trying again by itself; or press Restart chart below.`; retryLoad(); return; }
     pending = null; clearTimeout(coverTimer); clearTimeout(coverRetry); $("cover").hidden = true;
-    if (pendingLayout) { const lw = $("frame").contentWindow; if (lw) lw.postMessage({ cmd: "layout", layout: pendingLayout }, location.origin); pendingLayout = ""; }
+    if (pendingLayout) { restoreLayout(pendingLayout); pendingLayout = ""; }
     if (reapply) { reapply = false; reapplyAll(); for (const k in CAT) if (k.startsWith("vela:")) delete CAT[k]; indChanged(); }  // a fresh engine: put the saved indicators back
     return;
   }
