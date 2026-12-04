@@ -111,10 +111,13 @@ persistent resize and its per-capture width closes the popover. Every Task 3 ste
    plus the obscura 1280 captures. The menu fits the 390 viewport (rect right 329 of 390); the trigger
    is visible; live candles render in both themes.
 
-Observation (not a 15-22 defect): switching to KLineChart while on frxXAUUSD/deriv let the
-klinechart engine report BTCUSD/biquote and the hub adopted it (klinechart's own symbol fallback).
-The old three buttons ran the identical handler, so this predates 15-22; with BTCUSD/biquote all
-three engines keep the market. Candidate for a separate klinechart symbol-param check.
+Observation (environment artifact, not a 15-22 defect): switching to KLineChart while on
+frxXAUUSD/deriv let the engine report BTCUSD/biquote in the obscura headless context. Cause is the
+known 12-03 sync-XHR fallback (`hub/lab.js:195,217`): when the synchronous `/api/symbols` request
+returns status 0 (headless/cold), `LabSymbols` holds only the BTCUSD fallback, so the klinechart
+seed resolves to BTCUSD. A real browser's sync XHR succeeds and the deriv symbol loads. The old
+three buttons ran the identical handler, so nothing here is new to 15-22; with BTCUSD/biquote all
+three engines keep the market.
 
 Also `verify_chart_menu.mjs` 20/20 (pre-deploy local served page). Remaining for the owner: their
 saved indicators reappear on Vela, and the taste judgment against the tf/broker controls. DEBT-113

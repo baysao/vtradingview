@@ -23,7 +23,7 @@
     { "step": 6, "result": "PASS", "detail": "hosted checks above all green" }
   ],
   "functional_script": { "script": "scripts/verify_chart_menu.mjs", "result": "20/20 checks passed (pre-deploy local served page)" },
-  "observation": "Switching to KLineChart while on frxXAUUSD/deriv let the klinechart engine report BTCUSD/biquote and the hub adopted it (klinechart's own symbol fallback). This is pre-existing engine behaviour, not 15-22: the old three buttons ran the identical handler (st.engine=id; save(); paint(); loadEngine()). With BTCUSD/biquote all three engines keep the market. Not filed as a 15-22 defect; candidate for a separate klinechart symbol-param check.",
+  "observation": "Switching to KLineChart while on frxXAUUSD/deriv let the engine report BTCUSD/biquote in the obscura headless context. Cause is the known 12-03 sync-XHR fallback (hub/lab.js:195,217): a status-0 synchronous /api/symbols request leaves LabSymbols with only the BTCUSD fallback, so the klinechart seed resolves to BTCUSD. A real browser's sync XHR succeeds. Not a 15-22 defect (the old three buttons ran the identical handler); with BTCUSD/biquote all three engines keep the market.",
   "screenshots": [
     "15-22-mcp-light-1280.png",
     "15-22-mcp-light-390.png",
