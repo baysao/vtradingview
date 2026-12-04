@@ -1,9 +1,10 @@
 # 15-22 SUMMARY: chart-type dropdown (Vela default)
 
-**Status:** DEPLOYED 2026-12-04 (vtv 0.3.39 at 73a046a); Task 3 auto-verified on production by the
-agent. Owner's saved-indicator check and taste judgment remain (DEBT-113).
+**Status:** UNIFIED 2026-12-04 (deployed vtv 0.3.39 at 73a046a; Task 3 auto-verified on production).
+Owner's saved-indicator check and taste judgment remain (DEBT-113).
 **Plan:** `.paul/phases/15-mxv-smart-cache/15-22-PLAN.md`
 **Applied:** 2026-12-04
+**Unified:** 2026-12-04
 
 ## What shipped
 
@@ -119,7 +120,25 @@ Also `verify_chart_menu.mjs` 20/20 (pre-deploy local served page). Remaining for
 saved indicators reappear on Vela, and the taste judgment against the tf/broker controls. DEBT-113
 carries these; result to `15-22-owner-look.txt`.
 
+## Reflect and RSI
+
+- reflect: skipped (reflect: none)
+- instruction edits proposed: none
+- rsi: skipped (reflect: none)
+
+## UNIFY reconciliation (2026-12-04)
+
+- Plan vs actual: Tasks 1-2 applied exactly as planned; Task 3 was a blocking checkpoint that the
+  owner delegated to an agent browser pass (R-6). Deploy added (0.3.39), not in the plan's task list.
+- Must not break: re-run green `20/20` (exit 0) against the served page; red record
+  `15-22-mnb-red.txt` still shows 7 FAILs / `13/20` (case 1 Lightweight and KLineChart, case 4).
+- AC-6 gates: unchanged from APPLY (gate_all 8/8, axe 0 both themes, states 36 both, keyboard 17).
+- Judge rounds: off (`judge_rounds: 0`).
+- Debt: no row discharged; DEBT-113 (owner saved-indicators + taste) remains `waiting`.
+- Skill audit: phase 15 has no SPECIAL-FLOWS overrides; no gap.
+
 ## Next
 
-Task 3 is closed (auto-verified on production). UNIFY for 15-22 can run; the owner look (saved
-indicators + taste) is the only open item, carried by DEBT-113.
+Task 3 is closed (auto-verified on production). 15-22 is unified; the owner look (saved indicators +
+taste) is the only open item, carried by DEBT-113. 15-21's owner look (DEBT-108) and 16-01 hold
+separately.
