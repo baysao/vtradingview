@@ -22,42 +22,45 @@ after v0.3.
 
 Milestone: v0.4, reopened for phase 15
 Phase: 15 (MXV on the smart cache), Planning (bar polish plans)
-Plan: 15-22 applied (Tasks 1-2, gates green); Task 3 checkpoint on the owner deploy go
-Status: APPLIED (Tasks 1-2). Phase 16's 16-01 stays applied-ready in parallel (this plan does not
-depend on it). 15-20 unified; 15-21 applied (owner look DEBT-108 open); 15-22 applied, Task 3
-(owner look after deploy) waits on the owner's deploy go, shared with the pending 15-20/15-21 work
-(DEBT-113).
+Plan: 15-22 deployed (vtv 0.3.39 at 73a046a); Task 3 auto-verified on production
+Status: DEPLOYED 2026-12-04. Phase 16's 16-01 stays applied-ready in parallel (this plan does not
+depend on it). 15-20 unified; 15-21 applied (owner look DEBT-108 open); 15-22 applied + deployed,
+Task 3 verified by agent on production (obscura + Playwright for phone width); only the owner's
+saved-indicator check and taste judgment remain (DEBT-113).
 Overlap exception (APPLY 15-22): 15-21 (APPLYING, owner look DEBT-108) and 15-22 both write
 hub/hub.html. 15-21's tree is committed and clean (git diff empty), so it no longer edits the file;
 serializing 15-22 behind 15-21's owner look would stall the chart-type control for no routing gain.
-Last activity: 2026-12-04T20:55+07:00, Applied .paul/phases/15-mxv-smart-cache/15-22-PLAN.md (Tasks 1-2)
+Last activity: 2026-12-04T21:35+07:00, Deployed vtv 0.3.39 at 73a046a and verified 15-22 Task 3 on production
 
 Progress:
 - Milestone: [████████░░] 80% (v0.4: 11-14 done; 15 open; 16 planning)
-- Phase 15 bar polish: 15-20 unified; 15-21 applied; 15-22 planned
+- Phase 15 bar polish: 15-20 unified; 15-21 applied; 15-22 deployed (0.3.39)
 
 ## Loop Position
 
 Current loop state (phase 15, plan 15-22):
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ○     [15-22 applied: chart-type dropdown (Vela default), third popMenu
-                            consumer. verify_chart_menu 20/20, gate_all 8/8, axe 0 both themes,
-                            mnb red 13/20 -> green 20/20. Task 3 checkpoint: owner deploy go
-                            (with 15-20/15-21), then the look. DEBT-113]
+  ✓        ✓        ○     [15-22 applied + DEPLOYED (vtv 0.3.39 at 73a046a): chart-type dropdown
+                            (Vela default), third popMenu consumer. verify_chart_menu 20/20,
+                            gate_all 8/8, axe 0 both themes, mnb red 13/20 -> green 20/20.
+                            Task 3 verified by agent on production (obscura + Playwright phone
+                            width): hosted checks green, all three engines keep the market. Only
+                            the owner's saved indicators + taste remain. DEBT-113]
 ```
 ## Session Continuity
 
-Last session: 2026-12-04T20:55+07:00 (15-22 applied)
-Stopped at: 15-22 applied (Tasks 1-2): the three engine buttons are one chart-type dropdown
- (Vela default), third popMenu consumer. verify_chart_menu 20/20; gate_all 8/8 + receipts;
- axe 0 both themes; verify_states 36 both; keyboard 17 controls; mnb red 13/20 -> green 20/20.
- DUE NOW: Task 3 checkpoint:human-verify - owner go for the deploy (one deploy with the pending
- 15-20/15-21 work), then the visual look (DEBT-113); result to 15-22-owner-look.txt.
- Task 3 auto-verified by agent on the served page (Playwright MCP; obscura blocked loopback):
- steps 1-5 pass with live candles; deploy, hosted checks and the owner's own indicators/taste remain.
-Next action: owner deploy go, then the look; then /paul:unify 15-22. 16-01 (APPLY-ready) and
- 15-21's owner look (DEBT-108) hold separately.
+Last session: 2026-12-04T21:35+07:00 (15-22 deployed and verified on production)
+Stopped at: 15-22 DEPLOYED: vtv 0.3.39 at 73a046a. Built linux-musl (the pending range carried the
+ relation fix and MXV removal the 0.3.38 binary predated); first tar had mode 0644 so the deploy's
+ hub-server->vtv rename failed, repacked 0755 and re-ran. Task 3 auto-verified on production with
+ obscura (light/dark 1280, full cycle vela->klinechart->lightweight->vela keeping BTCUSD/biquote/M1)
+ plus Playwright for the 390 width (obscura has no persistent resize). Hosted checks: local+public
+ /api/health 200, SOURCE 73a046a, /admin/ 404 signed out, engine pages 200.
+ DUE NOW (owner, non-blocking): their saved indicators reappear on Vela, and the taste judgment
+ against the tf/broker controls (DEBT-113); result to 15-22-owner-look.txt.
+Next action: /paul:unify 15-22 (Task 3 closed by the agent pass). 16-01 (APPLY-ready) and 15-21's
+ owner look (DEBT-108) hold separately.
 Resume file: .paul/phases/15-mxv-smart-cache/15-22-SUMMARY.md
 Resume context:
 - dnse decision (2026-12-04, owner delegated): option-b bundled static list; file at

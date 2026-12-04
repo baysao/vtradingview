@@ -1209,6 +1209,16 @@ check = { type = "command", run = "node scripts/verify_tf_menu.mjs https://vtrad
 status = "waiting"
 
 [[debt]]
+id = "DEBT-113"
+title = "15-22 Task 3 owner look (deployed vtv 0.3.39 at 73a046a): the owner confirms their saved indicators reappear on Vela and judges the chart-type dropdown (Vela default, three rows, switch keeps instrument/broker/tf) against the 15-21 control family; result written to 15-22-owner-look.txt"
+kind = "uat"
+origin = "15-22 PLAN"
+owner = "owner"
+trigger = "event:15-22-deployed"
+check = { type = "file_exists", path = ".paul/phases/15-mxv-smart-cache/15-22-owner-look.txt" }
+status = "waiting"
+
+[[debt]]
 id = "DEBT-112"
 title = "Owner statement 2026-12-04: we do not have MXV. Decide what retiring the MXV source means: unmount source=mxv from /api/symbols and ws (unknown source already means Binance per D-009), delete crates/hub-core/src/feeds/mxv.rs, routes/market.rs bars_mxv and the sync-fireant CHAIN_TABLE surface, or both. Phase 16 symbol-catalog work is unaffected; this row tracks only the removal decision."
 kind = "decision"

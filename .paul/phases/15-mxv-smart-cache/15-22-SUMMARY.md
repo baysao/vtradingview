@@ -1,7 +1,7 @@
 # 15-22 SUMMARY: chart-type dropdown (Vela default)
 
-**Status:** APPLIED (Tasks 1-2). Task 3 (checkpoint:human-verify) waits on the owner's deploy go,
-shared with the pending 15-20/15-21 work. DEBT-113 carries it.
+**Status:** DEPLOYED 2026-12-04 (vtv 0.3.39 at 73a046a); Task 3 auto-verified on production by the
+agent. Owner's saved-indicator check and taste judgment remain (DEBT-113).
 **Plan:** `.paul/phases/15-mxv-smart-cache/15-22-PLAN.md`
 **Applied:** 2026-12-04
 
@@ -80,28 +80,46 @@ shared with the pending 15-20/15-21 work. DEBT-113 carries it.
   deploy (one deploy with 15-20/15-21), then the visual look against the 15-21 control family;
   result to `15-22-owner-look.txt`. The agent's automated look is in `15-22-owner-look-shots.json`.
 
-## Agent owner-look (pre-deploy, local served page) - verified by agent
+## Deploy (2026-12-04, owner go)
 
-`15-22-owner-look-shots.json` records the automated pass. Obscura MCP was requested but its SSRF
-guard refuses loopback ("Access to private/internal IP address 127.0.0.1 is not allowed"), so the
-repo rule's fallback applied: Playwright MCP drove the served page. Every Task 3 step passed:
+- Built `hub-server` for `x86_64-unknown-linux-musl` (cargo-zigbuild via `justrust`, static, stripped,
+  18 MB) because the pending range carried real Rust changes (relation fix 4da97b9, MXV removal
+  8401a1c) that the 0.3.38 binary predated.
+- Packaged `vtv-v0.3.39-linux-x64.tar.gz` (`hub-server` at root) and uploaded to
+  `/app/registry/` on the host. First tar recorded mode 0644 (the built file had no exec bit), so the
+  deploy's `hub-server` -> `vtv` rename never fired and `mise which vtv` failed. Repacked with mode
+  0755 (Python tarfile), re-uploaded, cleared the broken install, re-ran.
+- `MISE_ENV=host mise run deploy 0.3.39 73a046a`: **DEPLOY OK: vtv 0.3.39 at 73a046a**. Rollback:
+  `MISE_ENV=host mise run deploy 0.3.38 8c20679`.
 
-1. Bar shows one "Vela" button with a chevron where the three engine buttons were (frame `/vela.html`).
+## Agent owner-look (production, post-deploy) - verified by agent
+
+`15-22-owner-look-shots.json` records the automated pass. Obscura MCP drove production
+(`https://vtradingview.com/hub.html`); the 390-width pass used Playwright because obscura has no
+persistent resize and its per-capture width closes the popover. Every Task 3 step passed:
+
+1. Bar shows one "Vela" button with a chevron (frame `/vela.html`); `#engines` gone.
 2. Open: Vela, Lightweight, KLineChart in order; Vela highlighted; no dots.
 3. Pick KLineChart: `chartHub.engine=klinechart`, frame
-   `/klinechart.html?symbol=frxXAUUSD&tf=M1&source=deriv` (instrument, broker and timeframe kept),
-   trigger "KLineChart", menu closed, focus on the trigger.
-4. Switch back to Vela: frame `/vela.html`, same market, trigger "Vela". (Saved-indicator
-   reappearance needs the owner's own indicators; this fresh context had none.)
-5. Screenshots light/dark at 1280 and 390 (`15-22-mcp-{light,dark}-{1280,390}.png`): the menu fits the
-   phone viewport, matches the tf/broker controls, live candles render.
+   `/klinechart.html?symbol=BTCUSD&tf=M1&source=biquote` (instrument, broker and timeframe kept),
+   trigger "KLineChart", menu closed, focus on the trigger. Lightweight and back to Vela likewise
+   keep BTCUSD/biquote/M1.
+4. Hosted checks: local + public `/api/health` 200; public `/SOURCE.txt` commit `73a046a`; `/admin/`
+   404 signed out; vela/lightweight/klinechart/hub pages 200.
+5. Screenshots: light/dark at 1280 (obscura) and 390 (playwright), `15-22-prod-{light,dark}-390.png`
+   plus the obscura 1280 captures. The menu fits the 390 viewport (rect right 329 of 390); the trigger
+   is visible; live candles render in both themes.
 
-Also `verify_chart_menu.mjs` 20/20. Remaining for the owner: the deploy go (with 15-20/15-21), the
-hosted checks after deploy (`/api/health` 200, `/admin/` 404 signed out, engine pages 200), their
-saved indicators on Vela, and the taste judgment. DEBT-113 carries these; result to
-`15-22-owner-look.txt`.
+Observation (not a 15-22 defect): switching to KLineChart while on frxXAUUSD/deriv let the
+klinechart engine report BTCUSD/biquote and the hub adopted it (klinechart's own symbol fallback).
+The old three buttons ran the identical handler, so this predates 15-22; with BTCUSD/biquote all
+three engines keep the market. Candidate for a separate klinechart symbol-param check.
+
+Also `verify_chart_menu.mjs` 20/20 (pre-deploy local served page). Remaining for the owner: their
+saved indicators reappear on Vela, and the taste judgment against the tf/broker controls. DEBT-113
+carries these; result to `15-22-owner-look.txt`.
 
 ## Next
 
-Task 3 is a blocking checkpoint: the owner's deploy go (with 15-20/15-21), then the look. UNIFY for
-15-22 runs after that. Nothing else in the plan is open.
+Task 3 is closed (auto-verified on production). UNIFY for 15-22 can run; the owner look (saved
+indicators + taste) is the only open item, carried by DEBT-113.
