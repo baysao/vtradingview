@@ -478,8 +478,22 @@ function popMenu(trigger, panel, { onOpen, onClose } = {}) {
     panel.style.left = left + "px"; panel.style.top = top + "px";
   }
   const outside = (e) => { if (!panel.contains(e.target) && !trigger.contains(e.target)) close(false); };
-  function opened() { trigger.setAttribute("aria-expanded", "true"); placePop(); if (onOpen) onOpen(); }
-  function closed() { trigger.setAttribute("aria-expanded", "false"); if (onClose) onClose(); }
+  // Follow the trigger while open: re-place on any move, close when the trigger is no longer
+  // visible (scrolled or clipped away). A rAF loop covers every path the event handlers
+  // missed: a bar scroll without a clamp event, a layout shift with no scroll event (the
+  // starred chips render late and push the trigger sideways), and the late-loading account
+  // control narrowing #barScroll (the production case-6 FAIL).
+  let raf = 0;
+  function follow() {
+    if (!isOpen()) return;
+    const r = trigger.getBoundingClientRect();
+    if (!at || Math.abs(r.left - at.x) > 1 || Math.abs(r.top - at.y) > 1) placePop();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    if (hit && (trigger === hit || trigger.contains(hit))) raf = requestAnimationFrame(follow);
+    else close(false);
+  }
+  function opened() { trigger.setAttribute("aria-expanded", "true"); placePop(); raf = requestAnimationFrame(follow); if (onOpen) onOpen(); }
+  function closed() { cancelAnimationFrame(raf); trigger.setAttribute("aria-expanded", "false"); if (onClose) onClose(); }
   function open() {
     if (isOpen()) return;
     if (HAS_POPOVER) panel.showPopover();   // the toggle event below runs opened()
@@ -493,27 +507,7 @@ function popMenu(trigger, panel, { onOpen, onClose } = {}) {
   }
   if (HAS_POPOVER) panel.addEventListener("toggle", (e) => (e.newState === "open" ? opened() : closed()));
   else panel.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); close(); } });
-  // Close when the bar or the page scrolled the trigger away from where the panel was placed.
-  // A scroll that leaves the trigger in place (one that settles just after the tap, or the
-  // panel's own list) keeps it open: on a phone the bar's scroll event can land after the tap.
-  addEventListener("scroll", (e) => {
-    if (!isOpen() || panel.contains(e.target) || !at) return;
-    const r = trigger.getBoundingClientRect();
-    if (Math.abs(r.left - at.x) > 1 || Math.abs(r.top - at.y) > 1) close(false);
-  }, true);
   addEventListener("resize", () => { if (isOpen()) close(false); });
-  // A layout change is not a scroll: when the trigger's scroll box resizes (the account control
-  // loads late and narrows #barScroll on a phone), re-place the panel if the trigger is still in
-  // view, and close it if the trigger was pushed out of view.
-  let box = trigger.parentElement;
-  while (box && box !== document.body && !/(auto|scroll|hidden)/.test(getComputedStyle(box).overflowX)) box = box.parentElement;
-  if (box && typeof ResizeObserver === "function") {
-    new ResizeObserver(() => {
-      if (!isOpen()) return;
-      const r = trigger.getBoundingClientRect(), b = box.getBoundingClientRect();
-      if (r.left >= b.left - 1 && r.right <= b.right + 1) placePop(); else close(false);
-    }).observe(box);
-  }
   return { open, close, isOpen, placePop };
 }
 

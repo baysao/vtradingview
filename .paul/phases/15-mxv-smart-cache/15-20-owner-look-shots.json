@@ -1,7 +1,7 @@
 {
-  "base": "https://vtradingview.com",
-  "at": "2026-12-04T05:12:23.456Z",
-  "passed": 27,
+  "base": "http://127.0.0.1:8770",
+  "at": "2026-12-04T08:16:11.699Z",
+  "passed": 28,
   "total": 28,
   "results": [
     {
@@ -44,7 +44,7 @@
       "step": 3,
       "name": "button reads 15m and chart tf is M15",
       "ok": true,
-      "detail": "{\"src\":\"M15\",\"saved\":\"M15\"}"
+      "detail": "{\"src\":\"M1\",\"saved\":\"M15\"}"
     },
     {
       "step": 4,
@@ -79,98 +79,98 @@
     {
       "step": 6,
       "name": "light 1280px: menu opened during page load stays on its trigger or closes",
-      "ok": false,
-      "detail": "{\"open\":true,\"visible\":true,\"ok\":false,\"trig\":789,\"menuL\":330}"
+      "ok": true,
+      "detail": "{\"open\":true,\"visible\":true,\"ok\":true,\"trig\":454,\"menuL\":454}"
     },
     {
       "step": 6,
       "name": "light 1280px: menu still open after the tap",
       "ok": true,
-      "detail": "{\"open\":true,\"l\":789.46875,\"t\":36.5,\"r\":969.46875,\"b\":306.5,\"w\":180,\"vw\":1280,\"vh\":800}"
+      "detail": "{\"open\":true,\"l\":454.4375,\"t\":36.5,\"r\":634.4375,\"b\":306.5,\"w\":180,\"vw\":1280,\"vh\":800}"
     },
     {
       "step": 6,
       "name": "light 1280px: trigger visible and panel under it",
       "ok": true,
-      "detail": "{\"open\":true,\"visible\":true,\"ok\":true,\"trig\":789,\"menuL\":789}"
+      "detail": "{\"open\":true,\"visible\":true,\"ok\":true,\"trig\":454,\"menuL\":454}"
     },
     {
       "step": 6,
       "name": "light 1280px: menu inside the viewport",
       "ok": true,
-      "detail": "{\"open\":true,\"l\":789.46875,\"t\":36.5,\"r\":969.46875,\"b\":306.5,\"w\":180,\"vw\":1280,\"vh\":800}"
+      "detail": "{\"open\":true,\"l\":454.4375,\"t\":36.5,\"r\":634.4375,\"b\":306.5,\"w\":180,\"vw\":1280,\"vh\":800}"
     },
     {
       "step": 6,
       "name": "light 390px: menu opened during page load stays on its trigger or closes",
       "ok": true,
-      "detail": "{\"open\":true,\"visible\":true,\"ok\":true,\"trig\":85,\"menuL\":85}"
+      "detail": "{\"open\":true,\"visible\":true,\"ok\":true,\"trig\":160,\"menuL\":160}"
     },
     {
       "step": 6,
       "name": "light 390px: menu still open after the tap",
       "ok": true,
-      "detail": "{\"open\":true,\"l\":85.46875,\"t\":36.5,\"r\":265.46875,\"b\":306.5,\"w\":180,\"vw\":390,\"vh\":844}"
+      "detail": "{\"open\":true,\"l\":160.4375,\"t\":36.5,\"r\":340.4375,\"b\":306.5,\"w\":180,\"vw\":390,\"vh\":844}"
     },
     {
       "step": 6,
       "name": "light 390px: trigger visible and panel under it",
       "ok": true,
-      "detail": "{\"open\":true,\"visible\":true,\"ok\":true,\"trig\":85,\"menuL\":85}"
+      "detail": "{\"open\":true,\"visible\":true,\"ok\":true,\"trig\":160,\"menuL\":160}"
     },
     {
       "step": 6,
       "name": "light 390px: menu inside the viewport",
       "ok": true,
-      "detail": "{\"open\":true,\"l\":85.46875,\"t\":36.5,\"r\":265.46875,\"b\":306.5,\"w\":180,\"vw\":390,\"vh\":844}"
+      "detail": "{\"open\":true,\"l\":160.4375,\"t\":36.5,\"r\":340.4375,\"b\":306.5,\"w\":180,\"vw\":390,\"vh\":844}"
     },
     {
       "step": 6,
       "name": "graphite 1280px: menu opened during page load stays on its trigger or closes",
       "ok": true,
-      "detail": "{\"open\":true,\"visible\":true,\"ok\":true,\"trig\":789,\"menuL\":789}"
+      "detail": "{\"open\":true,\"visible\":true,\"ok\":true,\"trig\":454,\"menuL\":454}"
     },
     {
       "step": 6,
       "name": "graphite 1280px: menu still open after the tap",
       "ok": true,
-      "detail": "{\"open\":true,\"l\":789.46875,\"t\":36.5,\"r\":969.46875,\"b\":306.5,\"w\":180,\"vw\":1280,\"vh\":800}"
+      "detail": "{\"open\":true,\"l\":454.4375,\"t\":36.5,\"r\":634.4375,\"b\":306.5,\"w\":180,\"vw\":1280,\"vh\":800}"
     },
     {
       "step": 6,
       "name": "graphite 1280px: trigger visible and panel under it",
       "ok": true,
-      "detail": "{\"open\":true,\"visible\":true,\"ok\":true,\"trig\":789,\"menuL\":789}"
+      "detail": "{\"open\":true,\"visible\":true,\"ok\":true,\"trig\":454,\"menuL\":454}"
     },
     {
       "step": 6,
       "name": "graphite 1280px: menu inside the viewport",
       "ok": true,
-      "detail": "{\"open\":true,\"l\":789.46875,\"t\":36.5,\"r\":969.46875,\"b\":306.5,\"w\":180,\"vw\":1280,\"vh\":800}"
+      "detail": "{\"open\":true,\"l\":454.4375,\"t\":36.5,\"r\":634.4375,\"b\":306.5,\"w\":180,\"vw\":1280,\"vh\":800}"
     },
     {
       "step": 6,
       "name": "graphite 390px: menu opened during page load stays on its trigger or closes",
       "ok": true,
-      "detail": "{\"open\":true,\"visible\":true,\"ok\":true,\"trig\":163,\"menuL\":163}"
+      "detail": "{\"open\":true,\"visible\":true,\"ok\":true,\"trig\":160,\"menuL\":160}"
     },
     {
       "step": 6,
       "name": "graphite 390px: menu still open after the tap",
       "ok": true,
-      "detail": "{\"open\":true,\"l\":163.46875,\"t\":36.5,\"r\":343.46875,\"b\":306.5,\"w\":180,\"vw\":390,\"vh\":844}"
+      "detail": "{\"open\":true,\"l\":160.4375,\"t\":36.5,\"r\":340.4375,\"b\":306.5,\"w\":180,\"vw\":390,\"vh\":844}"
     },
     {
       "step": 6,
       "name": "graphite 390px: trigger visible and panel under it",
       "ok": true,
-      "detail": "{\"open\":true,\"visible\":true,\"ok\":true,\"trig\":163,\"menuL\":163}"
+      "detail": "{\"open\":true,\"visible\":true,\"ok\":true,\"trig\":160,\"menuL\":160}"
     },
     {
       "step": 6,
       "name": "graphite 390px: menu inside the viewport",
       "ok": true,
-      "detail": "{\"open\":true,\"l\":163.46875,\"t\":36.5,\"r\":343.46875,\"b\":306.5,\"w\":180,\"vw\":390,\"vh\":844}"
+      "detail": "{\"open\":true,\"l\":160.4375,\"t\":36.5,\"r\":340.4375,\"b\":306.5,\"w\":180,\"vw\":390,\"vh\":844}"
     }
   ]
 }
