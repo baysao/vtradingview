@@ -126,10 +126,6 @@ pub struct CacheMetricsInner {
     pub hits: std::sync::atomic::AtomicU64,
     pub misses: std::sync::atomic::AtomicU64,
     pub stale_served: std::sync::atomic::AtomicU64,
-    /// MXV's own counters (15-01): the shared ones above mix every source.
-    pub mxv_hits: std::sync::atomic::AtomicU64,
-    pub mxv_misses: std::sync::atomic::AtomicU64,
-    pub mxv_stale_served: std::sync::atomic::AtomicU64,
 }
 
 pub type CacheMetrics = std::sync::Arc<CacheMetricsInner>;
@@ -161,9 +157,6 @@ pub struct AppState {
     pub bridge_pollers: feeds::bridge::BridgePollers,
     /// The biquote poller registry (13-01): one 5 s poller per (symbol, tf) want.
     pub biquote_pollers: feeds::biquote::BiquotePollers,
-    /// The MXV commodity source (11-02): present only when REDIS_URL is set; reads what
-    /// sync-fireant writes (docs/commodity-sync.md). The hub never calls FireAnt.
-    pub mxv: Option<feeds::mxv::MxvSource>,
     /// The smart tick cache's Redis layer (12-02): present only when REDIS_URL is
     /// set; /api/bars and ws history read it first, upstream on miss.
     pub redis_bars: Option<market::redis_bars::RedisBars>,
@@ -195,9 +188,6 @@ pub enum StartError {
     Config(ConfigError),
     /// The database could not be opened or migrated.
     Db(db::DbError),
-    /// REDIS_URL is set but Redis did not answer (11-02): an operator-visible mount
-    /// failure, never a half-mounted source.
-    Mxv(String),
     /// Same contract for the bars layer (12-02).
     RedisBars(String),
 }
@@ -207,9 +197,6 @@ impl fmt::Display for StartError {
         match self {
             StartError::Config(e) => write!(f, "{e}"),
             StartError::Db(e) => write!(f, "{e}"),
-            StartError::Mxv(e) => {
-                write!(f, "mxv: REDIS_URL is set but Redis did not answer: {e}")
-            }
             StartError::RedisBars(e) => {
                 write!(
                     f,
@@ -225,7 +212,7 @@ impl std::error::Error for StartError {
         match self {
             StartError::Config(e) => Some(e),
             StartError::Db(e) => Some(e),
-            StartError::Mxv(_) | StartError::RedisBars(_) => None,
+            StartError::RedisBars(_) => None,
         }
     }
 }
@@ -365,13 +352,10 @@ impl AppState {
         }
         let dir = cfg.log_dir.clone();
         // `build` is the sync local constructor (tests): no async context for a Redis
-        // connect, and test configs carry no REDIS_URL — the mxv suites drive
-        // `connect_mxv` directly against a fake server.
         Ok(AppState::assemble(
             cfg,
             Endpoints::default(),
             Some(&dir),
-            None,
             None,
             CacheWiring {
                 redis_bars: None,
@@ -385,36 +369,11 @@ impl AppState {
     /// Local mode with the providers pointed at `endpoints` (tests use fakes).
     /// The log stays in memory here (no `hub.log`), so tests never write files.
     pub fn build_with(cfg: Config, endpoints: Endpoints) -> AppState {
-        // Tests never mount mxv (no async context, no Redis fixture needed); the mxv
-        // suites call `connect_mxv` directly against a fake server.
         AppState::assemble(
             cfg,
             endpoints,
             None,
             None,
-            None,
-            CacheWiring {
-                redis_bars: None,
-                cache_metrics: Arc::new(CacheMetricsInner::default()),
-                mt_pool: sqlx::PgPool::connect_lazy_with(sqlx::postgres::PgConnectOptions::new()),
-                biquote: None,
-            },
-        )
-    }
-
-    /// Local mode with an explicit mxv source (the 11-02 suites: a connected
-    /// MxvSource over a loopback Redis, or None for the unmounted negative cases).
-    pub fn build_with_mxv(
-        cfg: Config,
-        endpoints: Endpoints,
-        mxv: Option<feeds::mxv::MxvSource>,
-    ) -> AppState {
-        AppState::assemble(
-            cfg,
-            endpoints,
-            None,
-            None,
-            mxv,
             CacheWiring {
                 redis_bars: None,
                 cache_metrics: Arc::new(CacheMetricsInner::default()),
@@ -436,7 +395,6 @@ impl AppState {
         AppState::assemble(
             cfg,
             endpoints,
-            None,
             None,
             None,
             CacheWiring {
@@ -490,11 +448,9 @@ impl AppState {
     /// hosted mode opens and migrates the account database first, then builds the [`auth::Auth`]
     /// service with the production Idp and the wall clock.
     pub async fn start(cfg: Config) -> Result<AppState, StartError> {
-        // MXV is removed from the hub: no feed is mounted, so it has no rows, no broker and no routes.
-        let mxv: Option<feeds::mxv::MxvSource> = None;
         let biquote = Self::connect_biquote(&cfg);
         // The bars layer (12-02): same REDIS_URL, same never-half-mount contract —
-        // a set-but-unreachable Redis fails the boot like an unreachable mxv.
+        // a set-but-unreachable Redis fails the boot.
         let redis_bars = match &cfg.redis_url {
             None => None,
             Some(url) => Some(
@@ -510,7 +466,6 @@ impl AppState {
                 Endpoints::default(),
                 Some(&dir),
                 None,
-                mxv,
                 CacheWiring {
                     redis_bars,
                     cache_metrics: Arc::new(CacheMetricsInner::default()),
@@ -544,7 +499,6 @@ impl AppState {
             Endpoints::default(),
             Some(&dir),
             Some(auth),
-            mxv,
             CacheWiring {
                 redis_bars,
                 cache_metrics: Arc::new(CacheMetricsInner::default()),
@@ -564,7 +518,6 @@ impl AppState {
         endpoints: Endpoints,
         log_dir: Option<&std::path::Path>,
         auth: Option<auth::Auth>,
-        mxv: Option<feeds::mxv::MxvSource>,
         #[allow(clippy::too_many_arguments)] cache: CacheWiring,
     ) -> AppState {
         let sources = Arc::new(Sources::new(endpoints));
@@ -654,7 +607,6 @@ impl AppState {
             bridges,
             bridge_pollers: Default::default(),
             biquote_pollers: Default::default(),
-            mxv,
             bar_cache: cache
                 .redis_bars
                 .as_ref()

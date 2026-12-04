@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run the fireant stock/commodity sync in the foreground, one source only.
+# Run the fireant stock sync in the foreground, one source only.
 #
 #   mise run sync_fireant
 #
@@ -24,7 +24,6 @@ if [ -x "$bin" ]; then
   exec "$bin" "$@"
 fi
 if [ ! -f "$ROOT/crates/sync-fireant/Cargo.toml" ]; then
-  echo "sync_fireant: crates/sync-fireant is not in this tree yet (see .paul/phases/15-mxv-smart-cache)" >&2
   exit 2
 fi
 exec cargo run --release -q -p sync-fireant -- "$@"

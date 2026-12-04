@@ -215,7 +215,7 @@ for (const w of [1280, 360]) {
   const inside = m.l >= 0 && m.t >= 0 && m.r <= m.vw && m.b <= m.vh;
   check(`AC-1.4 ${w}px: panel inside the viewport`, inside, JSON.stringify(m));
   check(`AC-1.4 ${w}px: panel extends past the bar (not clipped)`, m.b > m.barBottom + 20, `bottom=${m.b} bar=${m.barBottom}`);
-  await page.screenshot({ path: `.paul/phases/15-mxv-smart-cache/15-20-tfmenu-${w}.png` });
+  await page.screenshot({ path: `.paul/runs/tfmenu-${w}.png` });
   await page.keyboard.press("Escape");
 }
 

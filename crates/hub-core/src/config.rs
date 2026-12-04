@@ -170,8 +170,6 @@ pub struct Config {
     pub rustrak_dsn_bridge: Option<Secret>,
     /// `RUSTRAK_ENVIRONMENT`: the environment name every service's Rustrak events carry.
     pub rustrak_environment: Option<String>,
-    /// `REDIS_URL` (11-02): present = the mxv commodity source mounts; absent = no mxv
-    /// symbols, no mxv subscribe, no mxv bars. Not a secret (a loopback address).
     pub redis_url: Option<String>,
     /// The biquote feed (13-01, `BIQUOTE_ENABLED`): mounted when REDIS_URL is
     /// set unless this is `0`/`false` (default on).
@@ -339,8 +337,6 @@ impl Config {
         // route is hosted-only but the fields belong to the process, not to a mode.
         let rustrak_dsn_bridge = get("RUSTRAK_DSN_MT5_BRIDGE").map(|v| Secret::new(v.trim()));
         let rustrak_environment = get("RUSTRAK_ENVIRONMENT").map(|v| v.trim().to_string());
-        // The MXV commodity source (11-02): REDIS_URL present = the source mounts (the hub
-        // reads what sync-fireant writes, docs/commodity-sync.md); absent = no mxv anywhere.
         let redis_url = get("REDIS_URL").map(|v| v.trim().to_string());
         // The biquote feed (13-01): mounted when REDIS_URL is set (its rings are the read
         // path); BIQUOTE_ENABLED=0 opts the operator out.

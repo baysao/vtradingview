@@ -76,7 +76,7 @@ pub struct Config {
     pub accounts: Vec<Account>,
     /// Seconds between poll cycles (default 10).
     pub poll_interval_secs: u64,
-    /// e.g. redis://127.0.0.1:6379 — absent means the hub sees no mxv source.
+    /// e.g. redis://127.0.0.1:6379 — the stock job writes its shared rings here.
     pub redis_url: String,
     pub rustrak_dsn: Option<String>,
     pub rustrak_environment: Option<String>,

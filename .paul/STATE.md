@@ -44,10 +44,12 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ```
 ## Session Continuity
 
-Last session: 2026-12-04T08:10+07:00
-Stopped at: Plan 16-01 approved to proceed; Task 2's dnse decision ANSWERED by owner
- delegation -> option-b (bundled static list), recorded in the plan. No blocking
- checkpoints remain before APPLY.
+Last session: 2026-12-04T10:07+07:00
+Stopped at: DEBT-112 executed (full MXV delete) while 16-01 still waits for APPLY.
+ Plan 16-01 unchanged: Task 2's dnse decision ANSWERED (option-b bundled static list);
+ the .env DNSE credentials are verified live (200 + 30 FPT M1 bars via
+ `justrust run -p sync-dnse --example probe_signed`, 3000671/3237cea). Nothing blocks
+ APPLY.
 Next action: /paul:apply .paul/phases/16-hub-symbol-catalog/16-01-PLAN.md. Phase 15
 holds separately: DEBT-107 (15-20 owner look) and 15-21.
 Resume file: .paul/phases/16-hub-symbol-catalog/16-01-PLAN.md
@@ -56,7 +58,9 @@ Resume context:
   crates/hub-core/src/feeds/dnse_catalog.json, seeded from sync-dnse's 2,133-name
   catalog minus non-stocks; upgrade path = signed /instruments fetcher later.
 - Owner scope calls this session: all sources' symbols collected by the hub; MXV out
-  (DEBT-112 filed: removal decision open, phase:16 trigger)
+ (DEBT-112 CLOSED 2026-12-04: full delete executed; decision file
+ .paul/phases/16-hub-symbol-catalog/16-mxv-removal-decision.txt; sync-fireant keeps
+ the stock job, hub keeps D-009 unknown-source fallback)
 - DNSE instruments endpoint probed 2026-12-04: no documented list route; /instruments
   401 unauthenticated; /openapi.json 404. Probes live in the handoff file.
 - Prod: symbols:dnse and symbols:fireant empty (DEBT-099); caps live; serve group =

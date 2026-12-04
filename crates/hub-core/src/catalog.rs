@@ -28,7 +28,6 @@ struct Lists {
     deriv: Arc<Vec<SymbolEntry>>,
     bybit: Arc<Vec<SymbolEntry>>,
     /// The biquote rows (13-01): static from the pinned catalog, set once at
-    /// boot when the source mounts — same shape as mxv's hold.
     biquote: Arc<Vec<instruments::BiquoteInstrument>>,
     instruments: Arc<InstrumentsResponse>,
 }
@@ -54,7 +53,7 @@ impl Catalog {
     }
 
     /// The biquote rows (13-01): set once at boot when the source mounts; the
-    /// catalog is pinned, so like mxv there is no refresh loop.
+    /// catalog is pinned, so there is no refresh loop.
     pub fn set_biquote(&self, rows: Vec<instruments::BiquoteInstrument>) {
         self.replace(|l| l.biquote = Arc::new(rows));
     }

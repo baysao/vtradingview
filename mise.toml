@@ -38,7 +38,7 @@ bin = "pgsqlite"
 # .env is loaded when present (it is git-ignored) so the operator keeps ports and hosted-mode
 # secrets in one place; the dev tasks below still force local mode explicitly.
 _.file = [".env"]
-# The local dev redis (no tunnel): the hub mounts mxv + biquote when REDIS_URL is present.
+# The local dev redis (no tunnel): the hub mounts biquote when REDIS_URL is present.
 # Task-level env does NOT cascade between sibling sub-tasks, so this lives at the project level
 # (owner review 2026-12-01: dev:hub must see what dev:redis starts).
 REDIS_URL = "redis://127.0.0.1:16379"

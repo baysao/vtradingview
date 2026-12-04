@@ -13,7 +13,7 @@
 # hub: `cargo build -p hub-server`, then target/debug/hub-server on 127.0.0.1:${HUB_HTTP_PORT:-8770}.
 # It refuses to start when that port is taken (the Python hub, or another hub-server).
 # redis: the mise-managed redis-server (mise.toml [tools]) on 127.0.0.1:${REDIS_PORT:-16379};
-# the hub mounts mxv + biquote when REDIS_URL points at it (no tunnel).
+# the hub mounts biquote when REDIS_URL points at it (no tunnel).
 # db: pgsqlite (mise github:baysao/pgsqlite, else PGSQLITE_BIN) over data/vtv.db on
 # 127.0.0.1:${PGSQLITE_PORT:-55432}. Only hub-server with AUTH_ENABLED=true uses it (D-011).
 # tunnel: cloudflared with ops/cloudflared.yml (production only; idles with a message when

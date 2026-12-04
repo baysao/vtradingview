@@ -1,10 +1,10 @@
 //! The origin fetch behind a bar-cache miss (15-17, D-051a): the hub calls the source itself for
 //! every wire. deriv, bybit and binance go through the existing REST sources (with their per-source
 //! budget), biquote through its REST client, dnse through `sync_dnse::client::fetch_ohlc`, fireant
-//! and mxv through the sync-fireant client. Only those public client functions are imported; the
+//! and fireant through the sync-fireant client. Only those public client functions are imported; the
 //! syncs' sinks, sessions and demand code are not.
 //!
-//! D-052: fireant and mxv serve D1 only, and dnse has no H4. Those requests are refused with the
+//! D-052: fireant serves D1 only, and dnse has no H4. Those requests are refused with the
 //! cause before any call.
 
 use crate::bars_cache::Freshness;
@@ -20,7 +20,7 @@ pub const MISS_LIMIT: usize = 1000;
 /// One origin request, built by the route after validation.
 #[derive(Clone, Debug)]
 pub struct OriginRequest {
-    /// `deriv`, `bybit`, `binance`, `biquote`, `dnse`, `fireant` or `mxv`.
+    /// `deriv`, `bybit`, `binance`, `biquote`, `dnse` or `fireant`.
     pub wire: String,
     pub ticker: String,
     pub tf: Tf,
@@ -59,7 +59,6 @@ pub fn want(since: Option<i64>, tf: Tf) -> usize {
 /// The refusal for a timeframe the source does not have (D-052), or `None`.
 pub fn unsupported(wire: &str, tf: Tf) -> Option<String> {
     match wire {
-        "mxv" => crate::feeds::mxv::tf_refusal(tf),
         "fireant" if tf != Tf::D1 => Some(format!(
             "FireAnt has daily bars only; tf {} is not available",
             tf.as_str()
@@ -144,7 +143,6 @@ impl LiveOrigin {
     }
 
     async fn fireant(&self, r: &OriginRequest) -> Result<Vec<Bar>, String> {
-        use sync_fireant::fireant::FireAnt;
         let api = self
             .fireant
             .as_ref()
@@ -160,12 +158,7 @@ impl LiveOrigin {
             .and_then(|t| chrono::DateTime::from_timestamp(t, 0))
             .map(|d| d.date_naive())
             .unwrap_or(to - chrono::Duration::days(1500));
-        let rows = if r.wire == "mxv" {
-            let base = crate::feeds::mxv::MxvSource::base_code(&r.ticker);
-            api.bars(base, from, to).await
-        } else {
-            api.history_page(&r.ticker, from, to, 0, MISS_LIMIT).await
-        }
+        let rows = api.history_page(&r.ticker, from, to, 0, MISS_LIMIT).await
         .map_err(|e| format!("{} {} D1: {e}", r.wire, r.ticker))?;
         let bars = rows
             .into_iter()
@@ -207,7 +200,7 @@ impl OriginFetch for LiveOrigin {
                         .map_err(|e| e.0)
                 }
                 "dnse" => self.dnse(r).await,
-                "fireant" | "mxv" => self.fireant(r).await,
+                "fireant" => self.fireant(r).await,
                 _ => Self::regular(st, r).await,
             }
         })
@@ -242,15 +235,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn fireant_and_mxv_refuse_intraday() {
+    fn fireant_refuses_intraday() {
         for tf in Tf::ALL {
             let fa = unsupported("fireant", tf);
-            let mx = unsupported("mxv", tf);
             if tf == Tf::D1 {
-                assert!(fa.is_none() && mx.is_none());
+                assert!(fa.is_none());
             } else {
                 assert!(fa.unwrap().contains(tf.as_str()));
-                assert!(mx.unwrap().contains(tf.as_str()));
             }
         }
     }

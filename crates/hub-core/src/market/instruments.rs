@@ -111,7 +111,7 @@ pub struct BiquoteInstrument {
 pub use hub_types::market::deriv_symbol_base;
 
 /// Builds the response from the symbols in Python's order: Deriv, Bybit, Binance,
-/// then biquote. MXV is removed: it has no instrument rows and no broker chip.
+/// then biquote.
 pub fn build(
     deriv: &[SymbolEntry],
     bybit: &[SymbolEntry],
@@ -211,10 +211,10 @@ pub fn build(
             name: s.display().to_string(),
         })
         .collect();
-    // mxv rides after the enum sources (11-03): the picker's chips and the
-    // per-instrument broker buttons both read this list. biquote (13-01) rides
-    // after it: its symbols serve through /api/symbols (the mt5 pattern), so
-    // the chip is the picker's only per-feed surface.
+    // biquote (13-01) rides after the enum sources: the picker's chips and the
+    // per-instrument broker buttons both read this list. Its symbols serve
+    // through /api/symbols (the mt5 pattern), so the chip is the picker's only
+    // per-feed surface.
     brokers.push(Broker {
         id: "biquote".to_string(),
         name: "Biquote".to_string(),

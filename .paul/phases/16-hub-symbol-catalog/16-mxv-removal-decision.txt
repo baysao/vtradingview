@@ -1,0 +1,20 @@
+MXV removal decision: FULL DELETE (owner "your assumption", 2026-12-04).
+
+Executed 2026-12-04 on feat/15-17-redis-cache:
+- sync-fireant: crates/sync-fireant/src/mxv/ (poller, mapping/CHAIN_TABLE,
+  redis_sink, backfill) deleted. The crate keeps its live job: the FireAnt
+  stock daily sync (stock.rs), which reuses the shared sink now at
+  src/redis_sink.rs and ErrorSink at src/errors.rs. --backfill-mxv /
+  --backfill-all modes removed from main.
+- hub-core: src/feeds/mxv.rs deleted. AppState.mxv, Wanted.mxv, StartError::Mxv,
+  the mxv_* cache counters, the /api/status mxv block, the /api/symbols mxv
+  merge, the /api/bars and ws mxv arms, and origin.rs's mxv routing are gone.
+  status.json contract fixture re-recorded without the mxv block.
+- Docs and scripts: docs/commodity-sync.md deleted; binance-sync.md, mise.toml,
+  scripts/dev.sh, mise-tasks comments de-mxv'd; verify_tf_menu.mjs screenshots
+  to .paul/runs/.
+- PAUL phase archives (11-mxv-commodity-feed, 15-mxv-smart-cache) are history
+  and were left untouched; active state files only reference MXV as history.
+
+D-009 unchanged: an unknown `source` in a subscribe still falls back to
+Binance, so an old client sending source=mxv gets Binance data, not an error.

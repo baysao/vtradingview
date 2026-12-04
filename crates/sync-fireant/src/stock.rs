@@ -1,7 +1,7 @@
 //! Stock daily bars (15-02): the FireAnt stock universe, a paged backfill, and the daily refresh.
 //!
-//! Writes go through the same shared-ring sink as MXV: `bars:shared:D1:{symbol}`, accumulate
-//! and dedupe by ts. No other key. Off unless `STOCK_SYNC_ENABLED=1`.
+//! Writes go through the shared-ring sink: `bars:shared:D1:{symbol}`, accumulate and dedupe
+//! by ts. No other key. Off unless `STOCK_SYNC_ENABLED=1`.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -9,8 +9,8 @@ use std::sync::Arc;
 use chrono::{NaiveDate, TimeZone};
 
 use crate::fireant::{Bar, FireAntApi, FireAntError, Instrument};
-use crate::mxv::poller::ErrorSink;
-use crate::mxv::redis_sink::{Candle, RedisSink, Sink};
+use crate::errors::ErrorSink;
+use crate::redis_sink::{Candle, RedisSink, Sink};
 
 /// Days of history a backfill asks for (AC-2).
 pub const BACKFILL_DAYS: i64 = 500;

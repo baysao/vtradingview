@@ -17,7 +17,7 @@ Fetches each configured crypto symbol at its bar close and writes the closed kli
 - A failed fetch retries once at the next jitter slot, then waits for the next close.
 
 ## Hub
-- History: `read_shared` is already used by `/api/bars`, the WebSocket subscribe path and the MXV path. A Fresh ring answers with no Binance REST call. A Miss goes upstream and records back.
+- History: `read_shared` is already used by `/api/bars` and the WebSocket subscribe path. A Fresh ring answers with no Binance REST call. A Miss goes upstream and records back.
 - Live aggTrade is unchanged. The forming candle stays in the hub.
 - No `SYNC_BINANCE` switch was added: it would change nothing, because the Fresh-ring read is not gated.
 

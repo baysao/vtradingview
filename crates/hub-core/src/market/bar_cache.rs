@@ -11,7 +11,7 @@
 //! - The set and the span expire after 7 days without a read or write.
 //!
 //! Writers: the chart route (head refresh and zoom-out pages) and the live streams
-//! (`RedisBars::record_shared`). Readers: the chart route, `RedisBars::read_shared`, MXV.
+//! (`RedisBars::record_shared`). Readers: the chart route and `RedisBars::read_shared`.
 
 use crate::market::origin::{bars_since, MISS_LIMIT};
 use hub_types::market::{Bar, Tf};

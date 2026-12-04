@@ -22,8 +22,6 @@ use tokio::sync::broadcast;
 /// The upstream base (the ref impl's endpoint, symbol substituted).
 pub const BIQUOTE_URL: &str = "https://biquote.io/api";
 
-/// The wire value a subscribe carries (`"source":"biquote"`). Like mxv's
-/// `MXV_WIRE`, detection happens in ws.rs's `parse_subscribe` before the
 /// from_wire fallback (D-009's unknown-means-Binance parity untouched).
 pub const BIQUOTE_WIRE: &str = "biquote";
 
@@ -212,7 +210,6 @@ impl BiquoteClient {
     }
 
     /// The full pinned catalog as /api/symbols entries (raw JSON like the
-    /// mt5/mxv merges): one row per symbol with source "biquote".
     pub fn symbol_entries() -> Vec<serde_json::Value> {
         catalog()
             .iter()

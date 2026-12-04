@@ -128,7 +128,6 @@ pub struct RedisBars {
 
 impl RedisBars {
     /// Connects eagerly; a failure here is a boot failure (same contract as
-    /// MxvSource: never half-mount).
     pub async fn connect(url: &str) -> Result<Self, redis::RedisError> {
         let client = redis::Client::open(url)?;
         Ok(Self {
@@ -400,7 +399,6 @@ mod demand_tests {
         for s in ["binance", "bybit", "deriv", "biquote"] {
             assert!(DEMAND_SOURCES.contains(&s), "{s}");
         }
-        assert!(!DEMAND_SOURCES.contains(&"mxv"));
         assert!(!DEMAND_SOURCES.contains(&"mt5"));
     }
 }

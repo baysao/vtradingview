@@ -24,7 +24,6 @@ if [ -x "$bin" ]; then
   exec "$bin" "$@"
 fi
 if [ ! -f "$ROOT/crates/sync-dnse/Cargo.toml" ]; then
-  echo "sync_dnse: crates/sync-dnse is not in this tree yet (see .paul/phases/15-mxv-smart-cache)" >&2
   exit 2
 fi
 exec cargo run --release -q -p sync-dnse -- "$@"

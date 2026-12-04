@@ -37,20 +37,6 @@ pub async fn status(State(st): State<AppState>) -> Response {
         );
         // The Redis-backed sources' lights (13-01): the picker's footer dot
         // reads status[b.id]; without a block the chip always paints "bad".
-        // mxv rode the same gap since 11-03 (its dot never lit).
-        let mxv_ok = st.mxv.is_some();
-        obj.insert(
-            "mxv".to_string(),
-            serde_json::json!({
-                "ok": mxv_ok,
-                "msg": if mxv_ok { "redis feed".to_string() } else { "not mounted (no REDIS_URL)".to_string() },
-                "cache": {
-                    "hits": cm.mxv_hits.load(std::sync::atomic::Ordering::Relaxed),
-                    "misses": cm.mxv_misses.load(std::sync::atomic::Ordering::Relaxed),
-                    "stale_served": cm.mxv_stale_served.load(std::sync::atomic::Ordering::Relaxed),
-                },
-            }),
-        );
         let bq_ok = st.biquote.is_some();
         obj.insert(
             "biquote".to_string(),
@@ -74,13 +60,8 @@ pub async fn symbols(
         Viewer::Member(m) => Some(m.user.id),
         Viewer::Anonymous => None,
     });
-    // The mxv catalog (11-02): public market data, every mode, mounted only when REDIS_URL
-    // is set. Present even signed-out — a chart of ZL works anonymously like Binance's.
-    let mut extra = match &st.mxv {
-        Some(_) => crate::feeds::mxv::MxvSource::symbol_entries(),
-        None => Vec::new(),
-    };
     // The biquote catalog (13-01): the same public-data rule (2,093 pinned rows).
+    let mut extra = Vec::new();
     if st.biquote.is_some() {
         extra.extend(crate::feeds::biquote::BiquoteClient::symbol_entries());
     }
@@ -563,7 +544,6 @@ fn parse_to(p: &HashMap<String, String>) -> Result<Option<i64>, Response> {
 }
 
 /// Validates the query and builds the origin request, keeping each source's earlier refusals
-/// (status and text): mxv and biquote 502, dnse 400/404/503, fireant 400.
 // The refusal is the HTTP response itself, returned straight out of the handler.
 #[allow(clippy::result_large_err)]
 async fn origin_request(
@@ -581,15 +561,6 @@ async fn origin_request(
         regular: None,
     };
     match wire {
-        "mxv" => {
-            let code = symbol.unwrap_or("ZL");
-            if !crate::feeds::mxv::MxvSource::has(code) {
-                return Err(api_error(StatusCode::BAD_GATEWAY, &format!("unknown mxv code '{code}'")));
-            }
-            let tf = parse_tf(p, "D1", StatusCode::BAD_GATEWAY)?;
-            let base = crate::feeds::mxv::MxvSource::base_code(code);
-            Ok((special("mxv", base, tf, parse_to(p)?), parse_limit(p, 500, 500)))
-        }
         crate::feeds::biquote::BIQUOTE_WIRE => {
             if st.biquote.is_none() {
                 return Err(api_error(

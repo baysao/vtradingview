@@ -1216,4 +1216,5 @@ origin = "phase 16 discuss"
 owner = "owner"
 trigger = "phase:16"
 check = { type = "file_exists", path = ".paul/phases/16-hub-symbol-catalog/16-mxv-removal-decision.txt" }
-status = "waiting"
+status = "done"
+resolved = "2026-12-04: full delete executed; decision + evidence in the check's file."
