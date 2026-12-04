@@ -1207,3 +1207,13 @@ owner = "owner"
 trigger = "event:owner-cloudflare-analytics"
 check = { type = "command", run = "node scripts/verify_tf_menu.mjs https://vtradingview.com", expect = "49/49 checks passed" }
 status = "waiting"
+
+[[debt]]
+id = "DEBT-112"
+title = "Owner statement 2026-12-04: we do not have MXV. Decide what retiring the MXV source means: unmount source=mxv from /api/symbols and ws (unknown source already means Binance per D-009), delete crates/hub-core/src/feeds/mxv.rs, routes/market.rs bars_mxv and the sync-fireant CHAIN_TABLE surface, or both. Phase 16 symbol-catalog work is unaffected; this row tracks only the removal decision."
+kind = "decision"
+origin = "phase 16 discuss"
+owner = "owner"
+trigger = "phase:16"
+check = { type = "file_exists", path = ".paul/phases/16-hub-symbol-catalog/16-mxv-removal-decision.txt" }
+status = "waiting"

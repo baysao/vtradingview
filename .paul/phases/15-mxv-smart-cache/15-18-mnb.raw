@@ -1,0 +1,16 @@
+justrust: reflink probe failed; isolated build slots cannot be seeded or refreshed (no artifact copies)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\bar_cache-df3d1134a42dd1be.exe (pid 23648)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\bar_cache-df3d1134a42dd1be.exe (pid 26396)
+
+justrust: ok: 13 tests passed in 10.0s
+  time    startup 1.13s | compile 7.49s | gaps 0.90s | tests 0.41s | after 0.07s
+  idle    gaps: shim 0.5s, cargo 0.4s | startup: cargo 0.9s, shim 0.2s
+  units   2 compiled (2 local, 0 deps, 0 build scripts), 274 fresh, localcache 0 hit/2 miss. Rebuilt because: edited crates\hub-core\src\market\bar_cache.rs (hub-core)
+  phases  compiler timings for 0/2 compiled units; missing phase data is not zero compiler work. `justrust show 20261203-230105118-41816` explains coverage
+          hub_core                           4.88s  cpu   5.8s      9 MB
+          bar_cache (test)                   2.62s  cpu   3.1s      9 MB
+  tests   13 passed, 0 failed, 0 ignored, 0 filtered out, 1 binary in 0.41s
+  cpu     123.2s total (sampled process lower bound), avg 12.3/peak 8.0 of 8 cores; others used 0.3 cores (1 other rustc)
+  memory  peak 653 MB build, 9 MB largest rustc, 2.6 GB free; stalls not measured (no PSI on this machine)
+  waste   none detected
+  more    `justrust log 20261203-230105118-41816` full output, `justrust show 20261203-230105118-41816` full profile

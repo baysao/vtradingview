@@ -21,35 +21,39 @@ after v0.3.
 ## Current Position
 
 Milestone: v0.4, reopened for phase 15
-Phase: 15 (MXV smart cache), IN PROGRESS: 15-17, 15-18, 15-19 unified 2026-12-04; 15-14 and 15-15 planned, not applied
-Plan: 15-20 APPLIED (Tasks 1 to 3), held at Task 4 checkpoint:human-verify (DEBT-107); 15-21 planned.
-Status: production runs vtv 0.3.38 (sorted-set bar cache) on mise Redis 8.12.0, all under pitchfork with no
-systemd (D-055): /app/pitchfork.toml daemons app/caddy and app/vtradingview (`mise run vtv:serve` at 3229323);
-boot by cron @reboot (untested, DEBT-105).
-Last activity: 2026-12-04, APPLY 15-20 (timeframe select), SUMMARY written.
+Phase: 16 (hub-owned symbol catalog), Planning
+Plan: 16-01 created, awaiting approval
+Status: PLAN created, ready for APPLY. Phase 15 stays open in parallel (staging
+checkpoints, 15-20 owner look DEBT-107, 15-21 planned); phase 16 does not depend on it.
+Last activity: 2026-12-04T07:03+07:00, Created .paul/phases/16-hub-symbol-catalog/16-01-PLAN.md
 
 Progress:
-- Phase 15: 15-01..15-12, 15-17, 15-18, 15-19 have SUMMARYs; 15-13 dropped; 15-14, 15-15 open; 15-16 none.
+- Milestone: [████████░░] 80% (v0.4: 11-14 done; 15 open; 16 planning)
+- Phase 16: [░░░░░░░░░░] 0%
 
 ## Loop Position
 
-Current loop state:
+Current loop state (phase 16):
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ○     [15-20 APPLIED, held at Task 4 owner look (deploy go). Then /paul:unify 15-20, /paul:apply 15-21.
-                            Still open: 15-14 / 15-15 apply, DEBT-099, DEBT-103, DEBT-106]
+  ✓        ○        ○     [16-01 created, awaiting approval. Task 2 inside is the
+                            owner's dnse-list-source decision (option a/b/c)]
 ```
 ## Session Continuity
 
-Last session: 2026-12-04T00:20+07:00
-Stopped at: session reset after UNIFY 15-18 and 15-19 (loop closed)
-Next action: owner go for the 15-20 deploy and the Task 4 look (DEBT-107), then /paul:unify 15-20
-- DUE NOW (2026-12-04): 15-20 Task 4 checkpoint:human-verify, deployed ed3f191 (vtv 0.3.38); owner look on production, result to 15-20-owner-look.txt (DEBT-107). DEBT-111 owner call on the Cloudflare beacon
-Resume file: C:/Users/Dell/project/trade/open-source-tradingview/.paul/HANDOFF-2026-12-04.md
+Last session: 2026-12-04T07:03+07:00
+Stopped at: Plan 16-01 created (phase 16, hub-owned symbol catalog)
+Next action: Owner reviews and answers Task 2's dnse decision inside the plan (option
+a/b/c), then /paul:apply .paul/phases/16-hub-symbol-catalog/16-01-PLAN.md. Phase 15
+holds separately: DEBT-107 (15-20 owner look) and 15-21.
+Resume file: .paul/phases/16-hub-symbol-catalog/16-01-PLAN.md
 Resume context:
-- Production: vtv 0.3.38, Redis 8.12.0, all under pitchfork (/app/pitchfork.toml), no systemd (D-055)
-- Boot path untested (DEBT-105); dev restart over 15 s (DEBT-106); hub sandbox gone (DEBT-103)
-- Stray dev redis pid 26572 on 16379 still running on the dev box
+- Owner scope calls this session: all sources' symbols collected by the hub; MXV out
+  (DEBT-112 filed: removal decision open, phase:16 trigger)
+- DNSE instruments endpoint probed 2026-12-04: no documented list route; /instruments
+  401 unauthenticated; /openapi.json 404. Options in the plan's Task 2 checkpoint.
+- Prod: symbols:dnse and symbols:fireant empty (DEBT-099); caps live; serve group =
+  redis + hub + symbols-loop today, collector replaces the third child
 
 ### Earlier session notes
 

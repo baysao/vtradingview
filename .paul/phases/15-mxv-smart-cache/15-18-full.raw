@@ -1,0 +1,67 @@
+justrust: reflink probe failed; isolated build slots cannot be seeded or refreshed (no artifact copies)
+warning: value assigned to `refused` is never read
+   --> crates\hub-core\tests\pairing_routes.rs:667:27
+    |
+667 |         let mut refused = false;
+    |                           ^^^^^
+    |
+    = help: maybe it is overwritten before being read?
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\hub_core-63b4190c7c92e69e.exe (pid 14124)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\admin-756eff0df3fa98b2.exe (pid 11276)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\biquote_routes-8ebcc65f696534b9.exe (pid 26732)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\biquote_routes-8ebcc65f696534b9.exe (pid 5168)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\biquote_routes-8ebcc65f696534b9.exe (pid 30308)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\contract-458de3f12555cd41.exe (pid 25064)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\contract-458de3f12555cd41.exe (pid 10340)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\state_routes-c2e8ec4e45dfc9d8.exe (pid 26500)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\pairing_routes-71db3f3baa570ee8.exe (pid 36500)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\auth-2fac2f8245f63b1f.exe (pid 20380)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\deriv_shared_only-716f4f7d698e0c78.exe (pid 32700)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\state-eed52d144e8fc66e.exe (pid 38380)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\ws_e2e-52416cdb7c65e4db.exe (pid 40248)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\orderflow_store-ee055b14aee2d851.exe (pid 21236)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\orderflow_store-ee055b14aee2d851.exe (pid 9696)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\bridge_routes-15ee43993a2599ce.exe (pid 5300)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\db_engines-c6b2282cead4feee.exe (pid 42192)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\gate-6e9a4cb741ee4540.exe (pid 15980)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\orderflow_replay-ce7061f8a6f1c316.exe (pid 14256)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\bridges-734b02f82d0f3384.exe (pid 24860)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\orderflow_golden-3f01dffdc6a5375b.exe (pid 40784)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\bar_cache-ebe10f2ae9c7ecb2.exe (pid 39576)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\orderflow_routes-4443aa05295392cc.exe (pid 35056)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\dnse_bars-7dadbf57daf5e9aa.exe (pid 14400)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\relation-b347c45e8f6702f3.exe (pid 19056)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\instruments_facets-6c95d92e6d243c89.exe (pid 20348)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\logbus_reload-f91401eda294e164.exe (pid 7400)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\fixture_replay-8e1dd312ff21fc01.exe (pid 20440)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\redis_bars-1e0cd195fa95f9b2.exe (pid 35928)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\symbol_hits-05aa1cd5becf07c1.exe (pid 33848)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\redis_bars_routes-bb8d394bf3f37bbc.exe (pid 21676)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\demand_round_trip-10b8dcc4826b498d.exe (pid 36644)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\replay_load-1ceb9f990fcd0994.exe (pid 42232)
+
+justrust: ok: 313 tests passed in 120.4s
+  time    startup 1.12s | compile 94.37s | gaps 0.20s | tests 24.54s | after 0.14s
+  idle    startup: cargo 0.8s, shim 0.3s | shim 54.0s of job time over 30 units (local-key 51.1s, store 2.5s, args 0.3s)
+  avoided estimated task time avoided 4.17s (4.52s original - 0.35s measured hit overhead). Not CPU time, wall-clock savings, or a stock comparison.
+  units   30 compiled (30 local, 0 deps, 0 build scripts), 286 fresh, localcache 1 hit/29 miss (original ~4.5s of rustc). Rebuilt because: edited crates\hub-core\src\market\bar_cache.rs (hub-core)
+  phases  compiler timings for 0/30 compiled units; missing phase data is not zero compiler work. `justrust show 20261203-230130274-34192` explains coverage
+          hub_core (test)                   14.98s  cpu 115.2s      9 MB
+          pairing_routes (test)              7.57s  cpu  25.4s      9 MB
+          admin (test)                       6.15s  cpu  18.5s      9 MB
+          db_engines (test)                  5.93s  cpu  19.6s      9 MB
+  tests   313 passed, 0 failed, 3 ignored, 0 filtered out, 30 binaries in 24.54s
+          slowest tests (313 timed, 162.4s summed; a suite cannot finish before its slowest test):
+              7.78s  contract
+              4.21s  a_per_source_ring_never_answers_bars
+              3.55s  the_key_cap_undoes_only_the_offending_row
+              2.84s  bybit_end_to_end_against_fakes
+              2.67s  up_up_down_up
+  cpu     3886.0s total (sampled process lower bound), avg 32.3/peak 8.0 of 8 cores; others used 0.2 cores (3 other rustc)
+  memory  peak 2996 MB build, 10 MB largest rustc, 1.1 GB free; stalls not measured (no PSI on this machine)
+  output  1 warnings shown, 0 hidden; 451 progress and 316 passing-test lines hidden
+  waste   1 issue (estimated cost each; they can overlap):
+          ~  7.8s  tests in contract-458de3f12555cd41.exe took 7.8s to run; the slowest test alone took 7.8s (contract). Speed it up or split it, or filter to the tests you changed
+  more    `justrust log 20261203-230130274-34192` full output, `justrust show 20261203-230130274-34192` full profile

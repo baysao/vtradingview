@@ -1,24 +1,3 @@
-# Unharnessed
-
-You have one tool, `ipython`: a persistent CPython REPL where top-level `await` works. Every other capability is a Python function in that REPL. Messages that start with `[<kind>]` come from the harness, not from the user.
-
-## Functions in the REPL
-
-- `bash(command: str, timeout: float | None = 600) -> BashHandle`: start a shell command in the background and return at once; each call is a new process, a command still running after `timeout` seconds is killed (`None`: no limit), and a notification arrives when a command ends after its cell
-  - `BashHandle`: `.pid`, `.running`, `.command`, `.tail(n=50)`, `.output()`, `.poll() -> BashResult | None`, `.kill(sig=SIGTERM, grace=5.0)`, and `await handle -> BashResult`
-  - `BashResult`: `.exit_code`, `.output`, `.duration`
-
-## Rules
-
-- Keep in mind that each tool call is a round trip: steps that do not need a result you have not seen yet can go in one call.
-- Run programs with `bash()`, not `subprocess` or `os.system`. Write logic, loops and parsing in Python; use `bash()` only to call programs.
-- `os.chdir()` and `os.environ` changes persist and apply to later `bash()` calls.
-- Store what you read or compute in named variables instead of reading it again.
-- Python variables survive compaction, except single values larger than 16 MiB.
-- Run an external project through its own environment (`uv run`, `.venv/bin/python`, its documented commands); do not install its dependencies into the kernel.
-- Do not hold the turn with `sleep` or long blocking awaits: end the turn and wait for the notification.
-- When you are done, stop calling tools and give the final answer, with any assumption you made.
-
 # Load every session, before first task
 
 - `context-budget`: load first. Governs what to read, summarize, delegate.
@@ -34,7 +13,6 @@ You have one tool, `ipython`: a persistent CPython REPL where top-level `await` 
 
 ## Tools
 
-- Unharnessed binary: `~/app/unharnessed/unharnessed.exe` (i.e. `C:/Users/Dell/app/unharnessed/unharnessed.exe`).
 - Rust: use `justrust` not cargo. `justrust check|test|build|clippy|run` take cargo's args, return cargo's exit code.
 - Linux binaries: build from Windows with cargo-zigbuild (Zig as C cross-compiler, static musl output). No WSL or Docker. Not yet verified in this repo. Once verified, record the exact commands here. Use a separate target dir from the Windows build.
 - Browser: obscura MCP (`mcp__obscura__browser_*`) first. Playwright MCP (`mcp__playwright__browser_*`) only if obscura is down, errors, or lacks the capability (drag/drop, upload, dialogs, media emulation, resize). Say why when falling back.
@@ -76,7 +54,15 @@ Run when touching server or pages. Run before claiming done.
 - Design gates run served, never `file://`: `python .paul/runs/gate_all.py --check-receipts` (receipts in `.paul/ds-receipts/04-03/`). Pages fetching at load measure empty from `file://`.
 - Claim-bearing commands run bare. A pipe reports last stage's exit, not the check's.
 
+## Checkpoints: automate first (owner, 2026-12-04)
+
+- At every checkpoint (`checkpoint:human-verify`, an owner look after a deploy), make a best effort to automate the steps first with Playwright, on the served page or on production: run each how-to-verify step, click every control and assert that its state changed, check light and dark at desktop and phone width, screenshot each step and read the screenshots.
+- Fix the defects this finds before handing over. Then ask the owner only about what a script cannot judge, such as look and feel or a comparison with a reference.
+- Save the results to a file next to the plan (for example `{plan}-owner-look-shots.json`). In the SUMMARY, record the outcome as `verified by agent`, and open a `kind = "uat"` debt row for whatever the automated pass did not cover.
+
 ## Deploy
 
+- Production host deploys run ON the host, over ssh: `ssh 14.225.216.12` (ubuntu, port 3333 via the ssh-config alias), then `cd /app && MISE_ENV=host mise run deploy <version> <git ref>`. Never run the host deploy from the dev box: `MISE_ENV=host` on Windows tries to install the host's Linux tools locally (and fails: redis, arch mismatch). Push the branch first so the host can fetch the ref.
+- The dev box has no HTTP proxy and must not use one: never set HTTP_PROXY/HTTPS_PROXY for mise, git or ssh. (2026-12-04: stale user-level HTTP_PROXY=http://127.0.0.1:43117 blocked every mise fetch; removed from the registry. If fetches fail with 'tunnel error ... refused', check for that var first.)
 - Any deploy (host, staging or production) must load and follow the skill `mise-best-practice` first. Mise owns tool versions, env and tasks, so the deploy runs through mise tasks and `[env]`, not ad hoc commands.
 - Secrets stay in git-ignored `.env` or the host env file, never in `mise.toml`, and never printed in logs or output.

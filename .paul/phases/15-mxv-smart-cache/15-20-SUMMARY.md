@@ -1,7 +1,7 @@
 ---
 phase: 15-mxv-smart-cache
 plan: 20
-status: applied (Tasks 1 to 3 done; Task 4 checkpoint:human-verify pending, DEBT-107)
+status: applied (Tasks 1 to 3 done; Task 4 deployed c1f74fc, prod owner-look 48/49, DEBT-107 open)
 date: 2026-12-04
 ---
 
@@ -133,5 +133,33 @@ served browser pass (SPECIAL-FLOWS gate-runner satisfaction rule). The polish-lo
 - Status: verified by agent, delegated by owner. Look and feel stays with the owner in DEBT-107
   (`kind = "uat"`), which is not discharged.
 
+## Redeploys (owner "deploy", 2026-12-04)
+- `e131dc8` (scroll-close fix) deployed: `DEPLOY OK: vtv 0.3.38 at e131dc8`. On production the
+  hosted checks returned health 200, `/admin/` 404 and binance H1 bars 200. Owner-look 20/20;
+  verify_tf_menu 48/49 (only the DEBT-111 beacon). Files: `15-20-owner-look-prod.txt`, `15-20-prod.txt`.
+- Reading the production 390 px screenshot showed a second phone defect. The account control
+  loads after Google's script and narrows `#barScroll` (358 to 209 px), so the trigger moves
+  off-screen (x 312 to 771) with no scroll event, and the open menu stayed where it was.
+  Fixed in `c1f74fc`: popMenu watches the trigger's scroll box with a ResizeObserver, re-places the
+  panel while the trigger is in view, and closes it when the trigger is pushed out. A local simulation
+  (a 150 px element added to `#authSlot` after opening) shows the panel follows the trigger. Local runs:
+  verify_tf_menu 49/49, owner-look 28/28 (new checks: an early open stays attached or closes; the
+  panel sits under a visible trigger), gate_all 8/8 (one run timed out on networkidle in
+  measure_render; the re-run passed).
+- `c1f74fc` is pushed but NOT deployed: the auto-mode classifier blocked the deploy. Production
+  runs `e131dc8`.
+
+## Redeploy of `c1f74fc` and the production owner-look re-run (2026-12-04)
+- Owner gave the deploy go. The deploy ran on the host (`ssh 14.225.216.12`, `MISE_ENV=host mise
+  run deploy 0.3.38 c1f74fc`); the dev box had no route (a dead user-level proxy was removed
+  first). Health 200 local and public; the served hub.html carries the fix.
+- Production owner-look re-run (`15-20-owner-look-prod.txt`): 48/49, one FAIL: case 6's early-open
+  check (a menu opened during page load stayed at its old position when the trigger moved; the
+  ResizeObserver re-place did not fire on that path). Also noted on prod: DEBT-111 (the Cloudflare
+  beacon script is CSP-blocked; owner decision).
+- The look-and-feel taste call (TradingView's borderless trigger and proportional font vs ours)
+  stays with the owner in DEBT-107 (kind = "uat"), which is not discharged.
+
 ## Next
-The owner's go to redeploy the phone fix, then the owner's taste call (DEBT-107), then `/paul:unify`.
+DEBT-107 owner taste call, then `/paul:unify` for 15-20, then the case-6 early-open FAIL decision
+(fix or defer as a debt row).

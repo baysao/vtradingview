@@ -44,7 +44,7 @@
     --pe-log-p: 6px; --menu-pad-y: 4px; --who-pad-b: 12px; --dlg-empty-y: 14px;
     --pick-min: 120px; --status-gap: 14px; --icon-btn: 30px; --ind-err-top: 3px;
     --dlg-h3-ms: 8px; --hud-gap: 6px; --dock-h3-y: 10px; --dock-h3-x: 12px; --rail-top: 6px; --q-icon-x2: 11px;
-    --target: 24px; --pop-w: 180px; --dur-fast: 120ms;
+    --target: 24px; --pop-w: 180px; --dur-fast: 120ms; --brk-max: 150px;
   }
   * { box-sizing: border-box }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font:var(--fs-md)/1.2 var(--font) }
@@ -75,6 +75,18 @@
   .ico { width:var(--icon); height:var(--icon); flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round }
   .ico.chev { color:var(--dim); transition:transform var(--dur-fast) ease-out }
   #tfBtn[aria-expanded="true"] .chev { transform:rotate(180deg) }
+  /* Broker select (15-21): one trigger (dot + broker, market type folded in) + grouped menu.
+     Same popMenu rows as the timeframe menu; a long "Broker · market type" cuts with an ellipsis. */
+  #brokerBtn { display:inline-flex; align-items:center; gap:var(--sp-1); min-block-size:var(--target) }
+  #brokerBtn:hover:not(:disabled) { background:var(--raised) }
+  #brokerBtn:active:not(:disabled) { background:var(--line) }
+  #brokerBtn[aria-expanded="true"] .chev { transform:rotate(180deg) }
+  .brk-txt { max-inline-size:var(--brk-max); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+  .pop-menu .note { display:flex; align-items:center; min-block-size:var(--target); color:var(--dim); font:var(--fs-2xs) var(--mono); letter-spacing:.06em; text-transform:uppercase; padding:var(--ctl-p) var(--gut); cursor:default }
+  .pop-menu .pick { gap:var(--ctl-p) }
+  .pop-menu .pick .dim { color:var(--dim); margin-inline-start:var(--sp-1) }
+  .pop-menu .row.cur .pick .dim { color:inherit }
+  .pop-menu .row.sub .pick { padding-inline-start:calc(var(--gut) + var(--sp-2)) }
   /* popMenu panel (shared with 15-21): top-layer popover, placed in JS (position:fixed + coords). */
   .pop-menu { margin:0; inset:auto; min-inline-size:var(--pop-w); max-inline-size:calc(100vw - 2 * var(--sp-4)); overflow:auto; overscroll-behavior:contain;
               padding:var(--menu-pad-y) 0; background:var(--panel); color:var(--text); border:var(--hair) solid var(--line); border-radius:var(--r-md); box-shadow:var(--shadow-1) }
@@ -349,8 +361,7 @@
   <div id="barScroll">
   <h1 id="brand"><img data-hub-logo alt="VTradingView" src="brand/icon-light.png"></h1><span class="sep"></span>
   <div id="pick"><input id="q" spellcheck="false" autocomplete="off" placeholder="Search instrument"><div id="list" hidden></div></div>
-  <div class="seg" id="brokers" title="Broker: same instrument, different price source"></div>
-  <div class="lb" id="variantWrap" hidden><button id="variant" type="button" class="lb-btn" aria-haspopup="listbox" aria-expanded="false" title="Market type at this broker"></button><ul id="variantList" class="lb-list" role="listbox" hidden></ul></div>
+  <div class="tf" id="brokerWrap"><button id="brokerBtn" type="button" class="lb-btn" aria-expanded="false" aria-controls="brokerMenu" title="Broker"><span class="dot" aria-hidden="true"></span><span class="brk-txt"></span><svg class="ico chev" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chevron-down"/></svg></button><div id="brokerMenu" hidden></div></div>
   <span id="ticker"></span><span class="sep"></span>
   <div class="tf" id="tfWrap"><button id="tfBtn" type="button" class="lb-btn" aria-expanded="false" aria-controls="tfMenu" title="Timeframe"><span class="tf-short"></span><svg class="ico chev" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chevron-down"/></svg></button><div class="seg" id="tfFavs" role="group" aria-label="Starred timeframes"></div><div id="tfMenu" hidden></div></div><span class="sep"></span>
   <div class="lb" id="layoutWrap"><button id="layout" type="button" class="lb-btn" aria-haspopup="listbox" aria-expanded="false" title="Chart layout (Vela)"></button><ul id="layoutList" class="lb-list" role="listbox" hidden></ul></div>
@@ -431,7 +442,7 @@ function listbox(id) {
     onPick(fn) { onPick = fn; },
   };
 }
-const LB = { variant: listbox("variant"), layout: listbox("layout") };
+const LB = { layout: listbox("layout") };
 LB.layout.set(LAYOUT_ITEMS, "");
 
 // ---- popMenu (15-20, shared with 15-21): placement + open/close plumbing for one button-
@@ -605,13 +616,116 @@ const TF = (() => {
   return { paint, renderChips };
 })();
 
+// ---- Broker select (15-21): one trigger and one menu replace the five chips and #variant.
+// Same popMenu rows as the timeframe menu (D-proposed-1): not an ARIA listbox. Offered brokers
+// first (a single variant is one row; several are a pickable header that picks opts[0], as
+// chooseBroker does, plus indented variant rows), then "Not offered for {KEY}" and the rest,
+// disabled. Dots carry the 10 s status; the meaning is spelled out in every name, never colour alone.
+const BROKER = (() => {
+  const btn = $("brokerBtn"), panel = $("brokerMenu");
+  const nameOf = (id) => (DATA.brokers.find((b) => b.id === id) || { name: id }).name;
+  let renderedKey = null;
+  const menu = popMenu(btn, panel, { onOpen: focusCurrent });
+  const picks = () => [...panel.querySelectorAll(".pick")].filter((b) => !b.disabled && b.offsetParent !== null);
+  const statusWord = (id) => { const s = status[id] || {}; return s.ok === true ? "connected" : (s.ok === false ? "not answering: " + (s.msg || "") : "status unknown"); };
+  const dotClass = (id) => { const s = status[id] || {}; return "dot" + (s.ok === true ? " ok" : (s.ok === false ? " bad" : "")); };
+  function pick(broker, ticker) { Object.assign(st, { broker, ticker }); push(); menu.close(); }
+  function pickRow(broker, ticker, label, dim, disabled, header) {
+    const row = document.createElement("div"); row.className = "row";
+    row.dataset.broker = broker; if (header) row.dataset.header = "1";
+    const p = document.createElement("button"); p.type = "button"; p.className = "pick";
+    p.dataset.broker = broker; if (ticker) p.dataset.ticker = ticker;
+    if (!header && disabled === false && ticker) p.dataset.variant = ticker;  // a variant row (keyboard test tells header from variant)
+    if (disabled) { p.disabled = true; p.setAttribute("aria-disabled", "true"); }
+    p.innerHTML = `<span class="dot" aria-hidden="true"></span><span class="lbl"></span>` + (dim ? `<span class="dim"></span>` : "");
+    p.querySelector(".lbl").textContent = label;
+    if (dim) p.querySelector(".dim").textContent = dim;
+    p.title = disabled ? "Not offered by this broker. " + (status[broker] ? status[broker].msg || "" : "") : label + ", " + statusWord(broker);
+    p.setAttribute("aria-label", label + ", " + (disabled ? "not offered for this instrument, " : "") + statusWord(broker));
+    if (!disabled) p.onclick = () => pick(broker, ticker);
+    row.appendChild(p);
+    return row;
+  }
+  function renderMenu() {
+    renderedKey = st.key;
+    panel.innerHTML = "";
+    if (!DATA.brokers.length) return;
+    const i = inst(st.key), off = [], on = [];
+    DATA.brokers.forEach((b) => ((i && i.brokers[b.id]) ? on : off).push(b));
+    for (const b of on) {
+      const opts = i.brokers[b.id];
+      if (opts.length === 1) { panel.appendChild(pickRow(b.id, opts[0].ticker, b.name, "", false, false)); continue; }
+      // Header row: pickable, picks opts[0]; never the current row, a variant row carries that.
+      panel.appendChild(pickRow(b.id, opts[0].ticker, b.name, "", false, true));
+      const counts = {};
+      opts.forEach((o) => { counts[o.label] = (counts[o.label] || 0) + 1; });
+      for (const o of opts) {
+        // D-proposed-2: a repeated label adds the ticker in dim text, so no two rows read the same.
+        const r = pickRow(b.id, o.ticker, o.label || o.ticker, o.label && counts[o.label] > 1 ? o.ticker : "", false, false);
+        r.classList.add("sub");
+        panel.appendChild(r);
+      }
+    }
+    if (off.length) {
+      const note = document.createElement("div"); note.className = "note";
+      note.textContent = "Not offered for " + (i ? i.key : st.key);
+      panel.appendChild(note);
+      for (const b of off) panel.appendChild(pickRow(b.id, "", b.name, "", true, false));
+    }
+    paintRows();
+  }
+  function paintRows() {
+    panel.querySelectorAll(".pick").forEach((p) => {
+      p.querySelector(".dot").className = dotClass(p.dataset.broker);
+      const row = p.parentElement, cur = !p.disabled && !row.dataset.header && p.dataset.ticker === st.ticker;
+      row.classList.toggle("cur", cur);
+      if (cur) p.setAttribute("aria-current", "true"); else p.removeAttribute("aria-current");
+      p.title = p.disabled ? "Not offered by this broker. " + (status[p.dataset.broker] ? status[p.dataset.broker].msg || "" : "") : p.querySelector(".lbl").textContent + ", " + statusWord(p.dataset.broker);
+      p.setAttribute("aria-label", p.querySelector(".lbl").textContent + ", " + (p.disabled ? "not offered for this instrument, " : "") + statusWord(p.dataset.broker));
+    });
+  }
+  function paintTrigger() {
+    const i = inst(st.key), opts = (i && i.brokers[st.broker]) || [];
+    const name = nameOf(st.broker), multi = opts.length > 1;
+    const cur = opts.find((o) => o.ticker === st.ticker);
+    const label = multi ? (cur && cur.label ? cur.label : st.ticker) : "";
+    btn.querySelector(".brk-txt").textContent = multi ? name + " \u00b7 " + label : name;
+    const full = "Broker: " + name + (multi ? ", " + label : "") + ", " + statusWord(st.broker);
+    btn.setAttribute("aria-label", full); btn.title = full;
+    btn.querySelector(".dot").className = dotClass(st.broker);
+  }
+  function focusCurrent() {
+    const cur = panel.querySelector('.pick[aria-current="true"]') || picks()[0];
+    if (!cur) return;
+    cur.focus({ preventScroll: true });
+    const pr = panel.getBoundingClientRect(), cr = cur.getBoundingClientRect();   // scroll the panel only
+    if (cr.bottom > pr.bottom) panel.scrollTop += cr.bottom - pr.bottom; else if (cr.top < pr.top) panel.scrollTop -= pr.top - cr.top;
+  }
+  btn.onclick = () => (menu.isOpen() ? menu.close() : (renderMenu(), menu.open()));
+  btn.onkeydown = (e) => { if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !menu.isOpen()) { e.preventDefault(); renderMenu(); menu.open(); } };
+  panel.addEventListener("keydown", (e) => {
+    const rows = picks(), i = rows.indexOf(document.activeElement);
+    if (!rows.length) return;
+    if (e.key === "ArrowDown") { e.preventDefault(); rows[(i + 1) % rows.length].focus(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); rows[(i - 1 + rows.length) % rows.length].focus(); }
+    else if (e.key === "Home") { e.preventDefault(); rows[0].focus(); }
+    else if (e.key === "End") { e.preventDefault(); rows[rows.length - 1].focus(); }
+  });
+  function paint() {
+    paintTrigger();
+    if (!menu.isOpen()) return;
+    if (renderedKey !== st.key) { const had = panel.contains(document.activeElement); renderMenu(); if (had) focusCurrent(); }
+    else paintRows();   // the 10 s status poll repaints dots and aria-current in place, menu stays open
+  }
+  return { paint };
+})();
+
 async function init() {
   try { DATA = await (await fetch("/api/instruments")).json(); symbolsState = "ready"; } catch (_) { symbolsState = "error"; }
   DATA.instruments.forEach((i) => Object.entries(i.brokers).forEach(([b, opts]) => opts.forEach((o) => BY_TICKER.set(o.ticker, { key: i.key, broker: b }))));
   if (!inst(st.key) || !inst(st.key).brokers[st.broker]) Object.assign(st, { key: "XAUUSD", broker: "deriv", ticker: "frxXAUUSD" });
   ENGINES.forEach(([id, n]) => $("engines").appendChild(btn(n, () => { st.engine = id; save(); paint(); loadEngine(); }, id)));
-  // (15-20) the tf chips are built by the TF control; nothing per-TFS in init().
-  DATA.brokers.forEach((b) => { const x = btn("", () => chooseBroker(b.id), b.id); x.innerHTML = `<span class="dot"></span>${b.name}`; $("brokers").appendChild(x); });
+  // (15-20) the tf chips are built by the TF control; (15-21) the broker menu is built on open.
   $("restart").onclick = restartChart;
   pollStatus(); setInterval(pollStatus, 10000);
   paint(); loadEngine();
@@ -689,18 +803,9 @@ function paint() {
   $("engines").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.id === st.engine));
   LB.layout.enabled(st.engine === "vela"); if (st.engine !== "vela") LB.layout.set(LAYOUT_ITEMS, "");
   TF.paint();  // 15-20: trigger text, starred chips and the open menu's aria-current follow st.tf
-  $("brokers").querySelectorAll("button").forEach((b) => {
-    const has = !!(i && i.brokers[b.dataset.id]), s = status[b.dataset.id];
-    b.disabled = !has; b.classList.toggle("on", b.dataset.id === st.broker);
-    b.title = (has ? "" : "Not offered by this broker. ") + (s ? s.msg : "");
-    b.querySelector(".dot").className = "dot" + (s ? (s.ok ? " ok" : " bad") : "");
-  });
-  const opts = (i && i.brokers[st.broker]) || [];
-  LB.variant.show(opts.length >= 2);
-  LB.variant.set(opts.map((o) => ({ value: o.ticker, label: o.label || o.ticker })), st.ticker);
+  BROKER.paint();  // 15-21: trigger text, dot and the open menu's rows follow st.broker/st.ticker/status
   $("ticker").textContent = st.ticker;
 }
-LB.variant.onPick((v) => { st.ticker = v; push(); });
 
 // Instrument search (15-10): ranked matches, filter chips with counts, a count line, three states.
 let hits = [], hi = 0, filt = { groups: [], exchanges: [], brokers: [] };
