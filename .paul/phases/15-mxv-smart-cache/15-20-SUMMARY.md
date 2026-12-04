@@ -1,7 +1,7 @@
 ---
 phase: 15-mxv-smart-cache
 plan: 20
-status: applied (Tasks 1 to 3 done; Task 4 deployed c1f74fc, prod owner-look 48/49, DEBT-107 open)
+status: UNIFIED (late-reconcile 2026-12-04; DEBT-107 owner taste call and the d418180 deploy go stay open)
 date: 2026-12-04
 ---
 
@@ -160,6 +160,26 @@ served browser pass (SPECIAL-FLOWS gate-runner satisfaction rule). The polish-lo
 - The look-and-feel taste call (TradingView's borderless trigger and proportional font vs ours)
   stays with the owner in DEBT-107 (kind = "uat"), which is not discharged.
 
+## UNIFY reconciliation (2026-12-04, late-reconcile)
+SUMMARY already existed (APPLY wrote it) and carried the deploy history; this pass reconciled it
+against the repository and closed the loop.
+
+- Case-6 early-open FAIL: fixed, not deferred. Root cause: a late layout shift moves the trigger
+  with no scroll event, and the scroll box's own size does not change, so neither the scroll
+  listener nor the ResizeObserver fired. popMenu now runs one rAF follow loop while open (re-place
+  on any trigger move, close when the trigger is no longer visible); the two watchers are gone
+  (`d418180`). Verified on the dev hub: verify_tf_menu 49/49, verify_broker_menu 67/67, owner-look
+  28/28 including case-6 (trigger 330 to 454, menu followed). Gotcha recorded in the commit: an
+  edited page's new inline script is CSP-blocked until the hub restarts (boot re-scans hashes).
+- Deviation from the plan's prose, not the AC: 15-21 (broker select) reused popMenu and hardened
+  it; its verify suite (67 checks) now guards the shared component. AC-3.1's "exit 0" holds on the
+  clean run; the flake stays DEBT-109.
+- Open after UNIFY: DEBT-107 (owner taste call, kind = "uat", by design), DEBT-108 (15-21 owner
+  look), DEBT-111 (Cloudflare beacon CSP, owner decision), and the owner deploy go for `d418180`
+  (prod runs `c1f74fc`, which still has case-6). UNIFIED does not mean landed: `d418180` and
+  `4da97b9` are pushed to the branch, not deployed.
+- Reflect: none (config `preferences.reflect: none`); learnings: off (config); rules: +0,
+  decisions: +0; debt: +0 added, 0 discharged this pass (DEBT-107/108/111 already filed).
+
 ## Next
-DEBT-107 owner taste call, then `/paul:unify` for 15-20, then the case-6 early-open FAIL decision
-(fix or defer as a debt row).
+Owner deploy go for `d418180`, then DEBT-107 taste call, then 15-21's DEBT-108 owner look.

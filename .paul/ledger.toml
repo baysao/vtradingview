@@ -681,7 +681,7 @@ plan = "09-07"
 phase = 9
 action = "apply"
 date = "2026-11-29"
-result = "APPLIED: 3 tasks + 5 owner mid-apply additions (token-value restore; branding via %APPDATA%\vtradingview\manager.json — app_name VTradingView default, logo paths, data URLs to the panel; theme toggle ?theme= > localStorage > graphite; logo packs swap by background — dark theme -> white pack; pre-pair hub-origin warning). Tray: Rust-side only (conf trayIcon would build a second menu-less icon, tauri app.rs:2589); close-to-tray proven, tray icon UIA-proven in system-tray-overflow, left-click/menu gestures owner-side (headless policy-denied). Updater split: download_update auto + update_progress polled + apply_update click-gated; ACL 14->17 quad moved together. v0.3.17 shipped: setup 7.39 MiB sha 5ff0c0d6d2e7703b3ebe65f2b2b2d96d94d6d5939261ddce2790a6b5f0a5fe9d, inner exe sha 55144945d582a71edc80d0c7704015c392216ac108e8d87020848b8b3f05d868, endpoint manifest 0.3.17 sig 448B, bridge zips per-app + root, anonymous 200s, downloaded setup sha == local. NO-GUI-STUB CATCH: cargo tauri build without --features gui ships a 124KB dead installer (size check + 7z pre-upload; release.yml:144 always passes the flag). Gates bare-green (default 100 / gui 102 / fmt / clippy gui -D warnings), mnb red 101 -> green 0 (tray-icon removal is the planted defect); UNIFIED != LANDED (auto_commit false, DEBT-062 at phase close)"
+result = "APPLIED: 3 tasks + 5 owner mid-apply additions (token-value restore; branding via %APPDATA%/vtradingview/manager.json — app_name VTradingView default, logo paths, data URLs to the panel; theme toggle ?theme= > localStorage > graphite; logo packs swap by background — dark theme -> white pack; pre-pair hub-origin warning). Tray: Rust-side only (conf trayIcon would build a second menu-less icon, tauri app.rs:2589); close-to-tray proven, tray icon UIA-proven in system-tray-overflow, left-click/menu gestures owner-side (headless policy-denied). Updater split: download_update auto + update_progress polled + apply_update click-gated; ACL 14->17 quad moved together. v0.3.17 shipped: setup 7.39 MiB sha 5ff0c0d6d2e7703b3ebe65f2b2b2d96d94d6d5939261ddce2790a6b5f0a5fe9d, inner exe sha 55144945d582a71edc80d0c7704015c392216ac108e8d87020848b8b3f05d868, endpoint manifest 0.3.17 sig 448B, bridge zips per-app + root, anonymous 200s, downloaded setup sha == local. NO-GUI-STUB CATCH: cargo tauri build without --features gui ships a 124KB dead installer (size check + 7z pre-upload; release.yml:144 always passes the flag). Gates bare-green (default 100 / gui 102 / fmt / clippy gui -D warnings), mnb red 101 -> green 0 (tray-icon removal is the planted defect); UNIFIED != LANDED (auto_commit false, DEBT-062 at phase close)"
 
 [[entry]]
 plan = "09-07"
@@ -820,3 +820,10 @@ phase = 16
 action = "plan"
 at = "2026-12-04T07:03:00+07:00"
 result = "PLAN created (standard): hub-owned symbol catalog, 5 tasks + 1 decision checkpoint (dnse list source), 7 ACs, mnb properties; depends_on none, wave 1"
+
+[[entry]]
+plan = "15-20"
+phase = 15
+action = "unify"
+at = "2026-12-04T15:33:00+07:00"
+result = "UNIFIED (late-reconcile): SUMMARY existed from APPLY and carried the deploy history; this pass appended the c1f74fc prod deploy + owner-look re-run (48/49, case-6 early-open FAIL), the popMenu rAF follow fix (d418180, case-6 fixed on dev 28/28, tf menu 49/49, broker menu 67/67) and the case-6 closure. DEBT-107 (owner taste call) stays open by design; DEBT-108 (15-21 owner look) still pending. Awaiting owner deploy go for d418180. rules: +0, decisions: +0; reflect: none (config); debt: +0 added, 0 discharged"

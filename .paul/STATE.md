@@ -36,22 +36,29 @@ Progress:
 Current loop state (phase 16):
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [16-01 created, awaiting approval. Task 2 inside is the
-                            owner's dnse-list-source decision (option a/b/c)]
+  ✓        ○        ○     [16-01 approved; dnse decision answered (option-b bundled
+                            static list, owner-delegated). Nothing blocks APPLY.
+                            2026-12-04 08:21 owner scope extension: catalog-gated
+                            requests = new plan 16-02 (wave 2, depends on 16-01);
+                            CONTEXT.md scope-extension section records the design]
 ```
 ## Session Continuity
 
-Last session: 2026-12-04T07:03+07:00
-Stopped at: Plan 16-01 created (phase 16, hub-owned symbol catalog)
-Next action: Owner reviews and answers Task 2's dnse decision inside the plan (option
-a/b/c), then /paul:apply .paul/phases/16-hub-symbol-catalog/16-01-PLAN.md. Phase 15
+Last session: 2026-12-04T08:10+07:00
+Stopped at: Plan 16-01 approved to proceed; Task 2's dnse decision ANSWERED by owner
+ delegation -> option-b (bundled static list), recorded in the plan. No blocking
+ checkpoints remain before APPLY.
+Next action: /paul:apply .paul/phases/16-hub-symbol-catalog/16-01-PLAN.md. Phase 15
 holds separately: DEBT-107 (15-20 owner look) and 15-21.
 Resume file: .paul/phases/16-hub-symbol-catalog/16-01-PLAN.md
 Resume context:
+- dnse decision (2026-12-04, owner delegated): option-b bundled static list; file at
+  crates/hub-core/src/feeds/dnse_catalog.json, seeded from sync-dnse's 2,133-name
+  catalog minus non-stocks; upgrade path = signed /instruments fetcher later.
 - Owner scope calls this session: all sources' symbols collected by the hub; MXV out
   (DEBT-112 filed: removal decision open, phase:16 trigger)
 - DNSE instruments endpoint probed 2026-12-04: no documented list route; /instruments
-  401 unauthenticated; /openapi.json 404. Options in the plan's Task 2 checkpoint.
+  401 unauthenticated; /openapi.json 404. Probes live in the handoff file.
 - Prod: symbols:dnse and symbols:fireant empty (DEBT-099); caps live; serve group =
   redis + hub + symbols-loop today, collector replaces the third child
 
@@ -59,7 +66,7 @@ Resume context:
 
 PLAN 15-21 (2026-12-04): broker chips and the Bybit market-type dropdown become one broker control (owner: fold variants in; unavailable brokers greyed under 'Not offered for KEY'). Builds on 15-20's popMenu. Duplicate variant labels (two 'spot' on BTCUSD) disambiguated by ticker. Task 3 owner look (DEBT-108). Plan: .paul/phases/15-mxv-smart-cache/15-21-PLAN.md
 
-PLAN 15-20 (2026-12-04): timeframe select like TradingView (owner recording 3b3e9fb9). One button with the current tf, a popover menu grouped MINUTES/HOURS/DAYS with collapsible headers, a star per row, starred tfs kept as chips (default 1m 5m 1H D). Only the 7 served tfs (owner). hub.html only, no server change. 4 tasks; Task 4 owner look after deploy (DEBT-107). Plan: .paul/phases/15-mxv-smart-cache/15-20-PLAN.md
+UNIFY 15-20 (2026-12-04): late-reconcile closed. Plan (timeframe select like TradingView) applied and deployed in three prod hops (ed3f191, e131dc8, c1f74fc); the prod owner-look case-6 FAIL (menu open during page load stayed put when late layout moved the trigger) was fixed in d418180: popMenu now follows its trigger with a rAF loop (replaces the scroll listener + ResizeObserver), verified on dev (tf menu 49/49, broker menu 67/67, owner-look 28/28). Open: owner deploy go for d418180 (prod still runs c1f74fc), DEBT-107 owner taste call, DEBT-111 beacon CSP. SUMMARY: .paul/phases/15-mxv-smart-cache/15-20-SUMMARY.md (status UNIFIED)
 
 Last session: 2026-12-02 (14-02 applied end to end, checkpoint approved, UNIFY complete, transition)
 Stopped at: Phase 14 COMPLETE. The two-level theme model (3 system buttons +
