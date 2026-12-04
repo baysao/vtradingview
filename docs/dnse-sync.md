@@ -68,3 +68,10 @@ Redis, and records the numbers in this table. No value is taken from the referen
   hub fetch locally. Server hosts run without proxy vars and are unaffected.
 - Still not run: sustained rate (REST req/s, symbols per WS connection), reconnect
   behaviour, 1-minute bar latency, D1 full-list refresh time.
+
+## Reproducing the live check
+
+`cargo run -p sync-dnse --example probe_signed` (keep the example checked in) prints the
+parsed bar count plus a raw status/body for the same window. It is the standing credential
+check: run it whenever DNSE starts failing to separate credential problems from transport
+or market-hours problems.
