@@ -82,6 +82,12 @@
   #brokerBtn:active:not(:disabled) { background:var(--line) }
   #brokerBtn[aria-expanded="true"] .chev { transform:rotate(180deg) }
   .brk-txt { max-inline-size:var(--brk-max); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+  /* Chart-type select (15-22): the same trigger and popMenu rows as the tf and broker controls. */
+  #chartBtn { display:inline-flex; align-items:center; gap:var(--sp-1); min-block-size:var(--target) }
+  #chartBtn:hover:not(:disabled) { background:var(--raised) }
+  #chartBtn:active:not(:disabled) { background:var(--line) }
+  #chartBtn[aria-expanded="true"] .chev { transform:rotate(180deg) }
+  .ct-txt { white-space:nowrap }
   .pop-menu .note { display:flex; align-items:center; min-block-size:var(--target); color:var(--dim); font:var(--fs-2xs) var(--mono); letter-spacing:.06em; text-transform:uppercase; padding:var(--ctl-p) var(--gut); cursor:default }
   .pop-menu .pick { gap:var(--ctl-p) }
   .pop-menu .pick .dim { color:var(--dim); margin-inline-start:var(--sp-1) }
@@ -366,7 +372,7 @@
   <div class="tf" id="tfWrap"><button id="tfBtn" type="button" class="lb-btn" aria-expanded="false" aria-controls="tfMenu" title="Timeframe"><span class="tf-short"></span><svg class="ico chev" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chevron-down"/></svg></button><div class="seg" id="tfFavs" role="group" aria-label="Starred timeframes"></div><div id="tfMenu" hidden></div></div><span class="sep"></span>
   <div class="lb" id="layoutWrap"><button id="layout" type="button" class="lb-btn" aria-haspopup="listbox" aria-expanded="false" title="Chart layout (Vela)"></button><ul id="layoutList" class="lb-list" role="listbox" hidden></ul></div>
   <span class="sep"></span>
-  <div class="seg" id="engines" title="Chart engine"></div>
+  <div class="tf" id="chartWrap"><button id="chartBtn" type="button" class="lb-btn" aria-expanded="false" aria-controls="chartMenu" title="Chart type"><span class="ct-txt"></span><svg class="ico chev" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chevron-down"/></svg></button><div id="chartMenu" hidden></div></div>
   </div>
   <span id="authSlot"></span>
 </header>
@@ -395,6 +401,9 @@ const $ = (id) => document.getElementById(id);
 let DATA = { brokers: [], instruments: [] }, BY_TICKER = new Map(), status = {};
 let st = { engine: "vela", key: "XAUUSD", broker: "deriv", ticker: "frxXAUUSD", tf: "M1" };
 try { Object.assign(st, JSON.parse(localStorage.getItem("chartHub") || "{}")); } catch (_) {}
+// 15-22: an unknown saved engine would make loadEngine() set a 404 frame src; drop it to Vela.
+// ponytail: only the three ENGINES exist; widen this if a fourth is ever added.
+if (!ENGINES.some(([id]) => id === st.engine)) st.engine = "vela";
 // 15-20: normalise tfFavs/tfCollapsed (D-proposed-4). Default stars when none saved; drop unknown
 // ids; favourites keep Tf::ALL order. Both live inside chartHub, so they sync with no allow-list change.
 const TF_IDS = TFS.map(([id]) => id);
@@ -714,17 +723,71 @@ const BROKER = (() => {
   return { paint };
 })();
 
+// ---- Chart-type select (15-22): one trigger and one menu replace the three engine buttons.
+// Same popMenu rows as the timeframe and broker menus (D-proposed-1). All three engines are
+// always offered; the current row is filled with the accent and focused on open. A pick runs
+// the old button's handler verbatim (st.engine, save, paint, loadEngine), then closes the menu.
+const CHART = (() => {
+  const btn = $("chartBtn"), panel = $("chartMenu");
+  const nameOf = (id) => (ENGINES.find(([i]) => i === id) || [id, id])[1];
+  const menu = popMenu(btn, panel, { onOpen: focusCurrent });
+  const picks = () => [...panel.querySelectorAll(".pick")].filter((b) => b.offsetParent !== null);
+  function pick(id) { st.engine = id; save(); paint(); loadEngine(); menu.close(); }
+  function renderMenu() {
+    panel.innerHTML = "";
+    for (const [id, label] of ENGINES) {
+      const row = document.createElement("div"); row.className = "row"; row.dataset.engine = id;
+      const p = document.createElement("button"); p.type = "button"; p.className = "pick";
+      p.dataset.engine = id; p.textContent = label; p.onclick = () => pick(id);
+      row.appendChild(p); panel.appendChild(row);
+    }
+    paintRows();
+  }
+  function paintRows() {
+    panel.querySelectorAll(".row").forEach((r) => {
+      const cur = r.dataset.engine === st.engine;
+      r.classList.toggle("cur", cur);
+      const p = r.querySelector(".pick");
+      if (cur) p.setAttribute("aria-current", "true"); else p.removeAttribute("aria-current");
+    });
+  }
+  function focusCurrent() {
+    const cur = panel.querySelector('.pick[aria-current="true"]') || picks()[0];
+    if (!cur) return;
+    cur.focus({ preventScroll: true });
+    const pr = panel.getBoundingClientRect(), cr = cur.getBoundingClientRect();   // scroll the panel only
+    if (cr.bottom > pr.bottom) panel.scrollTop += cr.bottom - pr.bottom; else if (cr.top < pr.top) panel.scrollTop -= pr.top - cr.top;
+  }
+  btn.onclick = () => (menu.isOpen() ? menu.close() : (renderMenu(), menu.open()));
+  btn.onkeydown = (e) => { if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !menu.isOpen()) { e.preventDefault(); renderMenu(); menu.open(); } };
+  panel.addEventListener("keydown", (e) => {
+    const rows = picks(), i = rows.indexOf(document.activeElement);
+    if (!rows.length) return;
+    if (e.key === "ArrowDown") { e.preventDefault(); rows[(i + 1) % rows.length].focus(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); rows[(i - 1 + rows.length) % rows.length].focus(); }
+    else if (e.key === "Home") { e.preventDefault(); rows[0].focus(); }
+    else if (e.key === "End") { e.preventDefault(); rows[rows.length - 1].focus(); }
+  });
+  // paintTrigger is what paint() calls: it must not shadow the global paint(), which pick() runs.
+  function paintTrigger() {
+    const label = nameOf(st.engine);
+    btn.querySelector(".ct-txt").textContent = label;
+    btn.title = "Chart type: " + label;
+    btn.setAttribute("aria-label", "Chart type: " + label);
+    if (menu.isOpen()) paintRows();
+  }
+  return { paint: paintTrigger };
+})();
+
 async function init() {
   try { DATA = await (await fetch("/api/instruments")).json(); symbolsState = "ready"; } catch (_) { symbolsState = "error"; }
   DATA.instruments.forEach((i) => Object.entries(i.brokers).forEach(([b, opts]) => opts.forEach((o) => BY_TICKER.set(o.ticker, { key: i.key, broker: b }))));
   if (!inst(st.key) || !inst(st.key).brokers[st.broker]) Object.assign(st, { key: "XAUUSD", broker: "deriv", ticker: "frxXAUUSD" });
-  ENGINES.forEach(([id, n]) => $("engines").appendChild(btn(n, () => { st.engine = id; save(); paint(); loadEngine(); }, id)));
-  // (15-20) the tf chips are built by the TF control; (15-21) the broker menu is built on open.
+  // (15-20) the tf chips are built by the TF control; (15-21) broker and (15-22) chart menus build on open.
   $("restart").onclick = restartChart;
   pollStatus(); setInterval(pollStatus, 10000);
   paint(); loadEngine();
 }
-function btn(text, fn, id) { const b = document.createElement("button"); b.textContent = text; b.dataset.id = id; b.onclick = fn; return b; }
 
 // Cover the chart while a switch is in flight, so a new label never sits on old candles.
 // A chart that cannot load keeps trying by itself every 15 s; the Restart button in the status bar forces it.
@@ -794,10 +857,10 @@ function chooseBroker(b) {
 function paint() {
   const i = inst(st.key);
   if (document.activeElement !== $("q")) $("q").value = i ? `${i.key}  ${i.name}` : st.ticker;
-  $("engines").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.id === st.engine));
   LB.layout.enabled(st.engine === "vela"); if (st.engine !== "vela") LB.layout.set(LAYOUT_ITEMS, "");
   TF.paint();  // 15-20: trigger text, starred chips and the open menu's aria-current follow st.tf
   BROKER.paint();  // 15-21: trigger text, dot and the open menu's rows follow st.broker/st.ticker/status
+  CHART.paint();  // 15-22: trigger text and the open menu's aria-current follow st.engine
   $("ticker").textContent = st.ticker;
 }
 

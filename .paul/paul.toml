@@ -15,15 +15,15 @@ status = "in_progress"
 phases = 3
 
 [phase]
-number = 16
-name = "hub-owned symbol catalog"
+number = 15
+name = "mxv-on-the-smart-cache"
 status = "planning"
 plans_completed = 0
 
 [loop]
-position = "PLAN"
-plan = "16-01"
-plan_path = "phases/16-hub-symbol-catalog/16-01-PLAN.md"
+position = "APPLY"
+plan = "15-22"
+plan_path = "phases/15-mxv-smart-cache/15-22-PLAN.md"
 # The hold pair below is NOT this loop's hold: it is phase 09's owner host session
 # (DEBT-047, blocking phase-09-exit). Clear it when the observation records land in
 # 09-03-SUMMARY.md.
@@ -34,5 +34,5 @@ hold_reason = "Owner runs the manager install on 103.93.92.204, one `cloudflared
 groom = true
 
 [stats]
-total_plans = 40
-last_activity = "2026-12-04T07:03:00+07:00"
+total_plans = 41
+last_activity = "2026-12-04T20:55:00+07:00"

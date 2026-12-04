@@ -21,38 +21,44 @@ after v0.3.
 ## Current Position
 
 Milestone: v0.4, reopened for phase 15
-Phase: 16 (hub-owned symbol catalog), Planning
-Plan: 16-01 created, awaiting approval
-Status: PLAN created, ready for APPLY. Phase 15 stays open in parallel (staging
-checkpoints, 15-20 owner look DEBT-107, 15-21 planned); phase 16 does not depend on it.
-Last activity: 2026-12-04T07:03+07:00, Created .paul/phases/16-hub-symbol-catalog/16-01-PLAN.md
+Phase: 15 (MXV on the smart cache), Planning (bar polish plans)
+Plan: 15-22 applied (Tasks 1-2, gates green); Task 3 checkpoint on the owner deploy go
+Status: APPLIED (Tasks 1-2). Phase 16's 16-01 stays applied-ready in parallel (this plan does not
+depend on it). 15-20 unified; 15-21 applied (owner look DEBT-108 open); 15-22 applied, Task 3
+(owner look after deploy) waits on the owner's deploy go, shared with the pending 15-20/15-21 work
+(DEBT-113).
+Overlap exception (APPLY 15-22): 15-21 (APPLYING, owner look DEBT-108) and 15-22 both write
+hub/hub.html. 15-21's tree is committed and clean (git diff empty), so it no longer edits the file;
+serializing 15-22 behind 15-21's owner look would stall the chart-type control for no routing gain.
+Last activity: 2026-12-04T20:55+07:00, Applied .paul/phases/15-mxv-smart-cache/15-22-PLAN.md (Tasks 1-2)
 
 Progress:
 - Milestone: [████████░░] 80% (v0.4: 11-14 done; 15 open; 16 planning)
-- Phase 16: [░░░░░░░░░░] 0%
+- Phase 15 bar polish: 15-20 unified; 15-21 applied; 15-22 planned
 
 ## Loop Position
 
-Current loop state (phase 16):
+Current loop state (phase 15, plan 15-22):
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [16-01 approved; dnse decision answered (option-b bundled
-                            static list, owner-delegated). Nothing blocks APPLY.
-                            2026-12-04 08:21 owner scope extension: catalog-gated
-                            requests = new plan 16-02 (wave 2, depends on 16-01);
-                            CONTEXT.md scope-extension section records the design]
+  ✓        ✓        ○     [15-22 applied: chart-type dropdown (Vela default), third popMenu
+                            consumer. verify_chart_menu 20/20, gate_all 8/8, axe 0 both themes,
+                            mnb red 13/20 -> green 20/20. Task 3 checkpoint: owner deploy go
+                            (with 15-20/15-21), then the look. DEBT-113]
 ```
 ## Session Continuity
 
-Last session: 2026-12-04T10:07+07:00
-Stopped at: DEBT-112 executed (full MXV delete) while 16-01 still waits for APPLY.
- Plan 16-01 unchanged: Task 2's dnse decision ANSWERED (option-b bundled static list);
- the .env DNSE credentials are verified live (200 + 30 FPT M1 bars via
- `justrust run -p sync-dnse --example probe_signed`, 3000671/3237cea). Nothing blocks
- APPLY.
-Next action: /paul:apply .paul/phases/16-hub-symbol-catalog/16-01-PLAN.md. Phase 15
-holds separately: DEBT-107 (15-20 owner look) and 15-21.
-Resume file: .paul/phases/16-hub-symbol-catalog/16-01-PLAN.md
+Last session: 2026-12-04T20:55+07:00 (15-22 applied)
+Stopped at: 15-22 applied (Tasks 1-2): the three engine buttons are one chart-type dropdown
+ (Vela default), third popMenu consumer. verify_chart_menu 20/20; gate_all 8/8 + receipts;
+ axe 0 both themes; verify_states 36 both; keyboard 17 controls; mnb red 13/20 -> green 20/20.
+ DUE NOW: Task 3 checkpoint:human-verify - owner go for the deploy (one deploy with the pending
+ 15-20/15-21 work), then the visual look (DEBT-113); result to 15-22-owner-look.txt.
+ Task 3 auto-verified by agent on the served page (Playwright MCP; obscura blocked loopback):
+ steps 1-5 pass with live candles; deploy, hosted checks and the owner's own indicators/taste remain.
+Next action: owner deploy go, then the look; then /paul:unify 15-22. 16-01 (APPLY-ready) and
+ 15-21's owner look (DEBT-108) hold separately.
+Resume file: .paul/phases/15-mxv-smart-cache/15-22-SUMMARY.md
 Resume context:
 - dnse decision (2026-12-04, owner delegated): option-b bundled static list; file at
   crates/hub-core/src/feeds/dnse_catalog.json, seeded from sync-dnse's 2,133-name
@@ -69,6 +75,8 @@ Resume context:
 ### Earlier session notes
 
 PLAN 15-21 (2026-12-04): broker chips and the Bybit market-type dropdown become one broker control (owner: fold variants in; unavailable brokers greyed under 'Not offered for KEY'). Builds on 15-20's popMenu. Duplicate variant labels (two 'spot' on BTCUSD) disambiguated by ticker. Task 3 owner look (DEBT-108). Plan: .paul/phases/15-mxv-smart-cache/15-21-PLAN.md
+
+PLAN 15-22 (2026-12-04): chart-type dropdown (owner: "like 25-21", i.e. 15-21's control family; default Vela). The three #engines buttons (vela, lightweight, klinechart) become one trigger + popMenu, third consumer of the shared plumbing. Unknown saved engine values normalise to vela (a 404 frame src otherwise). Task 3 owner look (DEBT-113). Plan: .paul/phases/15-mxv-smart-cache/15-22-PLAN.md
 
 UNIFY 15-20 (2026-12-04): late-reconcile closed. Plan (timeframe select like TradingView) applied and deployed in three prod hops (ed3f191, e131dc8, c1f74fc); the prod owner-look case-6 FAIL (menu open during page load stayed put when late layout moved the trigger) was fixed in d418180: popMenu now follows its trigger with a rAF loop (replaces the scroll listener + ResizeObserver), verified on dev (tf menu 49/49, broker menu 67/67, owner-look 28/28). Open: owner deploy go for d418180 (prod still runs c1f74fc), DEBT-107 owner taste call, DEBT-111 beacon CSP. SUMMARY: .paul/phases/15-mxv-smart-cache/15-20-SUMMARY.md (status UNIFIED)
 

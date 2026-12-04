@@ -1,14 +1,14 @@
 {
  "gate": "measure_render",
  "page": "hub.html",
- "base": "http://127.0.0.1:43705",
+ "base": "http://127.0.0.1:53899",
  "result": "pass",
- "ts": 1796331153.2019093,
+ "ts": 1796391988.650415,
  "stamp": {
-  "port": 43705,
-  "commit": "e131dc8",
+  "port": 53899,
+  "commit": "8401a1c",
   "static_sha": "00fc930e5e39dd7f820906d02805ebc891c2e8f2a28cc6a903e7e31cb100ee0f",
-  "started": "2026-12-03T20:52:33Z"
+  "started": "2026-12-04T13:46:28Z"
  },
  "counts": {
   "pass": true,
@@ -20,6 +20,6 @@
    "height": 20
   },
   "bodyHeight": 720,
-  "shotBytes": 53445
+  "shotBytes": 33424
  }
 }

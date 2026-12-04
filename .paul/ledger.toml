@@ -827,3 +827,17 @@ phase = 15
 action = "unify"
 at = "2026-12-04T15:33:00+07:00"
 result = "UNIFIED (late-reconcile): SUMMARY existed from APPLY and carried the deploy history; this pass appended the c1f74fc prod deploy + owner-look re-run (48/49, case-6 early-open FAIL), the popMenu rAF follow fix (d418180, case-6 fixed on dev 28/28, tf menu 49/49, broker menu 67/67) and the case-6 closure. DEBT-107 (owner taste call) stays open by design; DEBT-108 (15-21 owner look) still pending. Awaiting owner deploy go for d418180. rules: +0, decisions: +0; reflect: none (config); debt: +0 added, 0 discharged"
+
+[[entry]]
+action = "plan"
+phase = 15
+plan = "15-22"
+at = "2026-12-04T18:24:00+07:00"
+result = "PLAN created (standard): chart-type dropdown like 15-21 (owner: default Vela), the three engine buttons become one trigger + popMenu (third consumer); 6 ACs, unknown saved engine normalises to vela; mnb = wrong-engine plant; 3 tasks (menu, verify script + gates, owner look DEBT-113); depends_on 15-20 (popMenu), wave 2. debt.py hung all session; store read directly, no overdue row"
+
+[[entry]]
+action = "apply"
+phase = 15
+plan = "15-22"
+at = "2026-12-04T20:55:00+07:00"
+result = "APPLIED (Tasks 1-2): the three #engines buttons become one chart-type dropdown (#chartWrap/#chartBtn/#chartMenu, third popMenu consumer, Vela default, unknown saved engine normalises to vela). scripts/verify_chart_menu.mjs 20/20; gate_all 8/8 + receipts; axe 0 and verify_states 36 both themes (open-menu harness); verify_keyboard 17 controls; mnb red 13/20 (case 1 Lightweight/KLineChart) -> green 20/20. Task 3 checkpoint:human-verify waits on the owner deploy go with 15-20/15-21 (DEBT-113); owner look after deploy. Deviations: AC-1 chartMenu reparented to body by popMenu; kit gates take files not URLs (15-20 precedent); normalisation in memory not re-saved. rules: +0, decisions: +0; reflect: none (config); debt: +0 added (DEBT-113 pre-registered), 0 discharged"

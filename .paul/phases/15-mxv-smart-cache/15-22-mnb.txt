@@ -1,0 +1,23 @@
+base http://127.0.0.1:8770
+PASS  AC-1: #engines gone; #chartWrap holds #chartBtn (aria-controls=chartMenu) and a #chartMenu exists  ({"noEngines":true,"hasBtn":true,"hasMenu":true,"btnInWrap":true,"controls":"chartMenu","expanded":"false"})
+PASS  AC-1: trigger reads "Vela" with name "Chart type: Vela"  (Vela / Chart type: Vela)
+PASS  AC-2: three rows in ENGINES order (vela, lightweight, klinechart)  (vela,lightweight,klinechart)
+PASS  AC-2: exactly the current row marked, no dots, none disabled  ([{"engine":"vela","text":"Vela","cur":true,"dot":false,"disabled":false},{"engine":"lightweight","text":"Lightweight","cur":false,"dot":false,"disabled":false},{"engine":"klinechart","text":"KLineChart","cur":false,"dot":false,"disabled":false}])
+PASS  case 1 pick Vela: chartHub.engine = vela
+PASS  case 1 pick Vela: frame loads /vela.html with the same market  ({"path":"/vela.html","engine":"vela","symbol":"frxXAUUSD","tf":"M1","source":"deriv"})
+PASS  case 1 pick Vela: trigger reads Vela, menu closed, focus on trigger  (Vela closed=true focused=true)
+PASS  case 1 pick Lightweight: chartHub.engine = lightweight
+PASS  case 1 pick Lightweight: frame loads /lightweight.html with the same market  ({"path":"/lightweight.html","engine":"lightweight","symbol":"frxXAUUSD","tf":"M1","source":"deriv"})
+PASS  case 1 pick Lightweight: trigger reads Lightweight, menu closed, focus on trigger  (Lightweight closed=true focused=true)
+PASS  case 1 pick KLineChart: chartHub.engine = klinechart
+PASS  case 1 pick KLineChart: frame loads /klinechart.html with the same market  ({"path":"/klinechart.html","engine":"klinechart","symbol":"frxXAUUSD","tf":"M1","source":"deriv"})
+PASS  case 1 pick KLineChart: trigger reads KLineChart, menu closed, focus on trigger  (KLineChart closed=true focused=true)
+PASS  case 2: unknown engine normalised to vela  (st=vela trigger=Vela)
+PASS  case 2: frame src is vela.html, not a 404  (/vela.html)
+PASS  case 2: no page error
+PASS  case 3: Enter opens on the current engine row  (vela)
+PASS  case 3: ArrowDown/ArrowUp/End/Home move over rows  (lightweight > vela > klinechart > vela)
+PASS  case 3: Escape closes and focus returns to the trigger  (focus=true)
+PASS  case 4: switch to Lightweight keeps symbol=BTCUSDT tf=H1 source=binance  ({"path":"/lightweight.html","engine":"lightweight","symbol":"BTCUSDT","tf":"H1","source":"binance"})
+
+20/20 checks passed

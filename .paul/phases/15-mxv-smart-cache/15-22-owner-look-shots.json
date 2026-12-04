@@ -1,0 +1,32 @@
+{
+  "plan": "15-22",
+  "at": "2026-12-04",
+  "outcome": "verified by agent (served page); deploy + hosted checks + owner data/taste remain",
+  "browser": {
+    "requested": "obscura MCP",
+    "obscura": "BLOCKED: SSRF guard refuses loopback (Access to private/internal IP address 127.0.0.1 is not allowed)",
+    "used": "Playwright MCP (repo rule: fall back when obscura errors; said why)"
+  },
+  "steps": [
+    { "step": 1, "result": "PASS", "detail": "#engines gone; #chartBtn in #chartWrap; text Vela; name 'Chart type: Vela'; aria-controls chartMenu; chevron present; frame /vela.html" },
+    { "step": 2, "result": "PASS", "detail": "menu open; three rows vela/lightweight/klinechart in order; Vela aria-current; no dots; none disabled" },
+    { "step": 3, "result": "PASS", "detail": "pick KLineChart: chartHub.engine=klinechart; frame /klinechart.html?symbol=frxXAUUSD&tf=M1&source=deriv (instrument, broker, tf kept); trigger 'KLineChart'; menu closed; focus on trigger" },
+    { "step": 4, "result": "PASS (mechanism)", "detail": "switch back to Vela: frame /vela.html same market, trigger Vela. Saved-indicator reappearance needs the owner's own saved indicators (this fresh context had 0)." },
+    { "step": 5, "result": "PASS", "detail": "screenshots light/dark at 1280 and 390; menu fits the 390 viewport; consistent with the tf and broker dropdowns; live candles rendered" },
+    { "step": 6, "result": "N/A locally", "detail": "hosted checks (/api/health 200, /admin 404 signed out, engine pages 200) need the deploy" }
+  ],
+  "functional_script": { "script": "scripts/verify_chart_menu.mjs", "result": "20/20 checks passed" },
+  "screenshots": [
+    "15-22-mcp-light-1280.png",
+    "15-22-mcp-light-390.png",
+    "15-22-mcp-dark-1280.png",
+    "15-22-mcp-dark-390.png"
+  ],
+  "owner_still_to_do": [
+    "deploy go (one deploy with 15-20/15-21)",
+    "hosted checks after deploy (step 6)",
+    "confirm their saved indicators reappear on Vela (step 4, needs their data)",
+    "taste judgment against the tf/broker controls"
+  ],
+  "debt": "DEBT-113 (owner look after deploy); owner result to 15-22-owner-look.txt"
+}
