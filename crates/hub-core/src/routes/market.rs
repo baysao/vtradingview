@@ -338,15 +338,41 @@ pub(crate) async fn build_relation(
         .collect();
     for (feed, items) in feeds {
         for item in items {
-            let name = item.name;
+            // Bybit members join through the same mapping the catalog build uses
+            // (instrument_key): it reads the hub's `BYBIT_`-prefixed namespace, so a raw
+            // member (`BTCUSDT`, `S_BTCUSDT`) gets the prefix back first; `BTCUSDT` and
+            // `BYBIT_BTCUSDT` both land on instrument `BTCUSD`. The variant's ticker is the
+            // prefixed wire ticker (what the chart subscribes with), matching the catalog
+            // build's `ticker: s.ticker()`. Members with no mapping (USDC perpetuals, dated
+            // non-traded) are skipped, as the catalog build does.
+            let (name, label, wire) = if feed.wire == "bybit" {
+                let ticker = if item.name.starts_with("BYBIT_") {
+                    item.name.clone()
+                } else {
+                    format!("BYBIT_{}", item.name)
+                };
+                let entry = hub_types::market::SymbolEntry::Bybit(hub_types::market::BybitSymbol {
+                    ticker: ticker.clone(),
+                    name: item.name.clone(),
+                    source: hub_types::market::Source::Bybit,
+                    group: hub_types::market::SymbolGroup::BybitPerp,
+                    digits: 2,
+                });
+                match crate::market::instruments::instrument_key(&entry) {
+                    Some((key, label)) => (key, label.unwrap_or_default(), ticker.clone()),
+                    None => continue,
+                }
+            } else {
+                (item.name.clone(), String::new(), item.name.clone())
+            };
             let variant = Variant {
-                ticker: name.clone(),
-                label: String::new(),
+                ticker: wire.clone(),
+                label,
             };
             let i = match index.get(&name) {
                 Some(&i) => {
                     let list = resp.instruments[i].brokers.entry(feed.wire.to_string()).or_default();
-                    if !list.iter().any(|v| v.ticker == name) {
+                    if !list.iter().any(|v| v.ticker == variant.ticker) {
                         list.push(variant);
                     }
                     i
@@ -373,6 +399,52 @@ pub(crate) async fn build_relation(
             if !item.kind.is_empty() && !inst.kinds.contains(&item.kind) {
                 inst.kinds.push(item.kind);
             }
+            // The catalog also serves mark and index prices for the trade symbols (linear and
+            // inverse perps, not spot, not dated). The Redis set holds only the trade names,
+            // so synthesize the two price variants here; instrument_key supplies the label.
+            if feed.wire == "bybit" {
+                let bt = crate::sources::bybit::BybitTicker::parse(&wire);
+                if bt.kind == crate::sources::bybit::Kind::Trade
+                    && bt.category != crate::sources::bybit::Category::Spot
+                    && !bt.symbol.contains('-')
+                {
+                    for suffix in [".MARK", ".INDEX"] {
+                        let t2 = format!("{}{}", wire, suffix);
+                        let entry2 = hub_types::market::SymbolEntry::Bybit(hub_types::market::BybitSymbol {
+                            ticker: t2.clone(),
+                            name: item.name.clone(),
+                            source: hub_types::market::Source::Bybit,
+                            group: hub_types::market::SymbolGroup::BybitPerp,
+                            digits: 2,
+                        });
+                        if let Some((k2, l2)) = crate::market::instruments::instrument_key(&entry2) {
+                            if k2 != name {
+                                continue;
+                            }
+                            let list2 = resp.instruments[i].brokers.entry(feed.wire.to_string()).or_default();
+                            if !list2.iter().any(|v| v.ticker == t2) {
+                                list2.push(Variant {
+                                    ticker: t2,
+                                    label: l2.unwrap_or_default(),
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // The catalog orders a broker's variants by variant_rank then label; the relation joins a
+    // Redis SET whose order is lost, so sort the joined bybit variants the same way (ticker as
+    // the deterministic tie-break).
+    for inst in resp.instruments.iter_mut() {
+        if let Some(vs) = inst.brokers.get_mut("bybit") {
+            vs.sort_by(|a, b| {
+                crate::market::instruments::variant_rank(&a.label)
+                    .cmp(&crate::market::instruments::variant_rank(&b.label))
+                    .then_with(|| a.label.cmp(&b.label))
+                    .then_with(|| a.ticker.cmp(&b.ticker))
+            });
         }
     }
     resp.facets = Some(facets_of(&resp.instruments));
