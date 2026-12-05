@@ -1,9 +1,9 @@
 # Host-only mise config (the VPS): every service binary is a mise tool, installed with
-# `MISE_ENV=host mise install`. Redis, the hub and symbols-loop run under pitchfork from the same
+# `MISE_ENV=host mise install`. Redis and the hub run under pitchfork from the same
 # pitchfork.toml and the same tasks as dev (15-19, D-055: no systemd; boot is a cron @reboot line):
 #
 #   MISE_ENV=host mise install                    # install every pinned tool
-#   MISE_ENV=host mise run up                     # start redis, hub, symbols (mise.toml [tasks.up])
+#   MISE_ENV=host mise run up                     # start redis and the hub (mise.toml [tasks.up])
 #   MISE_ENV=host mise run deploy 0.3.38          # pin, install, restart the hub, smoke
 #
 # The release workflow (.github/workflows/release.yml), triggered by a vX.Y.Z tag, publishes
@@ -121,10 +121,6 @@ rename_exe = "sync-dnse"
 [tasks."sync:dnse"]
 description = "sync-dnse (DNSE OpenAPI stock bars -> shared ring): start|stop|restart|status|logs. Not started: needs SYNC_DNSE_ACCOUNTS and SYNC_DNSE_SYMBOLS in /etc/vtv/env."
 run = "bash mise-tasks/service sync-dnse"
-
-[tasks."symbols:loop"]
-description = "Refresh the per-source symbol sets in Redis on an interval (SYMBOLS_INTERVAL, default 3600 s)"
-run = "bash mise-tasks/symbols-loop"
 
 [tools."http:sync-biquote"]
 version = "0.2.1"

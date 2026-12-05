@@ -83,7 +83,7 @@ discharged).
 | 13 | Biquote feed | v0.4 | 1 (13-01) | Complete | 2026-12-01 |
 | 14 | MT5 chart schemes (patch) | v0.4 | 2 (14-01, 14-02) | Complete (14-01 superseded by 14-02; owner-approved) | 2026-12-02 |
 | 15 | MXV on the smart cache | v0.4 | 15-01..15-09 | Applied in code, not closed (staging checkpoints open); catalog, access ranking and DNSE changes in 15-CHANGES.md | - |
-| 16 | Hub-owned symbol catalog | v0.4 | 1 (16-01) | Planning (plan created 2026-12-04, awaiting approval) | - |
+| 16 | Hub-owned symbol catalog | v0.4 | 2 (16-01, 16-02) | Planning: 16-01 created + approved (dnse = bundled list); 16-02 planned next (catalog-gated requests, owner scope extension 2026-12-04) | - |
 
 ## Phase Details
 

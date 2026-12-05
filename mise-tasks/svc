@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Run one service in the foreground (pitchfork runs this): svc <redis|hub|symbols>; svc ready <name>"
+#MISE description="Run one service in the foreground (pitchfork runs this): svc <redis|hub>; svc ready <name>"
 # One start command per service, the same on dev (Windows) and the host (Linux) (15-19, D-055).
 # Pitchfork (pitchfork.toml) supervises these; nothing here forks or writes pid files.
 #
@@ -96,11 +96,6 @@ case "${1:-}" in
     [ -x "$bin" ] || { echo "svc hub: $bin missing; mise run up builds it (justrust build -p hub-server)" >&2; exit 2; }
     exec "$bin"
     ;;
-  symbols)
-    REDIS_CLI="$(redis_cli)"
-    export REDIS_CLI
-    exec bash "$ROOT/mise-tasks/symbols-loop"
-    ;;
   stop)
     # Clean redis stop on both OSes: SHUTDOWN SAVE writes the RDB, and on Windows it reaches the
     # redis.exe that a kill of the bash wrapper does not.
@@ -118,5 +113,5 @@ case "${1:-}" in
     esac
     ;;
   *)
-    echo "usage: svc <redis|hub|symbols> | svc ready <redis|hub> | svc stop redis" >&2; exit 2 ;;
+    echo "usage: svc <redis|hub> | svc ready <redis|hub> | svc stop redis" >&2; exit 2 ;;
 esac

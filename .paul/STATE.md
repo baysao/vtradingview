@@ -21,20 +21,24 @@ after v0.3.
 ## Current Position
 
 Milestone: v0.4, reopened for phase 15
-Phase: 15 (MXV on the smart cache), Planning (bar polish plans)
-Plan: 15-22 UNIFIED (deployed vtv 0.3.39 at 73a046a); loop closed
-Status: UNIFIED 2026-12-04. Phase 16's 16-01 stays applied-ready in parallel (this plan does not
-depend on it). 15-20 unified; 15-21 applied (owner look DEBT-108 open); 15-22 applied + deployed +
+Phase: 16 (hub-owned symbol catalog), 1 of 2 plans unified
+Plan: 16-01 UNIFIED 2026-12-05 (dev); 16-02 (catalog-gated requests) not yet planned
+Status: UNIFIED 2026-12-05. 16-01 ships the hub-owned symbol catalog: the hub writes every
+`symbols:*` set, the bash `symbols-*` collectors are retired, live dnse 1548 / fireant 3800 /
+bybit 1467 / biquote 2093. Host deploy pending (handoff; production still runs the pre-16-01
+hub). Phase 16 stays open for 16-02.
+15-20 unified; 15-21 applied (owner look DEBT-108 open); 15-22 applied + deployed +
 unified, Task 3 verified by agent on production (obscura + Playwright for phone width); only the
 owner's saved-indicator check and taste judgment remain (DEBT-113).
 Overlap exception (APPLY 15-22): 15-21 (APPLYING, owner look DEBT-108) and 15-22 both write
 hub/hub.html. 15-21's tree is committed and clean (git diff empty), so it no longer edits the file;
 serializing 15-22 behind 15-21's owner look would stall the chart-type control for no routing gain.
-Last activity: 2026-12-04T21:45+07:00, Unified 15-22 (deployed vtv 0.3.39 at 73a046a; Task 3 verified on production)
+Last activity: 2026-12-05T07:33+07:00, Unified 16-01 (hub-owned symbol catalog; host deploy pending)
 
 Progress:
-- Milestone: [████████░░] 80% (v0.4: 11-14 done; 15 open; 16 planning)
+- Milestone: [████████░░] 80% (v0.4: 11-14 done; 15 open; 16 1/2)
 - Phase 15 bar polish: 15-20 unified; 15-21 applied; 15-22 unified (0.3.39 deployed)
+- Phase 16 symbol catalog: 16-01 unified (dev); 16-02 next
 
 ## Loop Position
 
@@ -49,31 +53,36 @@ PLAN ──▶ APPLY ──▶ UNIFY
                             the market. Only the owner's saved indicators + taste remain
                             (DEBT-113). Phase 15 not transitioned (19 plans / 18 summaries)]
 ```
+
+Current loop state (phase 16, plan 16-01):
+```
+PLAN ──▶ APPLY ──▶ UNIFY
+  ✓        ✓        ✓     [16-01 UNIFIED (dev): hub owns the symbol catalog; bash symbols-* retired;
+                            live dnse 1->1548, fireant 3800, bybit 1467, biquote 2093, caps preserved;
+                            mnb red 101 -> green 10/10 (re-run 10/10 at UNIFY); clippy both ways +
+                            workspace green. fmt 280 diffs pre-existing at HEAD (DEBT-115);
+                            workspace/test-idp 2 pre-existing mxv bar_cache failures (DEBT-114).
+                            Host deploy pending (handoff). Phase 16 open: 16-02 not yet planned.]
+```
 ## Session Continuity
 
-Last session: 2026-12-04T21:45+07:00 (15-22 unified)
-Stopped at: 15-22 UNIFIED — loop closed. Deployed vtv 0.3.39 at 73a046a (built linux-musl because
- the pending range carried the relation fix and MXV removal the 0.3.38 binary predated; first tar
- had mode 0644, repacked 0755). Task 3 auto-verified on production with obscura (light/dark 1280,
- full cycle vela->klinechart->lightweight->vela keeping BTCUSD/biquote/M1) plus Playwright for the
- 390 width. Hosted checks green; mnb re-run green 20/20 at UNIFY.
- DUE NOW (owner, non-blocking): their saved indicators reappear on Vela, and the taste judgment
- against the tf/broker controls (DEBT-113); result to 15-22-owner-look.txt.
-Next action: next bar-polish plan or the pending owner looks (15-21 DEBT-108, 15-22 DEBT-113);
- 16-01 (APPLY-ready) holds separately. Phase 15 not transitioned (19 plans / 18 summaries).
-Resume file: .paul/phases/15-mxv-smart-cache/15-22-SUMMARY.md
+Last session: 2026-12-05T07:33+07:00 (16-01 unified)
+Stopped at: 16-01 UNIFIED (dev). Hub owns the symbol catalog; bash symbols-* retired; live dnse
+ 1548 / fireant 3800 / bybit 1467 / biquote 2093 / deriv 43; caps preserved; mnb re-run 10/10
+ green at UNIFY. Phase 16 open: 16-02 (catalog-gated requests) not yet planned.
+ DUE (handoff): host deploy of 16-01 (production still runs the pre-16-01 hub); needs the work
+ committed + pushed so the host can fetch the ref.
+Next action: the host deploy first (owner decision), then /paul:plan for 16-02.
+Resume file: .paul/phases/16-hub-symbol-catalog/16-01-SUMMARY.md
 Resume context:
-- dnse decision (2026-12-04, owner delegated): option-b bundled static list; file at
-  crates/hub-core/src/feeds/dnse_catalog.json, seeded from sync-dnse's 2,133-name
-  catalog minus non-stocks; upgrade path = signed /instruments fetcher later.
-- Owner scope calls this session: all sources' symbols collected by the hub; MXV out
- (DEBT-112 CLOSED 2026-12-04: full delete executed; decision file
- .paul/phases/16-hub-symbol-catalog/16-mxv-removal-decision.txt; sync-fireant keeps
- the stock job, hub keeps D-009 unknown-source fallback)
-- DNSE instruments endpoint probed 2026-12-04: no documented list route; /instruments
-  401 unauthenticated; /openapi.json 404. Probes live in the handoff file.
-- Prod: symbols:dnse and symbols:fireant empty (DEBT-099); caps live; serve group =
-  redis + hub + symbols-loop today, collector replaces the third child
+- 16-01 writer is the hub (`symbol_catalog.rs`); dnse list is the bundled curated JSON
+  (1,548 rows, board codes mapped to HSX/HNX/UPCOM); upgrade path = signed /instruments fetcher.
+- MXV is fully deleted (DEBT-112 done, commit 8401a1c); phase 16 does no MXV work.
+- Serve group is redis + hub only; `SYMBOLS_INTERVAL` (default 3600) drives both the collector
+  and `market/relation.rs`.
+- Prod: symbols:dnse and symbols:fireant are still empty until the 16-01 deploy; caps are live.
+- Open debt from 16-01: DEBT-114 (stale mxv bar_cache tests), DEBT-115 (repo fmt baseline),
+  DEBT-116 (DNSE pseudo-indices labelled stock).
 
 ### Earlier session notes
 

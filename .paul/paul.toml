@@ -15,8 +15,8 @@ status = "in_progress"
 phases = 3
 
 [phase]
-number = 15
-name = "mxv-on-the-smart-cache"
+number = 16
+name = "hub-owned-symbol-catalog"
 status = "in_progress"
 plans_completed = 1
 
@@ -27,5 +27,5 @@ position = "IDLE"
 groom = true
 
 [stats]
-total_plans = 42
-last_activity = "2026-12-04T21:45:00+07:00"
+total_plans = 43
+last_activity = "2026-12-05T07:33:00+07:00"

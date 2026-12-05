@@ -664,8 +664,7 @@ engines!(
         .await
         .expect("subscribe");
         let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(15);
-        let mut refused = false;
-        loop {
+        let refused = loop {
             let msg = tokio::time::timeout_at(deadline, ws.next())
                 .await
                 .expect("frame within 15s");
@@ -683,10 +682,9 @@ engines!(
                     "the bridge address was refused: loopback address",
                     "the owner check passed and the guard refused the vetted url: {t}"
                 );
-                refused = true;
-                break;
+                break true;
             }
-        }
+        };
         assert!(refused, "the guard's own text proves the owner check ran");
         server.abort();
     }

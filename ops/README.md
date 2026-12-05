@@ -14,13 +14,19 @@ systemd unit of ours (owner decision 2026-12-03, D-055). On the host, `/app/pitc
 | Daemon | Runs | Listens on | Config |
 |---|---|---|---|
 | `caddy` | `/app`: `mise run serve` (caddy run --config Caddyfile) | 80/443 | `/app/Caddyfile` |
-| `vtradingview` | this repo: `mise-tasks/serve` = redis, hub, symbols-loop as one group | 127.0.0.1:6379, 127.0.0.1:8770 | `/etc/vtv/env`, `ops/redis.conf` |
+| `vtradingview` | this repo: `mise-tasks/serve` = redis and the hub as one group | 127.0.0.1:6379, 127.0.0.1:8770 | `/etc/vtv/env`, `ops/redis.conf` |
 | cloudflared | its own installer (unchanged) | outbound only | `/etc/cloudflared/config.yml` |
 | Postgres 17 | distro service (out of scope for D-055) | 127.0.0.1:5432 | distro config |
 
 `mise-tasks/svc` starts each member with host settings when `/etc/vtv/env` exists (hub: `mise which vtv`;
 redis: the mise redis, data in `REDIS_DIR` = /var/lib/vtv-redis) and dev settings otherwise. Any member
 exiting restarts the group; redis saves its RDB on every clean stop.
+
+The symbol catalog is the hub's own background collector (16-01), not a third child: on boot
+and every `SYMBOLS_INTERVAL` (default 3600 s) the hub fetches each source's list and writes the
+`symbols:*` keys with staging+RENAME, refusing an empty fetch so a failed refresh never clears a
+set. Env: `SYMBOLS_INTERVAL`; fireant needs `SYNC_FIREANT_ACCOUNTS`. Key layout, per-source fetch
+sources and the caps rule: `docs/hub-symbols.md`.
 
 Control (same task names on dev): `mise run up | down | status | logs | restart` in the repo acts on
 `vtradingview`; in `/app`, `mise run up` (ops/app/mise-tasks.toml) re-applies caddy's bind-ports

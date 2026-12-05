@@ -174,6 +174,11 @@ pub struct Config {
     /// The biquote feed (13-01, `BIQUOTE_ENABLED`): mounted when REDIS_URL is
     /// set unless this is `0`/`false` (default on).
     pub biquote_enabled: bool,
+    /// The hub symbol collector's interval in seconds (16-01, `SYMBOLS_INTERVAL`): the same knob
+    /// the search bar's relation rebuild reads, so one env var drives both loops. Parsed like the
+    /// relation's (`market::relation::interval_secs`): a non-positive or unreadable value falls
+    /// back to 3600 s.
+    pub symbols_interval: u64,
     /// The symbol map rules (12-03, `HUB_SYMBOL_MAP`): comma-separated rules
     /// `PATTERN=RESULT` — the star's position in PATTERN picks the rule: a
     /// trailing `*` strips the prefix (`frx*=`), a leading `*` the suffix
@@ -348,6 +353,13 @@ impl Config {
         // RESULT = strip. A malformed rule fails the boot (the operator must see
         // the typo). First match wins.
         let symbol_map = symbol_map_parse(get("HUB_SYMBOL_MAP").as_deref())?;
+        // 16-01: the collector's cadence. Deliberately the same lenient parse as
+        // `market::relation::interval_secs` (the one other reader of this knob), so a bad value
+        // cannot make the collector loop and the relation loop disagree.
+        let symbols_interval = get("SYMBOLS_INTERVAL")
+            .and_then(|v| v.trim().parse::<u64>().ok())
+            .filter(|v| *v > 0)
+            .unwrap_or(3600);
         Ok(Config {
             http_port,
             static_dir: get("HUB_STATIC_DIR")
@@ -368,6 +380,7 @@ impl Config {
             rustrak_environment,
             redis_url,
             biquote_enabled,
+            symbols_interval,
             symbol_map,
         })
     }
@@ -476,6 +489,24 @@ mod tests {
         assert_eq!(c.feed_max_symbols, 400);
         assert!(c.auth.is_local());
         assert_eq!(c.bind_addr().to_string(), "127.0.0.1:8770");
+    }
+
+    #[test]
+    fn symbols_interval_is_the_relation_knob() {
+        // 16-01: the collector and the relation rebuild read the same variable, with the same
+        // lenient parse (a bad value falls back rather than failing the boot).
+        assert_eq!(cfg(&[]).unwrap().symbols_interval, 3600);
+        assert_eq!(
+            cfg(&[("SYMBOLS_INTERVAL", "60")]).unwrap().symbols_interval,
+            60
+        );
+        for bad in ["0", "-5", "abc", ""] {
+            assert_eq!(
+                cfg(&[("SYMBOLS_INTERVAL", bad)]).unwrap().symbols_interval,
+                3600,
+                "{bad:?}"
+            );
+        }
     }
 
     #[test]

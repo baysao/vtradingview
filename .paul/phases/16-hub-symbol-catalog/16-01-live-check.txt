@@ -1,0 +1,144 @@
+# 16-01 Task 3: live Redis check on dev
+
+Run: 2026-12-04 ~22:35-22:55 +07:00, dev box (Windows), hub local mode
+(`mise-tasks/svc hub`, REDIS_URL=redis://127.0.0.1:16379), Redis 8.12.
+The collector runs in `spawn_background` when `redis_bars` is present; first pass immediately.
+
+## 1. Set counts, before vs after
+
+| source  | before (bash-written) | after (hub collector) | note |
+|---------|----------------------:|----------------------:|------|
+| biquote | 2093 | 2093 | identical |
+| binance | 9    | 9    | identical |
+| bybit   | 1466 | 1467 | +1: upstream listing churn (see section 4) |
+| deriv   | 43   | 43   | identical |
+| dnse    | 1    | 1548 | the planned fill (DEBT-099); 1 was a demand auto-add |
+| fireant | 3800 | 3800 | identical; the hub logged in with SYNC_FIREANT_ACCOUNTS |
+
+`symbol_catalog:` log lines from the run:
+```
+symbol_catalog: biquote: 2093 symbol(s)
+symbol_catalog: binance: 9 symbol(s)
+symbol_catalog: bybit: 1467 symbol(s)
+symbol_catalog: deriv: 43 symbol(s)
+symbol_catalog: dnse: 1548 symbol(s)
+symbol_catalog: fireant: 3800 symbol(s)
+symbol relation rebuilt
+```
+
+## 2. Caps survive (AC-5)
+
+Before: `symbols:limit:{biquote,binance,bybit,deriv,dnse,fireant}` = `0 0 0 0 1 0`
+After:  `0 0 0 0 1 0`  (dnse was 1 before the run; SETNX did not overwrite it)
+
+## 3. updated_at stamped (AC-5)
+
+`symbols:{src}:updated_at` after the run: biquote 1796397929, binance 1796397929,
+bybit 1796397930, deriv 1796397930, dnse 1796397930, fireant 1796397931.
+
+## 4. Layout parity with the retired bash collectors (AC-1)
+
+Reference: the production pre-flush dump `/home/ubuntu/dump-pre-15-16-1358.rdb`
+(2026-12-03 13:58 UTC, before the FLUSHALL), loaded in a scratch Redis on the host.
+That dump is the only surviving copy of the bash-written layout and of the
+2,133-name DNSE list (the dev/prod sets were flushed).
+
+| key | bash dump | hub collector |
+|---|---|---|
+| symbols:group:bybit:BYBIT:linear | 950 | 952 |
+| symbols:group:bybit:BYBIT:spot | 493 | 492 |
+| symbols:group:bybit:BYBIT:inverse | 23 | 23 |
+| symbols:group:deriv:DERIV:forex | 25 | 25 |
+| symbols:group:deriv:DERIV:commodities | 4 | 4 |
+| symbols:group:deriv:DERIV:cryptocurrency | 2 | 2 |
+| symbols:group:deriv:DERIV:indices | 12 | 12 |
+| symbols:group:fireant:* (key count) | 7 | 7 |
+| symbols:meta:fireant:FPT | HSX stock | HSX stock |
+
+Group sums match the sets (bybit 952+492+23 = 1467; deriv 25+4+2+12 = 43).
+
+### Bybit set members: same namespace and form as the bash
+
+The retired script wrote the bare wire tickers (`BTCUSDT`, `S_BTCUSDT`,
+`I_BTCUSD`); the hub's catalog uses the `BYBIT_` namespace, so the collector
+strips the prefix before writing. Comparison against the dump:
+
+- 1458 common members
+- 9 only in the hub: `BTCUSDT-26FEB27`, `ETHUSDT-26FEB27`, `DOGEUSDT-29JAN27`,
+  `HYPEUSDT-29JAN27`, `MNTUSDT-29JAN27`, `SOLUSDT-29JAN27`, `XRPUSDT-29JAN27`,
+  `XAUTUSDT-29JAN27`, `FETUSDT` (new listing)
+- 8 only in the bash: the `*-04DEC26` dated futures that expired
+
+The bare form matters: `symbols:access:bybit` is keyed bare (the hub strips the
+prefix when it stamps a view), and sync-bybit ranks set members against those
+scores. A prefixed member would never match its view score.
+
+### Meta keys use the member verbatim
+
+`symbols:meta:deriv:frxXAUUSD` = DERIV commodities. The retired script
+upper-cased the key, which left every Deriv hash unreachable (the reader looks
+up the member verbatim). The collector keys by the member; stale upper-cased
+keys from the previous pass were deleted by the drop rule
+(`EXISTS symbols:meta:deriv:FRXXAUUSD` = 0).
+
+## 5. Reader compatibility (AC-3)
+
+`/api/symbols` keys unchanged: `symbols, mt5, arm, deriv, bybit, ws_port`.
+Per-source entry counts: dnse 1 -> 1548 (the planned fill); biquote 2093,
+deriv 43, binance 9 unchanged.
+
+`/api/instruments` keys unchanged: `brokers, instruments, facets`.
+
+Per-broker variant ticker sets (the payload the search bar sends), before vs after:
+
+| broker  | before | after | common | added | removed |
+|---------|-------:|------:|-------:|------:|--------:|
+| bybit   | 3217 | 3220 | 3209 | 11 | 8 |
+| dnse    | 1    | 1548 | 1    | 1547 | 0 |
+| fireant | 3800 | 3800 | 3800 | 0 | 0 |
+| deriv   | 43   | 43   | 43   | 0 | 0 |
+| biquote | 2093 | 2093 | 2093 | 0 | 0 |
+| binance | 9    | 9    | 9    | 0 | 0 |
+
+The bybit delta is upstream churn only (dated futures rolling, FETUSDT listed):
+same `BYBIT_` ticker namespace, same variant shape, same instrument keys. The
+dnse delta is the planned fill; 1541 of the 1548 already merged into instruments
+FireAnt lists, so the merged instrument count grows by 7 (6769 -> 6776).
+
+### Baseline caveat (honest)
+
+The pre-switch `/api/symbols` snapshot came from a hub process whose own Bybit
+refresh had failed (it reported `bybit: 0`), and its stored `symbols:relation`
+predated the restart. So a raw byte diff of the two response bodies is NOT
+empty: it shows bybit appearing (0 -> 3415 in `/api/symbols`, which reads the
+in-memory catalog, not the Redis set this plan writes) and a stale relation's
+group facets shifting. The per-broker variant table above is the clean
+comparison: it shows the reader output for every source whose set did not change
+is identical, and the only intended delta is dnse. No reader code changed
+(`routes/market.rs`, `market/relation.rs` untouched).
+
+## 6. A deleted set refills on the next first pass (AC-2, live half)
+
+`DEL symbols:bybit` while the hub was stopped, then start the hub: the set was
+back at 1467 within 1 s of boot (`SCARD symbols:bybit` -> 1467). The previous
+set was not needed for the refill; the collector fetched and rewrote it.
+
+## 7. DNSE exchange codes mapped
+
+DNSE's board codes were mapped to the exchange names FireAnt already uses, so a
+stock listed by both brokers merges under one exchange instead of showing `STO`
+beside `HSX`: STO->HSX, STX->HNX, UPX->UPCOM. Group keys after the run:
+`symbols:group:dnse:{HSX,HNX,UPCOM}:stock`; the old `STO/STX/UPX` keys were
+deleted by the drop rule (`EXISTS` on all three = 0). Facet after:
+`{"BYBIT":943,"HNX":303,"HSX":2368,"INDICES":8,"OTC":322,"UPCOM":807}` (no
+STO/STX/UPX).
+
+## Verdict
+
+- AC-1: hub writes every set with the bash layout; dnse/fireant populated. PASS (dev).
+- AC-2: empty fetch refused (unit test); a deleted set refills on the next pass. PASS.
+- AC-3: reader keys/shapes unchanged; per-broker variant sets identical apart from
+  dnse and bybit upstream churn. PASS (with the baseline caveat above).
+- AC-4: dnse 1548 and fireant 3800 filled on dev with credentials present. PASS (dev half).
+- AC-5: caps preserved (dnse kept 1), updated_at stamped. PASS.
+- AC-7: boot never blocked; /api/symbols answered while the first pass ran. PASS.

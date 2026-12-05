@@ -855,3 +855,17 @@ phase = 15
 plan = "15-22"
 at = "2026-12-04T21:45:00+07:00"
 result = "UNIFIED. Plan vs actual: Tasks 1-2 as planned; Task 3 (blocking checkpoint) delegated to an agent browser pass (R-6) and passed on production; deploy 0.3.39 added. Must-not-break re-run green 20/20 (red record 13/20). Reflect skipped (reflect: none); judge_rounds 0; no debt discharged (DEBT-113 waiting for the owner's saved-indicator + taste look). Phase 15 not transitioned (19 plans / 18 summaries). debt: overdue=0 scheduled=2 waiting=41 open=0 done=66 dropped=4"
+
+[[entry]]
+action = "apply"
+phase = 16
+plan = "16-01"
+at = "2026-12-04T23:05:00+07:00"
+result = "APPLIED (all 5 tasks): hub-core/src/symbol_catalog.rs (collector: 6 sources, staging+RENAME empty-refused, meta/group writes, SETNX caps, wait_until_ready PING gate), config symbols_interval, lib spawn in spawn_background; bundled dnse_catalog.json 1548 rows (board codes STO/STX/UPX -> HSX/HNX/UPCOM); bash symbols-* deleted, svc/serve/mise/pitchfork two children, ops/README + docs/hub-symbols.md. Live dev: dnse 1->1548, fireant 3800, biquote 2093, bybit 1467, caps preserved, updated_at stamped, deleted set refills in 1 s; reader keys/shapes unchanged. mnb red 101 (replace_set_refuses_empty fails left [] vs right [AAA,BBB]) -> green 10/10. Gates: clippy hub-core both ways + workspace green; fmt 280 diffs pre-existing at HEAD under pinned rustfmt 1.95.0 (my files clean) -> DEBT-115; workspace test 207/2 and test-idp 305/2, both failures the pre-existing mxv bar_cache cases from 8401a1c (bars path out of scope) -> DEBT-114. Deviations: fixed pre-existing test-idp compile error in lib.rs build_with_auth (extra None), fixed pairing_routes unused_assignments, added wait_until_ready (BusyLoading race), dnse pseudo-indices mislabelled -> DEBT-116. Debt: DEBT-099 discharged; +3 opened. Host deploy pending (UNIFY/handoff)."
+
+[[entry]]
+action = "unify"
+phase = 16
+plan = "16-01"
+at = "2026-12-05T07:33:00+07:00"
+result = "UNIFIED (dev). Plan vs actual: 5/5 tasks; 7/7 ACs on the dev half (AC-4 host fill + the deploy itself are a handoff step, recorded not claimed). Must-not-break re-run green 10/10 (red 101 recorded). Reflect skipped (reflect: none); rsi skipped; judge_rounds 0; debt: overdue=0 scheduled=2 waiting=43 open=0 done=67 dropped=4 (DEBT-099 discharged at APPLY; DEBT-114/115/116 opened). Phase 16 NOT transitioned: ROADMAP names 16-02 (catalog-gated requests) as the second plan; its PLAN.md does not exist yet, so 1 of 2 plans."

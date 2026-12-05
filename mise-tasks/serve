@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-#MISE description="Run redis, the hub and symbols-loop as one foreground group (the vtradingview daemon)"
+#MISE description="Run redis and the hub as one foreground group (the vtradingview daemon)"
 # The repo as ONE service (owner, 2026-12-03, D-055): pitchfork runs this as the daemon
 # `vtradingview`, on dev from the repo's pitchfork.toml and on the host from /app/pitchfork.toml,
-# a peer of caddy. Children: mise-tasks/svc redis, then hub and symbols once redis answers.
+# a peer of caddy. Children: mise-tasks/svc redis, then hub once redis answers. The symbol
+# catalog is the hub's own background collector (16-01), not a third child.
 # Any child exiting stops the rest and exits non-zero, so pitchfork restarts the whole group.
-# TERM/INT stop hub and symbols first, then redis (it saves its RDB on a clean stop).
+# TERM/INT stop the hub first, then redis (it saves its RDB on a clean stop).
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
@@ -51,7 +52,6 @@ if ! kill -0 "${pids[0]}" 2>/dev/null || ! bash "$ROOT/mise-tasks/svc" ready red
   echo "serve: redis did not come up within 30 s" >&2; stop_all; exit 1
 fi
 start hub
-start symbols
 
 wait -n
 rc=$?

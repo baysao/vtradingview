@@ -75,7 +75,7 @@ run = "bash mise-tasks/stack restart"
 # serve: under /app the parent /app/.mise.toml already has `serve` (caddy), and mise would resolve
 # a bare `serve` to it.
 [tasks."vtv:serve"]
-description = "redis, the hub and symbols-loop as one foreground group (the vtradingview daemon)"
+description = "redis and the hub as one foreground group (the vtradingview daemon)"
 run = "bash mise-tasks/serve"
 
 # ---------------------------------------------------------------- dev stack (replaces gaffa)
@@ -147,7 +147,3 @@ run = "bash mise-tasks/deploy"
 [tasks."lint:env"]
 description = "Check the sync env names are set (names only, no values): mise run lint:env"
 run = "bash mise-tasks/lint-env"
-
-[tasks."symbols:loop"]
-description = "Refresh the per-source symbol sets in Redis on an interval (SYMBOLS_INTERVAL, default 3600 s)"
-run = "bash mise-tasks/symbols-loop"

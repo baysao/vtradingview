@@ -27,6 +27,7 @@ pub mod orderflow;
 pub mod routes;
 pub mod sources;
 pub mod static_files;
+pub mod symbol_catalog;
 
 use axum::body::Body;
 use axum::extract::{Query, State};
@@ -419,7 +420,6 @@ impl AppState {
             endpoints,
             None,
             Some(auth),
-            None,
             CacheWiring {
                 redis_bars: None,
                 cache_metrics: Arc::new(CacheMetricsInner::default()),
@@ -693,6 +693,14 @@ impl AppState {
                     }
                 }
             }));
+        }
+        // The symbol catalog (16-01): the hub itself collects every source's symbol list and
+        // writes the `symbols:*` sets the readers serve. Spawned, never awaited: the first pass
+        // runs in the background, so boot never waits on an upstream (AC-7).
+        if let Some(layer) = self.redis_bars.clone() {
+            let collector =
+                symbol_catalog::Collector::new(layer.conn.clone(), self.sources.clone());
+            tasks.push(collector.spawn(std::time::Duration::from_secs(self.cfg.symbols_interval)));
         }
         // The search bar's symbol relation (15-17): built once at boot, then every
         // SYMBOLS_INTERVAL seconds. A build that finds nothing keeps the stored key.

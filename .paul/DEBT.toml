@@ -1083,8 +1083,9 @@ kind = "decision"
 origin = "15-17 AC-10 live check"
 owner = "owner"
 trigger = "event:15-17-dnse-symbols"
-check = { type = "text_present", path = ".paul/phases/15-mxv-smart-cache/15-17-live.txt", pattern = "dnse FPT M1 live: 200" }
-status = "waiting"
+check = { type = "text_present", path = ".paul/phases/16-hub-symbol-catalog/16-01-live-check.txt", pattern = "dnse: 1548 symbol(s)" }
+status = "done"
+check_note = "2026-12-04: answered by 16-01. The hub now writes symbols:dnse from the bundled curated dnse_catalog.json (Task 2 option-b) and symbols:fireant from FireAnt /instruments; live check dnse 1548, fireant 3800 (16-01-live-check.txt). The dnse bars-serving half (a live FPT M1 200) still depends on sync-dnse writing bars and is tracked separately; this row's decision (who writes the symbol list) is settled."
 
 [[debt]]
 id = "DEBT-100"
@@ -1228,3 +1229,33 @@ trigger = "phase:16"
 check = { type = "file_exists", path = ".paul/phases/16-hub-symbol-catalog/16-mxv-removal-decision.txt" }
 status = "done"
 resolved = "2026-12-04: full delete executed; decision + evidence in the check's file."
+
+[[debt]]
+id = "DEBT-114"
+title = "bar_cache.rs ac5_every_wire_reaches_its_origin and ac5_refused_timeframes_never_call_the_origin still assert source=mxv after 8401a1c removed MXV entirely (DEBT-112); both fail on the bars path, which 16-01 does not touch"
+kind = "tech"
+origin = "16-01 Task 5 (justrust test --workspace, 2026-12-04)"
+owner = "agent"
+trigger = "phase:16"
+check = { type = "command", run = "REDIS_TEST_URL=redis://127.0.0.1:16379 justrust test -p hub-core --test bar_cache -- --test-threads=1 && echo bar-cache-green", expect = "bar-cache-green" }
+check_note = "The two cases name mxv in their case lists (bar_cache.rs lines 290 and 304). Single-threaded, both failures are exclusively the mxv case (200 vs 502; origin None vs Some(1)). Remove the mxv case or repoint it to a live source. 16-01 verified these fail at HEAD and left the bars path untouched."
+
+[[debt]]
+id = "DEBT-115"
+title = "cargo fmt --all --check fails at HEAD (280 diffs) under the pinned rust-toolchain 1.95.0 rustfmt; the repo has no rustfmt.toml and was last formatted to an older style. 16-01's own files are fmt-clean; the repo-wide reformat is out of scope"
+kind = "tech"
+origin = "16-01 Task 5 (cargo fmt --all --check, 2026-12-04)"
+owner = "agent"
+trigger = "phase:16"
+check = { type = "command", run = "cargo fmt --all --check && echo fmt-clean", expect = "fmt-clean" }
+check_note = "A worktree at HEAD reproduces 280 diffs under both rustfmt 1.8.0 (1.85.1) and 1.9.0 (1.95.0), so it predates 16-01. Reformat the workspace in a dedicated commit; it touches many files, including the DO-NOT-CHANGE routes/market.rs."
+
+[[debt]]
+id = "DEBT-116"
+title = "The bundled dnse_catalog.json lists the DNSE pseudo-indices HNX, HNX30, UPCOM, VN30, VNINDEX and VNXALLSHARE as kind=stock (with inconsistent exchange mapping: UPCOM and VNXALLSHARE map to HNX), so they surface as stock symbols in the DNSE broker group"
+kind = "tech"
+origin = "16-01 Task 3 live check (2026-12-04)"
+owner = "agent"
+trigger = "phase:16"
+check = { type = "command", run = "python -c \"import json;rows=json.load(open('crates/hub-core/src/feeds/dnse_catalog.json'));names={'HNX','HNX30','UPCOM','VN30','VNINDEX','VNXALLSHARE'};bad=[r for r in rows if r[0] in names and r[2]!='index'];print('clean' if not bad else bad)\"", expect = "clean" }
+check_note = "Cosmetic data quality: these six are exchange/board indices, not tradeable stocks. Repoint their kind to 'index' (or drop them) and regenerate; verify the DNSE group counts shift by 6 and the facet's INDICES bucket grows."

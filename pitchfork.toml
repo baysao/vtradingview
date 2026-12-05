@@ -1,5 +1,5 @@
 # The repo as one supervised service, the same on dev and the host (15-19, D-055). The daemon
-# `vtradingview` runs mise-tasks/serve: redis, the hub and symbols-loop as one group, with dev or
+# `vtradingview` runs mise-tasks/serve: redis and the hub as one group, with dev or
 # host settings picked by mise-tasks/svc. On the host /app/pitchfork.toml declares the same daemon
 # (dir = vtradingview/repo) as a peer of caddy (ops/app/). Control: mise run up | down | status | logs | restart.
 # Pitchfork docs: https://pitchfork.jdx.dev/
