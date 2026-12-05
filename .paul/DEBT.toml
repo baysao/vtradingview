@@ -1315,3 +1315,47 @@ owner = "owner"
 trigger = "event:16-02-deployed"
 check = { type = "file_exists", path = ".paul/phases/16-hub-symbol-catalog/16-02-owner-look.txt" }
 status = "waiting"
+
+[[debt]]
+id = "DEBT-122"
+title = "Commit the 16-02 UNIFY records on main: 16-02-SUMMARY.md, STATE.md, ROADMAP.md, paul.toml, ledger.toml, DEBT.toml and HANDOFF-2026-12-05-16-02-unify.md"
+kind = "artifact"
+origin = "16-02 unify"
+owner = "owner"
+trigger = "event:16-02-unify-commit"
+status = "done"
+resolved = "2026-12-05: the owner asked for the commit; the UNIFY records are on main in the commit that carries this row. Not pushed."
+check = { type = "command", run = "python -c \"import subprocess,sys;t=lambda p:subprocess.run(['git','show','HEAD:'+p],capture_output=True).stdout.decode('utf-8','replace');sys.exit(0 if 'UNIFY reconciliation' in t('.paul/phases/16-hub-symbol-catalog/16-02-SUMMARY.md') and 'total_plans = 44' in t('.paul/paul.toml') else 1)\" && echo unify-landed", expect = "unify-landed" }
+check_note = "The project commits by hand (auto_commit: false). The check reads HEAD, so it fails until the records are committed and passes after. The handoff file is named in the title but not in the check: it is untracked until that commit."
+
+[[debt]]
+id = "DEBT-123"
+title = "AGENTS.md's Deploy section still says `cd /app && MISE_ENV=host mise run deploy <version> <git ref>`, which answers 'no task deploy found' on the host; the task is defined in /app/vtradingview/repo (16-02 SUMMARY deviation 7; the 15-22 handoff saw the same)"
+kind = "decision"
+origin = "16-02 SUMMARY deviation 7 (2026-12-05)"
+owner = "owner"
+trigger = "event:next-deploy"
+status = "waiting"
+check = { type = "command", run = "python -c \"import sys;sys.exit(0 if 'cd /app && MISE_ENV=host mise run deploy' not in open('AGENTS.md',encoding='utf-8').read() else 1)\" && echo deploy-path-current", expect = "deploy-path-current" }
+check_note = "Owner chooses: correct the path in AGENTS.md to `cd /app/vtradingview/repo`, or restore the deploy task under /app. AGENTS.md is the owner's file, so the agent did not edit it. The check fails while the stale line stands."
+
+[[debt]]
+id = "DEBT-124"
+title = "The dev hub on the dev box (127.0.0.1:8770) answers 502 with '<urlopen error error sending request for url (https://api.bybit.com/...)>' for bybit, binance, dnse and fireant bars, while a hub started from an agent shell on the same box reaches those origins. Present through the 16-02 APPLY and still at its UNIFY (2026-12-05T16:13+07:00)"
+kind = "tech"
+origin = "16-02 SUMMARY deviation 2"
+owner = "agent"
+trigger = "event:dev-hub-restart"
+check = { type = "command", run = "python -c \"import urllib.request,sys;r=urllib.request.urlopen('http://127.0.0.1:8770/api/bars?source=bybit&symbol=BYBIT_BTCUSDT&tf=M1&limit=3',timeout=20);sys.exit(0 if r.status==200 else 1)\" && echo dev-hub-bybit-ok", expect = "dev-hub-bybit-ok" }
+check_note = "Cause not found. Known: hub-server pid 12388 was started 2026-12-05 10:40:46 by bash.exe pid 22124; no proxy variable in a current shell, in `mise env`, or in mise.toml, mise.host.toml and pitchfork.toml; health is 200. Next step: read the running hub's process environment and its launcher, or restart the serve group from a clean shell and compare. Blocks any dev-hub live check of four sources."
+
+[[debt]]
+id = "DEBT-125"
+title = "Decide the files that were uncommitted before 16-02 and still ride on main: 10 modified 15-20 look files under .paul/phases/15-mxv-smart-cache/ (2026-12-04), untracked CLAUDE.md, .kilo/, dump.rdb, fpt-hub-chart.png and nul, and two stale handoffs whose next actions are done (.paul/HANDOFF-2026-12-04-15-22-plan.md, .paul/HANDOFF-2026-12-04-phase16-plan.md)"
+kind = "artifact"
+origin = "16-02 SUMMARY deviation 13"
+owner = "owner"
+trigger = "event:leftovers-decision"
+status = "waiting"
+check = { type = "command", run = "python -c \"import subprocess,sys;sys.exit(0 if subprocess.run(['git','status','--porcelain','--','.paul/phases/15-mxv-smart-cache','CLAUDE.md','.kilo','dump.rdb','fpt-hub-chart.png','.paul/HANDOFF-2026-12-04-15-22-plan.md','.paul/HANDOFF-2026-12-04-phase16-plan.md'],capture_output=True).stdout==b'' else 1)\" && echo leftovers-decided", expect = "leftovers-decided" }
+check_note = "Commit, ignore or delete each one. The 15-20 look files (screenshots and 15-20-owner-look-shots.json) were modified 2026-12-04 and never committed. nul is a Windows device-name file: git lists it, a pathspec cannot address it, so it is named here and left out of the check."

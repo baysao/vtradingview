@@ -83,7 +83,7 @@ discharged).
 | 13 | Biquote feed | v0.4 | 1 (13-01) | Complete | 2026-12-01 |
 | 14 | MT5 chart schemes (patch) | v0.4 | 2 (14-01, 14-02) | Complete (14-01 superseded by 14-02; owner-approved) | 2026-12-02 |
 | 15 | MXV on the smart cache | v0.4 | 15-01..15-09 | Applied in code, not closed (staging checkpoints open); catalog, access ranking and DNSE changes in 15-CHANGES.md | - |
-| 16 | Hub-owned symbol catalog | v0.4 | 2 (16-01, 16-02) | In progress: 16-01 unified + deployed (0.3.40); 16-02 applied + deployed (0.3.41) 2026-12-05, awaiting UNIFY (closes the phase) | - |
+| 16 | Hub-owned symbol catalog | v0.4 | 2 (16-01, 16-02) | Complete (16-01, 16-02 unified 2026-12-05; deployed 0.3.40 and 0.3.41); transition pending | 2026-12-05 |
 
 ## Phase Details
 
@@ -422,8 +422,26 @@ stay outside v0.3.
 - **Depends on:** Phase 11 (the sync writer and `mxv:*` keys), Phase 12 (the cache layer).
   DEBT-063 (owner FireAnt credentials) gates a live verification run.
 
+### Phase 16: Hub-owned symbol catalog (added 2026-12-04): unified 2026-12-05, transition pending
+
+- **Goal:** the hub owns the symbol catalog. It collects every source's list itself and writes
+  the Redis `symbols:*` sets (the bash collectors are retired), and every `/api/bars` and `/ws`
+  request is checked against that catalog before any cache read, demand write or upstream call.
+- **Plans:** 16-01 the hub-owned catalog (collector, bundled DNSE list, bash retirement) · 16-02
+  catalog-gated requests (REST and ws refuse an unlisted `(source, symbol)` and name the cause).
+- **Owner decisions:** the dnse list is a bundled curated JSON (option-b, 2026-12-04); "all source
+  need catalog list, based on it built search bar with group. client request only symbol listed
+  in search bar" (2026-12-04T08:21+07:00); G1 to G5 were not decided by the owner and stand as
+  the defaults recorded in 16-02-PLAN.md.
+- **Context:** .paul/phases/16-hub-symbol-catalog/CONTEXT.md.
+- **Depends on:** the host's Redis unit (11-03) and the shared bar cache (phase 12, 15-18).
+- **Unified 2026-12-05:** 16-01 and 16-02 applied, deployed (vtv 0.3.40, 0.3.41) and unified.
+  Production: a listed request per source answers 200, an unlisted one 404 with the exact text,
+  0 refusals over the 10,220 offered tickers. Open rows from this phase: DEBT-118 to DEBT-125.
+  Transition pending.
+
 ---
 *Roadmap created: 2026-11-23*
 
-*Last updated: 2026-12-03 phase 15 changes recorded (15-CHANGES.md); phase 15 plans applied in code, not closed. Phase 14 COMPLETE (14-02 two-level model landed, owner-approved, unified; 14-01 superseded). Milestone v0.4 reopened for 15; 11-14 done.*
+*Last updated: 2026-12-05 phase 16 unified (16-01, 16-02; transition pending). 2026-12-03: phase 15 changes recorded (15-CHANGES.md); phase 15 plans applied in code, not closed. Phase 14 COMPLETE (14-02 two-level model landed, owner-approved, unified; 14-01 superseded). Milestone v0.4 reopened for 15; 11-14 done.*
  (10-01..10-04 applied + unified; the reflect ran; DEBT-047 still holds phase 09's exit)*

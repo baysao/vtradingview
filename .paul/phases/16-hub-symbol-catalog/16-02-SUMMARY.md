@@ -1,9 +1,9 @@
 # 16-02 SUMMARY: catalog-gated requests
 
-**Status:** APPLIED 2026-12-05 (dev). Deployed to production 2026-12-05 as vtv 0.3.41 at 291fd71.
-Awaiting UNIFY.
+**Status:** UNIFIED 2026-12-05. Deployed to production 2026-12-05 as vtv 0.3.41 at 291fd71.
 **Plan:** `.paul/phases/16-hub-symbol-catalog/16-02-PLAN.md`
 **Applied:** 2026-12-05
+**Unified:** 2026-12-05
 
 ## What shipped
 
@@ -64,6 +64,13 @@ before the bar cache, the demand write or any upstream call.
   `ac2_unlisted_is_refused_before_cache_demand_and_origin`.
 - Green (`16-02-mnb.txt`): **5 passed, 0 failed, 1 ignored, exit 0**.
 - Level: bounded (property suite on a fixture, plus the live catalog at full size).
+- UNIFY re-run 2026-12-05: **5 passed, 0 failed, 1 ignored, exit 0** (bare command, `REDIS_TEST_URL`
+  set), the same counts as the green file. `live_catalog_all_listed` re-run with `--ignored`: 1
+  passed, exit 0, 10,220 offered tickers (binance 18, bybit 3220, deriv 86, dnse 3096, fireant
+  3800), 0 refused.
+- Staleness: the green file is stamped `green-at: 97383da`, with this plan's files then uncommitted
+  in the tree. The covered paths are identical from the commit that holds them to HEAD:
+  `git diff --stat 291fd71 HEAD -- crates docs scripts hub` is empty (HEAD 4732353).
 - On production the offered Bybit variants load: `BYBIT_BTCUSDT.MARK` answers 200 through the
   page (`16-02-deploy-bybit-mark-1280.png`).
 
@@ -137,7 +144,9 @@ Full record in `16-02-gates.txt` (2026-12-05T04:15:56Z).
 7. **The deploy path in AGENTS.md no longer finds the task.** `cd /app && MISE_ENV=host mise run
    deploy ...` answers "no task deploy found"; `/app/.mise.toml` changed at 2026-12-05 02:38Z.
    The task is defined in the checkout: `cd /app/vtradingview/repo && MISE_ENV=host mise run
-   deploy <version> <git ref>`. AGENTS.md is the owner's file and was not edited.
+   deploy <version> <git ref>`. AGENTS.md is the owner's file and was not edited. Open as
+   **DEBT-123**: the owner chooses between correcting the path in AGENTS.md and restoring the
+   task under `/app`.
 8. **A Python client cannot read bars through the public origin**: Cloudflare answers
    `403 error code: 1010`. The public bars checks used curl.
 9. **The first production captures showed a loading page.** They were retaken after the legend
@@ -199,9 +208,48 @@ through the page loads with its own legend.
 - reflect: skipped (reflect: none)
 - instruction edits proposed: none
 - rsi: skipped (reflect: none)
+- learnings: skipped (learnings: false); rules: +0, decisions: +0
+- appearance ledger: skipped (no rendered surface; 16-02 changed server code only)
 
 ## UNIFY reconciliation
 
-- Plan vs actual: 7/7 tasks executed; 8/8 ACs pass, AC-8 on production.
-- Phase position: 16-02 is the second of phase 16's two plans. Phase 16 can close at this UNIFY.
-- Must-not-break: red 2 failed on the planted defect, green 5/5.
+- Plan vs actual: 7/7 tasks executed. Task 7 (blocking checkpoint) was answered "deploy" by the
+  owner. 8/8 ACs pass, AC-8 on production (`16-02-deploy.txt`). None of the 13 deviations above
+  fails an AC. Deviations 3, 10 and 11 narrow what the evidence carries, and each has its row
+  (DEBT-121, DEBT-119) or its caveat. Deviation 6 (two slow phone-width runs, cause not found)
+  is accepted as a note: the wait was widened to 12 s and the next three runs passed in 4 to 5 s,
+  and no check can fail on a one-off latency.
+- Must not break: **pass**, not stale, at the level written above. Red (`16-02-mnb-red.txt`):
+  exit 101, 2 failed (`ac1_every_variant_the_search_bar_offers_is_listed`,
+  `ac2_unlisted_is_refused_before_cache_demand_and_origin`), the failure line naming the planted
+  defect (`unknown bybit symbol 'BYBIT_BTCUSDT.MARK'`). Green (`16-02-mnb.txt`): exit 0, 5 passed.
+  The UNIFY re-run gives the same counts. Waivers: none.
+- Evidence read from the files, not from this SUMMARY's wording: `16-02-gates.txt` (fmt exit 1
+  with 280 hunks; clippy 3 times exit 0; workspace 500 passed, 0 failed; test-idp 332 passed,
+  0 failed; DEBT-114 and DEBT-116 checks green; `grep symbols:dnse` exit 1),
+  `16-02-live-check.txt` (10,220 offered tickers, 0 refused) and `16-02-deploy.txt` (health 200
+  local and public; listed 200 with bars for the five sources; unlisted 404 with the exact text;
+  `AC-8 PASS`). Each matches its row above.
+- Skill audit: no gap. /context-budget: loaded (this session). /justrust: yes (`16-02-gates.txt`
+  and both UNIFY re-runs go through it). /playwright-cli is optional and unverifiable
+  (warn-only): the browser pass ran on Playwright, and no artifact names the skill.
+  SPECIAL-FLOWS.md has no phase-16 override; its one `unify` row (/design-gate) is for UI phases,
+  and 16-02 changed no page.
+- Judge rounds: off (judge_rounds: 0). Verdict on the plan: **Fine** (must-not-break green and
+  not stale; what is open are debt rows with runnable checks).
+- Phase position: 16-02 is the last of phase 16's two plans (2 PLAN and 2 SUMMARY files). Phase 16
+  is complete at this UNIFY. Its transition (PROJECT.md, ROADMAP status, the phase commit) is the
+  next step and was not run here. An earlier three-bullet draft of this section sat at the end of
+  the file; its facts are kept above and the duplicate is removed.
+- Repository: code, tests, docs and evidence are committed (291fd71, cbe7866) and on `main` since
+  2026-12-05 (merge commit 4732353; `feat/15-17-redis-cache` deleted after the merge). Production
+  runs 0.3.41 at 291fd71.
+- Debt: `debt.py --run-checks` before this UNIFY's rows: overdue 0, scheduled 2, waiting 44, open 0,
+  done 71, dropped 4. No row was discharged at UNIFY. Opened here: DEBT-122 (commit the UNIFY
+  records), DEBT-123 (AGENTS.md deploy path, deviation 7), DEBT-124 (the dev hub answers 502 for
+  four sources, deviation 2; still true at 2026-12-05T16:13+07:00), DEBT-125 (files that were
+  uncommitted before 16-02, deviation 13). After the four rows, the re-run prints overdue 0,
+  scheduled 2, waiting 48, open 0, done 71, dropped 4 (exit 0).
+- **Landed:** the owner asked for the commit the same day. This file, `STATE.md`, `ROADMAP.md`,
+  `paul.toml`, `ledger.toml`, `DEBT.toml` and the 2026-12-05 handoff are committed on `main` in
+  the commit that carries this line (on top of 4732353, not pushed); DEBT-122 is done in it.

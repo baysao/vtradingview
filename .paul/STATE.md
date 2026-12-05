@@ -21,27 +21,28 @@ after v0.3.
 ## Current Position
 
 Milestone: v0.4, reopened for phase 15
-Phase: 16 (hub-owned symbol catalog), 1 of 2 plans unified (16-02 applied, awaiting UNIFY)
-Plan: 16-01 UNIFIED 2026-12-05 (deployed 0.3.40); 16-02 (catalog-gated requests) APPLIED 2026-12-05 (deployed 0.3.41), awaiting UNIFY
-Status: 16-02 APPLIED 2026-12-05 and deployed to production as vtv 0.3.41 at 291fd71: /api/bars
+Phase: 16 (hub-owned symbol catalog), 2 of 2 plans unified; complete, transition pending
+Plan: 16-01 UNIFIED 2026-12-05 (deployed 0.3.40); 16-02 (catalog-gated requests) UNIFIED 2026-12-05 (deployed 0.3.41)
+Status: 16-02 UNIFIED 2026-12-05 and deployed to production as vtv 0.3.41 at 291fd71: /api/bars
 and /ws refuse any (source, symbol) the catalog does not list, before cache, demand or
-upstream; 0 refusals over 10,220 offered tickers; AC-8 passed on production
-(16-02-deploy.txt). 16-01 shipped the hub-owned catalog: the hub writes every `symbols:*` set,
-the bash `symbols-*` collectors are retired, and the host holds dnse 1548 / fireant 3800 /
-bybit 1467 / biquote 2093 / deriv 43. Found outside 16-02: DNSE index symbols answer 502 at
-the origin (DEBT-119). Phase 16 closes at the 16-02 UNIFY.
+upstream; 0 refusals over 10,220 offered tickers (same count and result at the UNIFY re-run);
+AC-8 passed on production (16-02-deploy.txt). 16-01 shipped the hub-owned catalog: the hub
+writes every `symbols:*` set, the bash `symbols-*` collectors are retired, and the host holds
+dnse 1548 / fireant 3800 / bybit 1467 / biquote 2093 / deriv 43. Found outside 16-02: DNSE
+index symbols answer 502 at the origin (DEBT-119). Phase 16 is complete at the 16-02 UNIFY; its
+transition is the next step. The UNIFY records are committed on main (DEBT-122 done).
 15-20 unified; 15-21 applied (owner look DEBT-108 open); 15-22 applied + deployed +
 unified, Task 3 verified by agent on production (obscura + Playwright for phone width); only the
 owner's saved-indicator check and taste judgment remain (DEBT-113).
 Overlap exception (APPLY 15-22): 15-21 (APPLYING, owner look DEBT-108) and 15-22 both write
 hub/hub.html. 15-21's tree is committed and clean (git diff empty), so it no longer edits the file;
 serializing 15-22 behind 15-21's owner look would stall the chart-type control for no routing gain.
-Last activity: 2026-12-05, Applied 16-02 and deployed vtv 0.3.41: .paul/phases/16-hub-symbol-catalog/16-02-SUMMARY.md
+Last activity: 2026-12-05, Unified 16-02 (phase 16 complete, transition pending): .paul/phases/16-hub-symbol-catalog/16-02-SUMMARY.md
 
 Progress:
-- Milestone: [████████░░] 80% (v0.4: 11-14 done; 15 open; 16 1/2)
+- Milestone: [████████░░] 83% (v0.4: 11-14 and 16 done; 15 open)
 - Phase 15 bar polish: 15-20 unified; 15-21 applied; 15-22 unified (0.3.39 deployed)
-- Phase 16 symbol catalog: 16-01 unified + deployed; 16-02 applied + deployed (0.3.41), awaiting UNIFY
+- Phase 16 symbol catalog: 16-01 and 16-02 unified + deployed (0.3.40, 0.3.41); transition pending
 
 ## Loop Position
 
@@ -66,32 +67,36 @@ PLAN ──▶ APPLY ──▶ UNIFY
                             workspace green. fmt 280 diffs pre-existing at HEAD (DEBT-115);
                             workspace/test-idp 2 pre-existing mxv bar_cache failures (DEBT-114).
                             Deployed 0.3.40 at e23ee3b; host dnse 1548, fireant 3800, no collector
-                            errors. Phase 16 open: 16-02 not yet planned.]
+                            errors. ~~Phase 16 open: 16-02 not yet planned.~~ 16-02 is unified
+                            (next block); phase 16 is complete.]
 ```
 Current loop state (phase 16, plan 16-02):
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ○     [16-02 APPLIED 2026-12-05 and deployed (vtv 0.3.41 at 291fd71): /api/bars
-                            and /ws refuse any (source, symbol) the catalog does not list, before
-                            cache, demand and upstream; 0 refusals over 10,220 offered tickers;
-                            mnb red 2 failed -> green 5/5; clippy green both ways and workspace;
-                            500 and 332 tests passed. DEBT-114, 116 and 117 done; opened DEBT-118,
-                            119, 120, 121. AC-8 pass (16-02-deploy.txt). Phase 16 closes at this
-                            UNIFY.]
+  ✓        ✓        ✓     [16-02 UNIFIED 2026-12-05 (deployed vtv 0.3.41 at 291fd71): must-not-break
+                            re-run 5 passed, 0 failed, 1 ignored, exit 0 (red record: 2 failed);
+                            live catalog re-run 1 passed, 10,220 offered, 0 refused; 8/8 ACs, AC-8
+                            on production. DEBT-114, 116 and 117 done; DEBT-118 to 121 opened at
+                            APPLY, DEBT-122 to 125 at UNIFY. Reflect and rsi skipped (config).
+                            Phase 16 complete: 2 of 2 plans, transition pending.]
 ```
 
 ## Session Continuity
 
-Last session: 2026-12-05T14:40+07:00 (16-02 applied, deployed and checked on production)
-Stopped at: 16-02 APPLIED and DEPLOYED as vtv 0.3.41 at 291fd71 (rollback: from
- /app/vtradingview/repo, MISE_ENV=host mise run deploy 0.3.40 e23ee3b). AC-8 on production:
- listed 200 per source, unlisted 404 with the exact text, health 200, default chart loads.
- Awaiting UNIFY, which closes phase 16.
-DONE (2026-12-05): 16-02 Task 7 checkpoint:human-verify; DUE NOW was: the owner's deploy go
- after the agent browser pass on the dev hub (203/203). Answered deploy; AC-8 in
- 16-02-deploy.txt. What that pass did not cover is DEBT-121.
-Next action: /paul:unify .paul/phases/16-hub-symbol-catalog/16-02-PLAN.md (closes phase 16).
+Last session: 2026-12-05T16:30+07:00 (16-02 unified; feat/15-17-redis-cache merged into main)
+Stopped at: 16-02 UNIFIED, deployed as vtv 0.3.41 at 291fd71 (rollback: from
+ /app/vtradingview/repo, MISE_ENV=host mise run deploy 0.3.40 e23ee3b). Phase 16 complete,
+ 2 of 2 plans. The code is on main (merge commit 4732353). The UNIFY records are committed on
+ main at the owner's request (DEBT-122 done in that commit); main is not pushed.
+DONE (2026-12-05): 16-02 UNIFY: must-not-break re-run 5 passed, 0 failed, 1 ignored, exit 0;
+live catalog test re-run 1 passed (10,220 offered, 0 refused); gates, live and deploy evidence
+re-read from the files; DEBT-122 to 125 opened, DEBT-122 discharged by the record commit. Not
+pushed. Handoff: .paul/HANDOFF-2026-12-05-16-02-unify.md.
+Next action: the phase 16 transition
+(~/.agents/paul-framework/workflows/transition-phase.md: PROJECT.md, ROADMAP status to
+complete, the phase commit, stale handoff cleanup, routing). Push main when the owner asks.
 Resume file: .paul/phases/16-hub-symbol-catalog/16-02-SUMMARY.md
+Handoff: .paul/HANDOFF-2026-12-05-16-02-unify.md (session reset at the plan boundary)
 Resume context:
 - The catalog gate is `crates/hub-core/src/market/catalog_gate.rs`; REST and ws share its texts.
   Bybit members are bare wire tickers; the `.MARK` and `.INDEX` variants are synthesised.
@@ -101,10 +106,13 @@ Resume context:
 - Serve group is redis + hub only; `SYMBOLS_INTERVAL` (default 3600) drives both the collector
   and `market/relation.rs`.
 - Production runs 0.3.41. The deploy task is reachable only from the repo checkout on the host
-  (`/app/vtradingview/repo`); the `cd /app` form in AGENTS.md finds no task (SUMMARY deviation 7).
+  (`/app/vtradingview/repo`); the `cd /app` form in AGENTS.md finds no task (SUMMARY deviation 7,
+  DEBT-123).
 - Open debt: DEBT-115 (repo fmt baseline), DEBT-118 (saved selection with an unlisted ticker),
   DEBT-119 (DNSE index symbols answer 502 at the origin), DEBT-120 (phone-width look items),
-  DEBT-121 (owner look on production), and the earlier owner looks DEBT-108 and DEBT-113.
+  DEBT-121 (owner look on production), DEBT-123 (AGENTS.md deploy path), DEBT-124 (dev hub
+  answers 502 for four sources), DEBT-125 (files uncommitted before 16-02), and the earlier
+  owner looks DEBT-108 and DEBT-113. DEBT-122 is done.
 
 ### Earlier session notes
 
@@ -482,9 +490,9 @@ PLAN ──▶ APPLY ──▶ UNIFY
 | /rsi | yes | no candidate; DEBT-016/017 carry the two that need building |
 
 ### Git State
-Last commit: 223294a chore(14): session-reset handoff + manifest sync at the milestone boundary
-Branch: main, remote baysao/vtradingview; PUSHED + tag v0.3.13 pushed (2026-12-02, deploy)
-Uncommitted: the deploy bookkeeping (STATE/ledger/paul.toml/14-DEPLOY-SUMMARY.md) — commit next
+Last commit: the 16-02 UNIFY records (docs(paul): unify 16-02) on top of 4732353 (2026-12-05)
+Branch: main, remote baysao/vtradingview; 1 commit ahead of origin/main, not pushed; production runs vtv 0.3.41 at 291fd71
+Uncommitted: the files that predate 16-02: 10 modified 15-20 look files; untracked CLAUDE.md, .kilo/, dump.rdb, fpt-hub-chart.png, nul and the two 2026-12-04 handoffs (DEBT-125)
 
 ### Blockers/Concerns
 - Design doc Blockers still in the spec: C1, C2, R1 to R7 (see ROADMAP.md gates and
