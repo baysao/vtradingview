@@ -72,6 +72,8 @@ pub enum Refusal {
     TooManySockets,
     /// History could not be fetched; the text is Python's (`Bybit history failed: ...`).
     History(String),
+    /// 16-02: the hub's symbol catalog does not list the symbol (`unknown bybit symbol 'X'`).
+    Unlisted(String),
 }
 
 impl Refusal {
@@ -88,6 +90,10 @@ impl Refusal {
                 kind: None,
             },
             Refusal::History(msg) => ServerMsg::Error {
+                msg: msg.clone(),
+                kind: None,
+            },
+            Refusal::Unlisted(msg) => ServerMsg::Error {
                 msg: msg.clone(),
                 kind: None,
             },

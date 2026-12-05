@@ -4,6 +4,8 @@
 //! the price never reaches the response. The upstream is unreachable on purpose, so the
 //! only way the sentinel could appear is the retired per-source read.
 //! Requires REDIS_TEST_URL; without it the case returns early.
+mod common;
+
 use hub_core::config::Config;
 use hub_core::sources::Endpoints;
 use hub_core::AppState;
@@ -50,6 +52,8 @@ async fn a_per_source_ring_never_answers_bars() {
         .unwrap()
         .as_secs() as i64;
     let mut conn = layer.conn.clone();
+    // 16-02: the catalog gate refuses an unlisted symbol, so the requested one is listed.
+    common::seed_catalog(&mut conn, "deriv", &["frxXAUUSD"]).await;
     // Retired per-source key holds a fresh sentinel bar; the shared key is empty.
     redis::cmd("DEL")
         .arg("bars:shared:M30:XAUUSD")

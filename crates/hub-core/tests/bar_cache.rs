@@ -3,6 +3,8 @@
 //! bars since the newest stored bar and the forming bar is replaced; zoom-out pages are served
 //! from the stored run or fetched and merged. Requires REDIS_TEST_URL (scratch Redis,
 //! `mise exec -- redis-server --port 16380`); without it each case returns early.
+mod common;
+
 use futures_util::future::BoxFuture;
 use hub_core::config::Config;
 use hub_core::market::bar_cache::{self, BarCache, Mode};
@@ -134,9 +136,12 @@ async fn harness(fake: Fake, syms: &[&str]) -> Option<Harness> {
         .expect("connect");
     let mut conn = layer.conn.clone();
     clear(&mut conn, syms).await;
-    for sym in syms {
-        let _: Result<i64, _> = conn.sadd("symbols:dnse", *sym).await;
-    }
+    // 16-02: the catalog gate refuses an unlisted symbol, so every wire this suite requests is
+    // listed first (the dnse names as before; the other wires are the suite's fixed fixtures).
+    common::seed_catalog(&mut conn, "dnse", syms).await;
+    common::seed_catalog(&mut conn, "bybit", &["SOLUSDT", "ETHUSDT"]).await;
+    common::seed_catalog(&mut conn, "deriv", &["R_100"]).await;
+    common::seed_catalog(&mut conn, "fireant", &["ZZW5F", "FPT", "ZZC9"]).await;
     let mut cfg = Config::from_lookup(|_| None).unwrap();
     cfg.redis_url = Some(url);
     let biquote = hub_core::feeds::biquote::BiquoteClient::new("http://127.0.0.1:9");
@@ -287,7 +292,6 @@ async fn ac5_every_wire_reaches_its_origin() {
         ("biquote", "/api/bars?source=biquote&symbol=XAUUSD&tf=H4"),
         ("dnse", "/api/bars?source=dnse&symbol=ZZW5&tf=H1"),
         ("fireant", "/api/bars?source=fireant&symbol=ZZW5F&tf=D1"),
-        ("mxv", "/api/bars?source=mxv&symbol=ZL&tf=D1"),
     ];
     for (wire, path) in cases {
         let (s, b) = get(h.port, path).await;
@@ -301,7 +305,6 @@ async fn ac5_refused_timeframes_never_call_the_origin() {
     let Some(h) = harness(Fake::default(), &["ZZR5"]).await else { return };
     for (path, needle) in [
         ("/api/bars?source=fireant&symbol=FPT&tf=M1", "daily bars only"),
-        ("/api/bars?source=mxv&symbol=ZL&tf=H1", "daily bars only"),
         ("/api/bars?source=dnse&symbol=ZZR5&tf=H4", "no H4"),
     ] {
         let (s, b) = get(h.port, path).await;

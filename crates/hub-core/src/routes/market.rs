@@ -576,28 +576,14 @@ async fn origin_request(
             Ok((special(wire, sym, tf, parse_to(p)?), parse_limit(p, 500, 1000)))
         }
         DNSE_WIRE => {
-            let Some(layer) = &st.redis_bars else {
+            if st.redis_bars.is_none() {
                 return Err(api_error(StatusCode::SERVICE_UNAVAILABLE, "dnse bars need REDIS_URL"));
-            };
+            }
             let Some(sym) = symbol else {
                 return Err(api_error(StatusCode::BAD_REQUEST, "symbol is required"));
             };
             let tf = parse_tf(p, "M1", StatusCode::BAD_REQUEST)?;
-            let mut conn = layer.conn.clone();
-            let known: Result<bool, redis::RedisError> = redis::cmd("SISMEMBER")
-                .arg("symbols:dnse")
-                .arg(sym)
-                .query_async(&mut conn)
-                .await;
-            match known {
-                Ok(true) => {}
-                Ok(false) => {
-                    return Err(api_error(StatusCode::NOT_FOUND, &format!("unknown dnse symbol '{sym}'")));
-                }
-                Err(e) => {
-                    return Err(api_error(StatusCode::SERVICE_UNAVAILABLE, &format!("dnse catalog unreadable: {e}")));
-                }
-            }
+            refuse_unlisted(st, DNSE_WIRE, sym).await?;
             Ok((special(DNSE_WIRE, sym, tf, parse_to(p)?), parse_limit(p, 500, 1000)))
         }
         "fireant" => {
@@ -605,13 +591,20 @@ async fn origin_request(
                 return Err(api_error(StatusCode::BAD_REQUEST, "symbol is required"));
             };
             if !crate::market::redis_bars::is_dnse_ticker(sym) {
-                return Err(api_error(StatusCode::BAD_REQUEST, &format!("invalid fireant symbol '{sym}'")));
+                return Err(api_error(
+                    StatusCode::BAD_REQUEST,
+                    &format!("invalid fireant symbol '{sym}'"),
+                ));
             }
+            refuse_unlisted(st, "fireant", sym).await?;
             let tf = parse_tf(p, "D1", StatusCode::BAD_REQUEST)?;
             Ok((special("fireant", sym, tf, parse_to(p)?), parse_limit(p, 500, 1000)))
         }
         _ => {
             let q = BarsQuery::from_params(p).map_err(|e| api_error(StatusCode::BAD_GATEWAY, &e.0))?;
+            // The gate reads the symbol as the client typed it (the default is from_params'), so
+            // Binance normalizes from the request.
+            refuse_unlisted(st, q.source.as_str(), symbol.unwrap_or("BTCUSD")).await?;
             let limit = q.limit.max(1) as usize;
             Ok((
                 OriginRequest {
@@ -625,6 +618,19 @@ async fn origin_request(
                 limit,
             ))
         }
+    }
+}
+
+/// The catalog gate (16-02): a symbol the hub's symbol catalog does not list is refused with the
+/// exact cause, here in `origin_request` and so before `unsupported()`, the bar cache and any
+/// origin call. `Ok(())` lets the request through: a listed symbol, or no catalog to read.
+// The refusal is the HTTP response itself, returned straight out of the handler.
+#[allow(clippy::result_large_err)]
+async fn refuse_unlisted(st: &AppState, wire: &str, sym: &str) -> Result<(), Response> {
+    let listing = crate::market::catalog_gate::check(st.redis_bars.as_ref(), wire, sym).await;
+    match listing.refusal(wire, sym) {
+        Some((status, msg)) => Err(api_error(status, &msg)),
+        None => Ok(()),
     }
 }
 

@@ -1,0 +1,64 @@
+16-02 must-not-break, red run on a throwaway worktree at HEAD plus this plan's uncommitted files
+planted defect: crates/hub-core/src/market/catalog_gate.rs, catalog_member: the bybit .MARK/.INDEX suffix strip is removed
+catalog_member as planted:
+pub fn catalog_member(wire: &str, raw: &str) -> String {
+    let raw = raw.trim();
+    match wire {
+        "bybit" => {
+            let bare = raw.strip_prefix("BYBIT_").unwrap_or(raw);
+            bare.to_string()
+        }
+        "binance" => bsym_of(raw),
+        _ => raw.to_string(),
+    }
+}
+check: REDIS_TEST_URL=redis://127.0.0.1:16379 JUSTRUST_TEST_PARALLEL=0 justrust test -p hub-core --test catalog_gate -- --test-threads=1
+worktree: 97383da (detached), removed after the run
+test ac1_every_variant_the_search_bar_offers_is_listed ... FAILED <0.050s>
+test ac2_unlisted_is_refused_before_cache_demand_and_origin ... FAILED <0.027s>
+
+failures:
+
+---- ac1_every_variant_the_search_bar_offers_is_listed stdout ----
+
+thread 'ac1_every_variant_the_search_bar_offers_is_listed' (29012) panicked at crates\hub-core\tests\catalog_gate.rs:336:5:
+the gate refuses 8 of 40 tickers the search bar offers: ["bybit BYBIT_I_BTCUSD.MARK", "bybit BYBIT_BTCUSDT.MARK", "bybit BYBIT_I_BTCUSD.INDEX", "bybit BYBIT_BTCUSDT.INDEX", "bybit BYBIT_BTCUSDT.MARK", "bybit BYBIT_BTCUSDT.INDEX", "bybit BYBIT_I_BTCUSD.MARK", "bybit BYBIT_I_BTCUSD.INDEX"]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- ac2_unlisted_is_refused_before_cache_demand_and_origin stdout ----
+
+thread 'ac2_unlisted_is_refused_before_cache_demand_and_origin' (19636) panicked at crates\hub-core\tests\catalog_gate.rs:417:9:
+assertion `left == right` failed: /api/bars?source=bybit&symbol=BYBIT_BTCUSDT.MARK&tf=M1: {"error":"unknown bybit symbol 'BYBIT_BTCUSDT.MARK'"}
+  left: 404
+ right: 200
+
+failures:
+    ac1_every_variant_the_search_bar_offers_is_listed
+    ac2_unlisted_is_refused_before_cache_demand_and_origin
+
+test result: FAILED. 3 passed; 2 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.41s
+
+error: test failed, to rerun pass `-p hub-core --test catalog_gate`
+
+justrust: FAILED: 2 of 5 tests failed [your code] in 219.6s
+  time    startup 6.14s | compile 50.71s | gaps 158.33s | tests 4.38s | after 0.07s
+  idle    gaps: cargo 83.6s, build scripts 67.3s, shim 7.5s | startup: cargo 6.1s | shim 13.1s of job time over 49 units (local-key 9.9s, key 2.3s, args 0.7s)
+  avoided estimated task time avoided 174.85s (180.31s original - 5.46s measured hit overhead). Not CPU time, wall-clock savings, or a stock comparison.
+  units   49 compiled (5 local, 12 deps, 32 build scripts), 0 fresh, depcache 44 hit/0 miss (original ~180.3s of rustc), localcache 0 hit/5 miss
+  phases  compiler timings for 0/49 compiled units; missing phase data is not zero compiler work. `justrust show 20261205-111139136-18032` explains coverage
+          hub_core                          22.61s  cpu  45.8s      9 MB
+          sync_dnse                          8.37s  cpu  17.8s      9 MB
+          sync_fireant                       7.89s  cpu  13.0s      9 MB
+          hub_types                          5.21s  cpu   3.7s      9 MB
+  tests   3 passed, 2 failed, 1 ignored, 0 filtered out, 1 binary in 4.38s
+          slowest tests (5 timed, 1.4s summed; a suite cannot finish before its slowest test):
+              1.26s  ac3_unlisted_ws_gets_one_error_frame_and_the_socket_stays_open
+  cpu     7160.2s total (sampled process lower bound), avg 32.6/peak 8.0 of 8 cores; others used 0.4 cores (8 other rustc)
+  memory  peak 847 MB build, 9 MB largest rustc, 0.9 GB free; stalls not measured (no PSI on this machine)
+  waste   4 issues (estimated cost each; they can overlap):
+          ~158.3s  158.3s inside the build with no compiler running (build scripts or scheduling)
+          ~  5.6s  cargo took 6.1s before compiling anything (resolving, fingerprinting, lock file, registry)
+          ~  4.4s  tests in catalog_gate-700afdcadfe83be9.exe took 4.4s to run; the slowest test alone took 1.3s (ac3_unlisted_ws_gets_one_error_frame_and_the_socket_stays_open). Speed it up or split it, or filter to the tests you changed
+          ~  1.2s  rebuilt 12 registry dependencies and 32 build scripts (1.2s)
+  more    `justrust log 20261205-111139136-18032` full output, `justrust show 20261205-111139136-18032` full profile
+exit 101

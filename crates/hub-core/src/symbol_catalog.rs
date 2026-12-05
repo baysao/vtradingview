@@ -438,6 +438,7 @@ mod tests {
 
     #[test]
     fn the_dnse_catalog_is_curated() {
+        const INDICES: [&str; 6] = ["HNX", "HNX30", "UPCOM", "VN30", "VNINDEX", "VNXALLSHARE"];
         let rows = dnse_rows().expect("bundled dnse catalog parses");
         assert!(rows.len() > 1000, "the list is the VN stock universe");
         for wanted in ["FPT", "HPG", "ACB", "VNM"] {
@@ -457,7 +458,13 @@ mod tests {
                 "non-stock slipped in: {}",
                 row.symbol
             );
-            assert_eq!(row.kind, "stock", "{} kind", row.symbol);
+            // The index codes that stay in the list are the one exception (16-02): `index`.
+            let want = if INDICES.contains(&row.symbol.as_str()) {
+                "index"
+            } else {
+                "stock"
+            };
+            assert_eq!(row.kind, want, "{} kind", row.symbol);
             // DNSE's board codes are mapped to the standard exchange names, so a symbol listed
             // by both brokers merges under one exchange instead of showing STO beside HSX.
             assert!(

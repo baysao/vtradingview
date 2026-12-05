@@ -185,17 +185,6 @@ impl RedisBars {
         if let Err(e) = access {
             tracing::warn!("access write failed for {source} {symbol}: {e}");
         }
-        // A DNSE ticker the pool does not hold yet joins the pool (symbols:dnse). The catalog ranks
-        // by the access stamp just written, so the sync fetches it first. Only the sync's own ticker
-        // shape is accepted, so arbitrary text typed into a chart cannot enter the pool.
-        if source == "dnse" && is_dnse_ticker(symbol) {
-            let added: Result<i64, redis::RedisError> = conn.sadd("symbols:dnse", symbol).await;
-            match added {
-                Ok(1) => tracing::info!("added new DNSE symbol {symbol} to the symbol pool"),
-                Ok(_) => {}
-                Err(e) => tracing::warn!("pool add failed for dnse {symbol}: {e}"),
-            }
-        }
     }
 
     /// Appends only candles newer than the last stored ts (the accumulate rule),

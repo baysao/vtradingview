@@ -1,5 +1,7 @@
 //! DNSE bars (15-17): a symbol outside `symbols:dnse` is refused before any origin call; a known
 //! symbol reads the bar cache and, on a miss, the origin (never the old sync ring). Requires REDIS_TEST_URL; without it the case returns early.
+mod common;
+
 use hub_core::config::Config;
 use hub_core::sources::Endpoints;
 use hub_core::AppState;
@@ -64,7 +66,7 @@ async fn dnse_bars_come_only_from_the_shared_ring() {
         .unwrap()
         .as_secs() as i64;
     let symbol = "ZZTESTDNSE";
-    let _: Result<i64, _> = conn.sadd("symbols:dnse", symbol).await;
+    common::seed_catalog(&mut conn, "dnse", &[symbol]).await;
     let _: Result<i64, _> = conn.del("bars:shared:M1:ZZTESTDNSE").await;
     let _: Result<i64, _> = conn.del("bars:fresh:M1:ZZTESTDNSE").await;
     let _: Result<i64, _> = conn.del("bars:span:M1:ZZTESTDNSE").await;

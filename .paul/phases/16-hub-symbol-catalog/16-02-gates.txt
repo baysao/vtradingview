@@ -1,0 +1,133 @@
+16-02 gates, 2026-12-05T04:15:56Z
+tree: HEAD 97383dab2d750de2519a9c61ea888db6f8aad74b plus the uncommitted 16-02 changes
+env: REDIS_TEST_URL=redis://127.0.0.1:16379 JUSTRUST_TEST_PARALLEL=0 (test binaries one at a time, as cargo runs them)
+
+== 1. Format
+$ justrust cargo fmt --all --check    (repo count through justrust; DEBT-115 records 280 at HEAD)
+[exit 1] justrust cargo fmt --all --check, 280 hunks (Diff in lines)
+$ rustfmt --check --edition 2021 crates/hub-core/src/market/catalog_gate.rs
+[exit 0] rustfmt crates/hub-core/src/market/catalog_gate.rs
+$ rustfmt --check --edition 2021 crates/hub-core/tests/catalog_gate.rs
+[exit 0] rustfmt crates/hub-core/tests/catalog_gate.rs
+per touched file: rustfmt --check hunk count at HEAD and now, and the lines rustfmt would change that are not verbatim in HEAD
+hunks HEAD  now | lines not in HEAD | file
+    1      1 |                 1 | crates/hub-core/src/market/mod.rs
+        not in HEAD: pub mod catalog_gate;
+   16     16 |                 0 | crates/hub-core/src/routes/market.rs
+    4      4 |                 0 | crates/hub-core/src/feeds/hub.rs
+    5      5 |                 0 | crates/hub-core/src/feeds/state.rs
+    7      7 |                 0 | crates/hub-core/src/market/redis_bars.rs
+    0      0 |                 0 | crates/hub-core/src/symbol_catalog.rs
+   36     36 |                 0 | crates/hub-core/tests/bar_cache.rs
+    0      0 |                 0 | crates/hub-core/tests/common/mod.rs
+    8      8 |                 0 | crates/hub-core/tests/dnse_bars.rs
+    0      0 |                 0 | crates/hub-core/tests/deriv_shared_only.rs
+
+$ justrust clippy -p hub-core --all-targets -- -D warnings
+justrust: reflink probe failed; isolated build slots cannot be seeded or refreshed (no artifact copies)
+
+justrust: ok: lint succeeded, tests not run in 45.6s
+  time    startup 3.43s | compile 0.00s | gaps 41.59s | after 0.59s
+  idle    gaps: cargo 41.6s | startup: cargo 3.4s
+  units   419 compiled (419 local, 0 deps, 0 build scripts), 274 fresh. Rebuilt because: edited crates\hub-core\src\feeds\dnse_catalog.json (hub-core)
+  phases  compiler timings for 0/419 compiled units; missing phase data is not zero compiler work. `justrust show 20261205-111601400-21720` explains coverage
+  cpu     1088.5s total (sampled process lower bound), avg 23.9/peak 8.0 of 8 cores; others used 0.3 cores
+  memory  peak 892 MB build, 409 MB largest rustc, 1.0 GB free; stalls not measured (no PSI on this machine)
+  waste   2 issues (estimated cost each; they can overlap):
+          ~ 41.6s  41.6s inside the build with no compiler running (build scripts or scheduling)
+          ~  2.9s  cargo took 3.4s before compiling anything (resolving, fingerprinting, lock file, registry)
+  more    `justrust log 20261205-111601400-21720` full output, `justrust show 20261205-111601400-21720` full profile
+[exit 0] clippy hub-core
+
+$ justrust clippy -p hub-core --all-targets --features test-idp -- -D warnings
+justrust: reflink probe failed; isolated build slots cannot be seeded or refreshed (no artifact copies)
+
+justrust: ok: lint succeeded, tests not run in 39.1s
+  time    startup 9.02s | compile 9.20s | gaps 20.80s | after 0.12s
+  idle    gaps: cargo 20.8s | startup: cargo 9.0s
+  units   293 compiled (293 local, 0 deps, 0 build scripts), 286 fresh. Rebuilt because: edited crates\hub-core\src\feeds\dnse_catalog.json (hub-core)
+  phases  compiler timings for 0/293 compiled units; missing phase data is not zero compiler work. `justrust show 20261205-111648303-13336` explains coverage
+          hub_core (test)                    9.20s  cpu  14.4s    386 MB
+  cpu     1745.6s total (sampled process lower bound), avg 44.6/peak 8.0 of 8 cores; others used 0.5 cores
+  memory  peak 1018 MB build, 411 MB largest rustc, 0.8 GB free; stalls not measured (no PSI on this machine)
+  waste   2 issues (estimated cost each; they can overlap):
+          ~ 20.8s  20.8s inside the build with no compiler running (build scripts or scheduling)
+          ~  8.5s  cargo took 9.0s before compiling anything (resolving, fingerprinting, lock file, registry)
+  more    `justrust log 20261205-111648303-13336` full output, `justrust show 20261205-111648303-13336` full profile
+[exit 0] clippy hub-core test-idp
+
+$ justrust clippy --workspace
+justrust: reflink probe failed; isolated build slots cannot be seeded or refreshed (no artifact copies)
+
+justrust: ok: lint succeeded, tests not run in 15.6s
+  time    startup 2.23s | compile 0.00s | gaps 13.31s | after 0.08s
+  idle    gaps: cargo 13.3s | startup: cargo 2.2s
+  units   75 compiled (75 local, 0 deps, 0 build scripts), 269 fresh. Rebuilt because: hub-types changed (4 crates); hub-core changed (hub-server); the environment variable CLIPPY_ARGS changed (hub-types)
+  phases  compiler timings for 0/75 compiled units; missing phase data is not zero compiler work. `justrust show 20261205-111728062-25860` explains coverage
+  cpu     322.4s total (sampled process lower bound), avg 20.6/peak 8.0 of 8 cores; others used 0.5 cores
+  memory  peak 655 MB build, 512 MB largest rustc, 1.1 GB free; stalls not measured (no PSI on this machine)
+  waste   2 issues (estimated cost each; they can overlap):
+          ~ 13.3s  13.3s inside the build with no compiler running (build scripts or scheduling)
+          ~  1.7s  cargo took 2.2s before compiling anything (resolving, fingerprinting, lock file, registry)
+  more    `justrust log 20261205-111728062-25860` full output, `justrust show 20261205-111728062-25860` full profile
+[exit 0] clippy workspace
+
+$ justrust test --workspace --no-fail-fast
+justrust: reflink probe failed; isolated build slots cannot be seeded or refreshed (no artifact copies)
+
+justrust: ok: 500 tests passed in 130.5s
+  time    startup 3.08s | compile 98.66s | gaps 0.28s | tests 27.88s | after 0.63s
+  idle    startup: cargo 2.3s, shim 0.7s | shim 45.7s of job time over 23 units (local-key 41.8s, store 3.5s, args 0.3s)
+  units   23 compiled (23 local, 0 deps, 0 build scripts), 284 fresh, localcache 0 hit/23 miss. Rebuilt because: edited crates\hub-core\src\feeds\dnse_catalog.json (hub-core); hub-core changed (hub-server)
+  phases  compiler timings for 0/23 compiled units; missing phase data is not zero compiler work. `justrust show 20261205-111743898-25672` explains coverage
+          hub_core (test)                   19.03s  cpu  46.4s      9 MB
+          hub_core                          12.35s  cpu  31.5s      9 MB
+          ws_e2e (test)                      6.10s  cpu  17.6s      9 MB
+          bar_cache (test)                   5.60s  cpu  16.4s      9 MB
+  tests   500 passed, 0 failed, 5 ignored, 0 filtered out, 49 binaries in 27.88s
+          slowest tests (500 timed, 32.2s summed; a suite cannot finish before its slowest test):
+              8.40s  contract
+              4.12s  a_per_source_ring_never_answers_bars
+  cpu     11537.9s total (sampled process lower bound), avg 88.4/peak 8.0 of 8 cores; others used 0.1 cores (3 other rustc)
+  memory  peak 2968 MB build, 9 MB largest rustc, 0.3 GB free; stalls not measured (no PSI on this machine)
+  waste   2 issues (estimated cost each; they can overlap):
+          ~  8.4s  tests in contract-84385b00d92a582e.exe took 8.4s to run; the slowest test alone took 8.4s (contract). Speed it up or split it, or filter to the tests you changed
+          ~  2.6s  cargo took 3.1s before compiling anything (resolving, fingerprinting, lock file, registry)
+  more    `justrust log 20261205-111743898-25672` full output, `justrust show 20261205-111743898-25672` full profile
+[exit 0] test workspace
+
+$ justrust test -p hub-core --features test-idp --no-fail-fast
+justrust: reflink probe failed; isolated build slots cannot be seeded or refreshed (no artifact copies)
+
+justrust: ok: 332 tests passed in 205.2s
+  time    startup 3.26s | compile 111.78s | gaps 0.17s | tests 88.42s | after 1.57s
+  idle    startup: cargo 2.6s, shim 0.7s | shim 61.7s of job time over 31 units (local-key 56.9s, store 4.2s, args 0.3s)
+  units   31 compiled (31 local, 0 deps, 0 build scripts), 286 fresh, localcache 0 hit/31 miss. Rebuilt because: edited crates\hub-core\src\feeds\hub.rs (hub-core)
+  phases  compiler timings for 0/31 compiled units; missing phase data is not zero compiler work. `justrust show 20261205-111954831-27840` explains coverage
+          hub_core (test)                   14.53s  cpu  43.1s      9 MB
+          hub_core                          10.10s  cpu  27.6s      9 MB
+          contract (test)                    6.80s  cpu  17.7s      9 MB
+          instruments_facets (test)          6.05s  cpu  12.9s      9 MB
+  tests   332 passed, 0 failed, 4 ignored, 0 filtered out, 31 binaries in 88.42s
+          slowest tests (332 timed, 369.7s summed; a suite cannot finish before its slowest test):
+             13.40s  the_key_cap_undoes_only_the_offending_row
+              9.69s  delete_is_scoped_to_the_owner_and_idempotent
+              9.46s  one_user_never_reads_another_state
+              9.45s  a_value_over_value_max_is_refused_before_any_write
+              9.42s  stale_version_is_a_conflict_carrying_the_current_value
+  cpu     12615.8s total (sampled process lower bound), avg 61.5/peak 8.0 of 8 cores; others used 0.1 cores (3 other rustc)
+  memory  peak 2893 MB build, 10 MB largest rustc, 0.7 GB free; stalls not measured (no PSI on this machine)
+  waste   2 issues (estimated cost each; they can overlap):
+          ~ 18.9s  tests in pairing_routes-71db3f3baa570ee8.exe took 18.9s to run; the slowest test alone took 13.4s (the_key_cap_undoes_only_the_offending_row). Speed it up or split it, or filter to the tests you changed
+          ~  2.8s  cargo took 3.3s before compiling anything (resolving, fingerprinting, lock file, registry)
+  more    `justrust log 20261205-111954831-27840` full output, `justrust show 20261205-111954831-27840` full profile
+[exit 0] test hub-core test-idp
+$ REDIS_TEST_URL=redis://127.0.0.1:16379 justrust test -p hub-core --test bar_cache -- --test-threads=1 && echo bar-cache-green
+  tests   13 passed, 0 failed, 0 ignored, 0 filtered out, 1 binary in 0.94s
+bar-cache-green
+[exit 0] DEBT-114 check
+$ DEBT-116 check (python over the six names, expect clean)
+clean
+[exit 0] DEBT-116 check
+$ grep -n "symbols:dnse" crates/hub-core/src/market/redis_bars.rs    (no line expected, exit 1)
+[exit 1] grep symbols:dnse
