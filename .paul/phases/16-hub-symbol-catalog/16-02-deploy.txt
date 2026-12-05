@@ -1,0 +1,126 @@
+16-02 host deploy (2026-12-05)
+=============================
+
+Version:   vtv 0.3.41
+Ref:       291fd7144434433c7f4f75ac599f113f17e1e546
+Host:      14.225.216.12 (ubuntu, port 3333), repo /app/vtradingview/repo
+Previous:  0.3.40 at e23ee3b
+Rollback:  cd /app/vtradingview/repo && MISE_ENV=host mise run deploy 0.3.40 e23ee3b
+Owner go:  Task 7 checkpoint answered "deploy" on 2026-12-05, after the agent browser check
+           on the dev hub (.paul/phases/16-hub-symbol-catalog/16-02-owner-look-shots.json, 203/203)
+
+Build
+-----
+CARGO_TARGET_DIR=target-linux justrust zigbuild --release -p hub-server --target x86_64-unknown-linux-musl
+  (dev box, working tree equal to commit 291fd71)
+  justrust: build succeeded in 324.2s (startup 293.00s | compile 28.13s | gaps 2.69s | after 0.35s)
+  target-linux/x86_64-unknown-linux-musl/release/hub-server
+  18,341,056 bytes; ELF64 little-endian x86-64 executable, no PT_INTERP, no PT_DYNAMIC
+  (statically linked)
+  sha256 62bf9d0d9098e13d3023327941778f21bc5aeb8a704950041d71f9684231ba99
+  (local and remote checksums match)
+
+Asset
+-----
+Packed on the host from the uploaded binary (/tmp/vtv-0.3.41, removed after the check):
+  sudo tar --owner=root --group=root --mode=0755 -czf /app/registry/vtv-v0.3.41-linux-x64.tar.gz hub-server
+  tar member: -rwxr-xr-x root/root hub-server (18,341,056 bytes)
+  /app/registry/vtv-v0.3.41-linux-x64.tar.gz, 7,729,784 bytes, root:root 0644
+  sha256 7da64abad326e1d0a3a82d5a2cf7f0d13325da5d3b1487d2694988072246e9a3
+  https://registry.giaodich.online/vtv-v0.3.41-linux-x64.tar.gz -> HTTP 200, 7,729,784 bytes,
+  same sha256 on download
+
+Deploy
+------
+Path note: `cd /app && MISE_ENV=host mise run deploy ...` (the AGENTS.md form) answers
+  "mise ERROR no task deploy found". /app/.mise.toml changed at 2026-12-05 02:38Z and now holds
+  only the caddy and stack tasks; the deploy task is defined in the checkout's mise.host.toml.
+cd /app/vtradingview/repo && MISE_ENV=host mise run deploy 0.3.41 291fd71     (2026-12-05T07:06:35Z)
+  ==> checkout 291fd71 (was e23ee3b)
+  hub/SOURCE.txt: offer written for 291fd7144434433c7f4f75ac599f113f17e1e546
+  mise installed http:vtv@0.3.41 (previous 0.3.40)
+  pitchfork restarted the group (redis saved and reloaded its RDB, 9095 keys; hub started)
+  DEPLOY OK: vtv 0.3.41 at 291fd71
+  exit 0
+
+Verification (2026-12-05T07:06Z..07:24Z)
+----------------------------------------
+/api/health            local 200; public (https://vtradingview.com) 200 {"clock_offset_ms":7,"feeds":{}}
+/admin/, /admin/users  404 signed out (never 403)
+/__test-idp/           404 (the release serves no test idp)
+/hub.html              200
+hub/SOURCE.txt         commit 291fd7144434433c7f4f75ac599f113f17e1e546, built 2026-12-05T07:06:37Z
+vtv                    /home/ubuntu/.local/share/mise/installs/http-vtv/0.3.41/vtv
+                       (0.3.40 is still installed for the rollback)
+
+Collector first pass (hub log):
+  07:06:40 symbol_catalog: biquote: 2093 symbol(s)
+  07:06:40 symbol_catalog: binance: 9 symbol(s)
+  07:06:43 symbol_catalog: bybit: 1467 symbol(s)
+  07:06:43 symbol_catalog: deriv: 43 symbol(s)
+  07:06:43 symbol_catalog: dnse: 1548 symbol(s)
+  07:06:44 symbol_catalog: fireant: 3800 symbol(s)
+  no error and no gate refusal in the hub log after the deploy
+
+Redis sets (port 6379):
+  biquote=2093 binance=9 bybit=1467 deriv=43 dnse=1548 fireant=3800
+  AC-7 on the host: symbols:group:dnse:HNX:index, :HSX:index and :UPCOM:index exist;
+  symbols:meta:dnse:VNINDEX = exchange HSX, kind index
+
+Bars, AC-8
+  Host-local (127.0.0.1:8770 at 07:08:04Z) and the public origin with curl: same statuses and texts.
+Listed, 200 with bars:
+  /api/bars?source=dnse&symbol=FPT&tf=M1&limit=3            -> 200 [3 bars]
+  /api/bars?source=fireant&symbol=FPT&tf=D1&limit=3         -> 200 [3 bars]
+  /api/bars?source=deriv&symbol=frxXAUUSD&tf=M1&limit=3     -> 200 [3 bars]
+  /api/bars?source=bybit&symbol=BYBIT_BTCUSDT&tf=M1&limit=3 -> 200 [3 bars]
+  /api/bars?source=binance&symbol=BTCUSD&tf=M1&limit=3      -> 200 [3 bars]
+  also 200 with bars: bybit BYBIT_BTCUSDT.MARK M1, bybit BYBIT_BTCUSDT.INDEX M1, dnse FPT D1,
+  dnse HPG M1, biquote XAUUSD M1 (the untouched path)
+Unlisted, 404 with the exact text:
+  dnse ZZGATEDN              -> 404 {"error":"unknown dnse symbol 'ZZGATEDN'"}
+  fireant ZZGATEFA           -> 404 {"error":"unknown fireant symbol 'ZZGATEFA'"}
+  deriv ZZGATE               -> 404 {"error":"unknown deriv symbol 'ZZGATE'"}
+  bybit BYBIT_ZZGATEUSDT     -> 404 {"error":"unknown bybit symbol 'BYBIT_ZZGATEUSDT'"}
+  binance DOTUSD             -> 404 {"error":"unknown binance symbol 'DOTUSD'"}
+Client note: a Python urllib client on the dev box gets Cloudflare "403 error code: 1010" on
+  /api/bars through the public origin (the edge bans its signature); curl and browsers pass.
+
+Hub page
+  obscura 0.2.7, fresh profile, 1280x720: default selection vela / XAUUSD / deriv / frxXAUUSD /
+    M1; engine frame vela.html?symbol=frxXAUUSD&tf=M1&source=deriv&embed=1; 11 /api/bars
+    frxXAUUSD requests, all 200; 0 console errors (2 warnings that predate 16-02); horizontal
+    overflow 0. Its engine canvases stay at 300x150, so the picture was taken with Playwright.
+  Playwright 1280x800, no saved selection: default selection; the legend shows its volume value
+    7.1 s after navigation; 11 bars answers, all 200; 515 of 18,762 sampled pixels differ from
+    the pane background; screenshot 16-02-deploy-default-1280.png (candles 18:00 to 21:00 UTC,
+    last 3783.8).
+  Bybit mark price through the page: search BTC, pick BTCUSD; the broker menu offers
+    BYBIT_BTCPERP.MARK, BYBIT_I_BTCUSD.MARK, BYBIT_BTCUSDT.MARK, BYBIT_BTCPERP.INDEX,
+    BYBIT_I_BTCUSD.INDEX, BYBIT_BTCUSDT.INDEX. Pick BYBIT_BTCUSDT.MARK -> selection BTCUSD /
+    bybit / BYBIT_BTCUSDT.MARK / M1; legend "BYBIT_BTCUSDT.MARK · LAB · 1m" 2.0 s after the
+    pick; 11 bars answers, all 200; no "has no data" toast; 410 of 18,762 sampled pixels;
+    screenshot 16-02-deploy-bybit-mark-1280.png.
+  Console on production in the automated browser: the CSP blocks the Cloudflare beacon
+    (DEBT-111), "Not signed in with the identity provider." and a GSI FedCM error (the sign-in
+    library without a signed-in user), and one 404 for
+    /api/bars?symbol=cryBTCUSD&tf=M1&limit=3000&source=bybit&to=...: during the broker switch
+    the engine sent one history page with the previous ticker under the new source. The gate
+    refused it and the chart then loaded the picked variant. Page timing, not a gate fault;
+    before 16-02 the same request went to the upstream.
+
+Found outside this plan
+-----------------------
+DNSE index symbols answer 502 on the bars path: VNINDEX, HNX, VN30, HNX30, UPCOM and
+VNXALLSHARE, M1 and D1, all {"error":"dnse <SYM> <tf>: http 400"}; stocks (FPT, HPG) answer
+200. The gate passes them (they are listed); the origin request hard-codes type=STOCK for every
+dnse symbol (crates/hub-core/src/market/origin.rs:125) and DNSE rejects an index under that
+type. The request is the same as before 16-02, so this is not a regression; the relabel makes
+the six visible as an index group. Origin fetchers are a DO NOT CHANGE boundary here, so this
+is a debt row.
+
+Verdict
+-------
+AC-8 PASS: a listed request per source answers 200, an unlisted one per source answers 404
+with the exact text, health is 200 local and public, and the hub page loads its default chart
+on production.

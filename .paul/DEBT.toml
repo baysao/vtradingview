@@ -1240,6 +1240,8 @@ owner = "agent"
 trigger = "phase:16"
 check = { type = "command", run = "REDIS_TEST_URL=redis://127.0.0.1:16379 justrust test -p hub-core --test bar_cache -- --test-threads=1 && echo bar-cache-green", expect = "bar-cache-green" }
 check_note = "The two cases name mxv in their case lists (bar_cache.rs lines 290 and 304). Single-threaded, both failures are exclusively the mxv case (200 vs 502; origin None vs Some(1)). Remove the mxv case or repoint it to a live source. 16-01 verified these fail at HEAD and left the bars path untouched."
+status = "done"
+resolved = "2026-12-05: 16-02 Task 3 removed the mxv cases from bar_cache.rs. The check prints bar-cache-green (13 passed; 16-02-gates.txt)."
 
 [[debt]]
 id = "DEBT-115"
@@ -1247,7 +1249,7 @@ title = "cargo fmt --all --check fails at HEAD (280 diffs) under the pinned rust
 kind = "tech"
 origin = "16-01 Task 5 (cargo fmt --all --check, 2026-12-04)"
 owner = "agent"
-trigger = "phase:16"
+trigger = "event:workspace-fmt-commit"
 check = { type = "command", run = "cargo fmt --all --check && echo fmt-clean", expect = "fmt-clean" }
 check_note = "A worktree at HEAD reproduces 280 diffs under both rustfmt 1.8.0 (1.85.1) and 1.9.0 (1.95.0), so it predates 16-01. Reformat the workspace in a dedicated commit; it touches many files, including the DO-NOT-CHANGE routes/market.rs."
 
@@ -1260,3 +1262,56 @@ owner = "agent"
 trigger = "phase:16"
 check = { type = "command", run = "python -c \"import json;rows=json.load(open('crates/hub-core/src/feeds/dnse_catalog.json'));names={'HNX','HNX30','UPCOM','VN30','VNINDEX','VNXALLSHARE'};bad=[r for r in rows if r[0] in names and r[2]!='index'];print('clean' if not bad else bad)\"", expect = "clean" }
 check_note = "Cosmetic data quality: these six are exchange/board indices, not tradeable stocks. Repoint their kind to 'index' (or drop them) and regenerate; verify the DNSE group counts shift by 6 and the facet's INDICES bucket grows."
+status = "done"
+resolved = "2026-12-05: 16-02 Task 4 relabelled the six to kind=index (exchanges HNX, HNX, UPCOM, HSX, HSX, HSX). The check prints clean; dev and host show the index groups HNX 2, HSX 3, UPCOM 1 (16-02-live-check.txt s2, 16-02-deploy.txt). Their bars still answer 502 at the origin: DEBT-119."
+
+[[debt]]
+id = "DEBT-117"
+title = "16-02 Task 7 checkpoint:human-verify: owner go for the deploy of the catalog-gated requests (16-02), then the AC-8 production check (listed 200 per source, unlisted 404 with the exact text, health 200, hub default chart) written to 16-02-deploy.txt"
+kind = "uat"
+origin = "16-02 plan (2026-12-05), pre-registered human-only input"
+owner = "owner"
+trigger = "event:16-02-deploy-go"
+check = { type = "file_exists", path = ".paul/phases/16-hub-symbol-catalog/16-02-deploy.txt" }
+status = "done"
+resolved = "2026-12-05: the owner answered deploy after the agent browser check (203/203, 16-02-owner-look-shots.json). vtv 0.3.41 at 291fd71 deployed; AC-8 pass in 16-02-deploy.txt. What the automated pass did not cover is DEBT-121."
+
+[[debt]]
+id = "DEBT-118"
+title = "A saved chartHub whose key is listed but whose ticker is not (engine vela, key BTCUSD, broker bybit, ticker BYBIT_ZZGATEUSDT, tf M1) is not reset by hub.html:785, because the reset rule checks the instrument key and the broker only. The page keeps the ticker, /api/bars answers 404 unknown bybit symbol, the engine retries on its own backoff (8 requests in about 10 s) and the status bar reads Feed error. Found by the 16-02 live check case 9d (16-02-live-stale-ticker-1280.png). The search bar never offers such a ticker; before the gate the same stale ticker failed at the origin."
+kind = "tech"
+origin = "16-02 Task 5 live check, case 9d (2026-12-05)"
+owner = "agent"
+trigger = "event:hub-page-edit"
+check = { type = "command", run = "node scripts/verify_saved_selection.mjs", expect = "saved-selection-ok" }
+check_note = "Script to write with the fix, in the style of scripts/verify_tf_menu.mjs: on a served hub seed that chartHub value, reload, and assert that no /api/bars request carries the unlisted ticker and that the default chart loads. hub/*.html is a DO NOT CHANGE boundary of 16-02, so the fix needs its own plan."
+
+[[debt]]
+id = "DEBT-119"
+title = "DNSE index symbols answer 502 on /api/bars for VNINDEX, HNX, VN30, HNX30, UPCOM and VNXALLSHARE, M1 and D1, on production (vtv 0.3.41): body error 'dnse <SYM> <tf>: http 400'. The gate lists them (kind=index since 16-02), but the origin request hard-codes type=STOCK for every dnse symbol (crates/hub-core/src/market/origin.rs:125; crates/sync-dnse/src/client.rs fetch_ohlc) and DNSE rejects an index under that type. Stocks answer 200. The request is the same as before 16-02, so not a regression; the search bar now shows the six as an index group (16-02-deploy.txt)."
+kind = "tech"
+origin = "16-02 AC-8 production check (2026-12-05)"
+owner = "agent"
+trigger = "event:dnse-origin-edit"
+check = { type = "command", run = "curl -fsS -o /dev/null 'https://vtradingview.com/api/bars?source=dnse&symbol=VNINDEX&tf=D1&limit=3' && echo dnse-index-ok", expect = "dnse-index-ok" }
+check_note = "Find the type value the DNSE OpenAPI expects for an index (documented values only, as 15-03 did), send it when symbols:meta:dnse:<SYM> says kind=index, then check all six on M1 and D1. The check runs against production, so it passes only after a deploy. The dev hub must reach DNSE to reproduce."
+
+[[debt]]
+id = "DEBT-120"
+title = "Four look items at 390 px found by the 16-02 owner look on the dev hub, all in page or engine files that 16-02 lists under DO NOT CHANGE: (1) the search list clips a row's sources tag at the right edge (BTCUSD shows 'BYBIT · DE'; 16-02-look-search-light-390.png); (2) the feeds panel shows a horizontal scrollbar with nothing to scroll (16-02-look-feeds-light-390.png); (3) the engine bottom toolbar overlaps or truncates its label and icons while a dock panel is open (16-02-look-logs-light-390.png, 16-02-look-settings-dark-390.png); (4) the indicators dialog hides script names and shows only a cut 'Vela built-in, c' (16-02-look-indicators-dark-390.png)."
+kind = "tech"
+origin = "16-02 Task 7 owner look, agent run (2026-12-05)"
+owner = "agent"
+trigger = "event:hub-page-edit"
+check = { type = "command", run = "node scripts/verify_phone_layout.mjs", expect = "phone-layout-ok" }
+check_note = "Script to write with the fix, in the style of scripts/verify_tf_menu.mjs, at 390x844 in both themes: the BTCUSD row's sources tag ends inside the viewport, the feeds dock has no horizontal scrollbar, the bottom toolbar's icons do not overlap with a panel open, and the indicators list shows a script name. Pixel values decide theme, not a reading of the picture."
+
+[[debt]]
+id = "DEBT-121"
+title = "16-02 Task 7: what the agent's browser pass on the dev hub did not cover, for the owner to judge on production (vtv 0.3.41): look and feel of the four combos (16-02-owner-look-shots.json lists the rows, 16-02-look-*.png the shots); the engine toolbar at phone width (not shown at 390 px, so its 31 controls ran at desktop only); a Bybit chart at phone width (the dev hub's Bybit origin answered 502 all session; on production only 1280 was checked); the Download screenshot control (not clicked); a stricter drawn check (the pass's coloured-sample count does not separate a drawn light chart from a loading page); and one 404 in the console during a broker switch (the engine sends one history page with the previous ticker under the new source; the chart then loads the pick). Result written to 16-02-owner-look.txt."
+kind = "uat"
+origin = "16-02 PLAN, Task 7"
+owner = "owner"
+trigger = "event:16-02-deployed"
+check = { type = "file_exists", path = ".paul/phases/16-hub-symbol-catalog/16-02-owner-look.txt" }
+status = "waiting"

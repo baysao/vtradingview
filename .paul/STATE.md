@@ -21,24 +21,27 @@ after v0.3.
 ## Current Position
 
 Milestone: v0.4, reopened for phase 15
-Phase: 16 (hub-owned symbol catalog), 1 of 2 plans unified
-Plan: 16-01 UNIFIED 2026-12-05 (dev); 16-02 (catalog-gated requests) not yet planned
-Status: UNIFIED 2026-12-05 and deployed to production as vtv 0.3.40 at e23ee3b. 16-01 ships the
-hub-owned symbol catalog: the hub writes every `symbols:*` set, the bash `symbols-*` collectors
-are retired, and the host's first pass filled dnse 1548 / fireant 3800 / bybit 1467 /
-biquote 2093 / deriv 43. Phase 16 stays open for 16-02.
+Phase: 16 (hub-owned symbol catalog), 1 of 2 plans unified (16-02 applied, awaiting UNIFY)
+Plan: 16-01 UNIFIED 2026-12-05 (deployed 0.3.40); 16-02 (catalog-gated requests) APPLIED 2026-12-05 (deployed 0.3.41), awaiting UNIFY
+Status: 16-02 APPLIED 2026-12-05 and deployed to production as vtv 0.3.41 at 291fd71: /api/bars
+and /ws refuse any (source, symbol) the catalog does not list, before cache, demand or
+upstream; 0 refusals over 10,220 offered tickers; AC-8 passed on production
+(16-02-deploy.txt). 16-01 shipped the hub-owned catalog: the hub writes every `symbols:*` set,
+the bash `symbols-*` collectors are retired, and the host holds dnse 1548 / fireant 3800 /
+bybit 1467 / biquote 2093 / deriv 43. Found outside 16-02: DNSE index symbols answer 502 at
+the origin (DEBT-119). Phase 16 closes at the 16-02 UNIFY.
 15-20 unified; 15-21 applied (owner look DEBT-108 open); 15-22 applied + deployed +
 unified, Task 3 verified by agent on production (obscura + Playwright for phone width); only the
 owner's saved-indicator check and taste judgment remain (DEBT-113).
 Overlap exception (APPLY 15-22): 15-21 (APPLYING, owner look DEBT-108) and 15-22 both write
 hub/hub.html. 15-21's tree is committed and clean (git diff empty), so it no longer edits the file;
 serializing 15-22 behind 15-21's owner look would stall the chart-type control for no routing gain.
-Last activity: 2026-12-05T07:52+07:00, Deployed 16-01 (vtv 0.3.40 at e23ee3b; production dnse 1548, fireant 3800)
+Last activity: 2026-12-05, Applied 16-02 and deployed vtv 0.3.41: .paul/phases/16-hub-symbol-catalog/16-02-SUMMARY.md
 
 Progress:
 - Milestone: [████████░░] 80% (v0.4: 11-14 done; 15 open; 16 1/2)
 - Phase 15 bar polish: 15-20 unified; 15-21 applied; 15-22 unified (0.3.39 deployed)
-- Phase 16 symbol catalog: 16-01 unified (dev); 16-02 next
+- Phase 16 symbol catalog: 16-01 unified + deployed; 16-02 applied + deployed (0.3.41), awaiting UNIFY
 
 ## Loop Position
 
@@ -65,26 +68,47 @@ PLAN ──▶ APPLY ──▶ UNIFY
                             Deployed 0.3.40 at e23ee3b; host dnse 1548, fireant 3800, no collector
                             errors. Phase 16 open: 16-02 not yet planned.]
 ```
+Current loop state (phase 16, plan 16-02):
+```
+PLAN ──▶ APPLY ──▶ UNIFY
+  ✓        ✓        ○     [16-02 APPLIED 2026-12-05 and deployed (vtv 0.3.41 at 291fd71): /api/bars
+                            and /ws refuse any (source, symbol) the catalog does not list, before
+                            cache, demand and upstream; 0 refusals over 10,220 offered tickers;
+                            mnb red 2 failed -> green 5/5; clippy green both ways and workspace;
+                            500 and 332 tests passed. DEBT-114, 116 and 117 done; opened DEBT-118,
+                            119, 120, 121. AC-8 pass (16-02-deploy.txt). Phase 16 closes at this
+                            UNIFY.]
+```
+
 ## Session Continuity
 
-Last session: 2026-12-05T07:52+07:00 (16-01 unified and deployed)
-Stopped at: 16-01 UNIFIED and DEPLOYED as vtv 0.3.40 at e23ee3b (rollback 0.3.39 at 73a046a).
- Host first pass: dnse 1548, fireant 3800, bybit 1467, biquote 2093, deriv 43, binance 9;
- dnse FPT M1 200; fireant FPT D1 200; /api/instruments 6,776; /admin 404. mnb re-run 10/10
- green at UNIFY. Phase 16 open: 16-02 (catalog-gated requests) not yet planned.
-Next action: /paul:plan for 16-02 (catalog-gated requests).
-Resume file: .paul/phases/16-hub-symbol-catalog/16-01-SUMMARY.md
+Last session: 2026-12-05T14:40+07:00 (16-02 applied, deployed and checked on production)
+Stopped at: 16-02 APPLIED and DEPLOYED as vtv 0.3.41 at 291fd71 (rollback: from
+ /app/vtradingview/repo, MISE_ENV=host mise run deploy 0.3.40 e23ee3b). AC-8 on production:
+ listed 200 per source, unlisted 404 with the exact text, health 200, default chart loads.
+ Awaiting UNIFY, which closes phase 16.
+DONE (2026-12-05): 16-02 Task 7 checkpoint:human-verify; DUE NOW was: the owner's deploy go
+ after the agent browser pass on the dev hub (203/203). Answered deploy; AC-8 in
+ 16-02-deploy.txt. What that pass did not cover is DEBT-121.
+Next action: /paul:unify .paul/phases/16-hub-symbol-catalog/16-02-PLAN.md (closes phase 16).
+Resume file: .paul/phases/16-hub-symbol-catalog/16-02-SUMMARY.md
 Resume context:
+- The catalog gate is `crates/hub-core/src/market/catalog_gate.rs`; REST and ws share its texts.
+  Bybit members are bare wire tickers; the `.MARK` and `.INDEX` variants are synthesised.
 - 16-01 writer is the hub (`symbol_catalog.rs`); dnse list is the bundled curated JSON
-  (1,548 rows, board codes mapped to HSX/HNX/UPCOM); upgrade path = signed /instruments fetcher.
+  (1,548 rows, board codes mapped to HSX/HNX/UPCOM); the six DNSE indices carry kind=index.
 - MXV is fully deleted (DEBT-112 done, commit 8401a1c); phase 16 does no MXV work.
 - Serve group is redis + hub only; `SYMBOLS_INTERVAL` (default 3600) drives both the collector
   and `market/relation.rs`.
-- Production now runs 0.3.40; the bash symbols-* tasks no longer exist in the deployed checkout.
-- Open debt from 16-01: DEBT-114 (stale mxv bar_cache tests), DEBT-115 (repo fmt baseline),
-  DEBT-116 (DNSE pseudo-indices labelled stock). DEBT-063 discharged at deploy.
+- Production runs 0.3.41. The deploy task is reachable only from the repo checkout on the host
+  (`/app/vtradingview/repo`); the `cd /app` form in AGENTS.md finds no task (SUMMARY deviation 7).
+- Open debt: DEBT-115 (repo fmt baseline), DEBT-118 (saved selection with an unlisted ticker),
+  DEBT-119 (DNSE index symbols answer 502 at the origin), DEBT-120 (phone-width look items),
+  DEBT-121 (owner look on production), and the earlier owner looks DEBT-108 and DEBT-113.
 
 ### Earlier session notes
+
+PLAN 16-02 (2026-12-05): catalog-gated requests. Owner did not decide G1-G5, defaults recorded in the plan: no Redis = binance gated by BINANCE_CRYPTO, bybit/deriv/fireant pass, dnse 503 as today (G1); empty set = 503 'catalog is not loaded yet' (G2); unlisted = 404 "unknown {src} symbol '{sym}'" on REST and the same text as a ws error frame, socket kept (G3); biquote unchanged (G4); bridge, orderflow, /api/symbols and /api/instruments not gated (G5).
 
 PLAN 15-21 (2026-12-04): broker chips and the Bybit market-type dropdown become one broker control (owner: fold variants in; unavailable brokers greyed under 'Not offered for KEY'). Builds on 15-20's popMenu. Duplicate variant labels (two 'spot' on BTCUSD) disambiguated by ticker. Task 3 owner look (DEBT-108). Plan: .paul/phases/15-mxv-smart-cache/15-21-PLAN.md
 
