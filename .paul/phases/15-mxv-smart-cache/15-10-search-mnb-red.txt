@@ -1,0 +1,28 @@
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: exact, then key prefix, then name word prefix, then substring
++ actual - expected
+
+  [
+-   'ABC',
+    'ABCD',
+    'ZZZ',
++   'ABC',
+    'XABC'
+  ]
+
+    at file:///C:/Users/Dell/project/trade/open-source-tradingview/scripts/verify_search_logic.mjs:18:8
+    at ModuleJob.run (node:internal/modules/esm/module_job:561:25)
+    at async node:internal/modules/esm/loader:647:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5) {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: [ 'ABCD', 'ZZZ', 'ABC', 'XABC' ],
+  expected: [ 'ABC', 'ABCD', 'ZZZ', 'XABC' ],
+  operator: 'deepStrictEqual',
+  diff: 'simple'
+}
+
+Node.js v24.22.3

@@ -1,0 +1,17 @@
+16-01 gate set (2026-12-04, HEAD 19292cd + working tree)
+
+cargo fmt --all --check: exit 1, 280 diffs, ALL pre-existing at HEAD (worktree at HEAD also 280).
+  My files clean: rustfmt --check symbol_catalog.rs/lib.rs/config.rs exit 0; repo count unchanged by my edits.
+
+justrust clippy -p hub-core --all-targets -- -D warnings: exit 0 (lint succeeded)
+justrust clippy -p hub-core --all-targets --features test-idp -- -D warnings: exit 0 (after 2 pre-existing test-idp fixes)
+justrust clippy --workspace: exit 0 (lint succeeded)
+
+justrust test --workspace (REDIS_TEST_URL=redis://127.0.0.1:16379): exit 101, 207 passed / 2 failed
+  both failures: bar_cache.rs ac5_every_wire_reaches_its_origin + ac5_refused_timeframes_never_call_the_origin
+  cause: 8401a1c deleted MXV but tests still assert source=mxv (bars path, out of scope). Pre-existing at HEAD.
+
+justrust test -p hub-core --features test-idp (REDIS_TEST_URL set): exit 101, 305 passed / 2 failed
+  same 2 mxv bar_cache failures; no other failure.
+
+justrust test -p hub-core symbol_catalog (REDIS_TEST_URL set): exit 0, 10 passed (the mnb green run).

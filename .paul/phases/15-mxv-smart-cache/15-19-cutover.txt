@@ -1,0 +1,35 @@
+15-19 Task 5 host cutover (2026-12-03, 16:59 to 17:04 UTC), host 14.225.216.12, owner go
+
+Before (16:59): vtv, vtv-redis, mise-app active; two hand-started symbols-loop (1177446, 1236370); DBSIZE 1535.
+Sites: 200 vtradingview.com/api/health, 200 www, 404 registry.giaodich.online/ (root, always 404), 200 sendme,
+200 vcomex; /admin/ signed out 404.
+
+Prep: checkout 623de8e; REDIS_DIR=/var/lib/vtv-redis appended to /etc/vtv/env. The file had no final newline, so
+the line first joined the last line (HUB_SYMBOL_MAP); repaired in place (newline inserted, values never printed);
+the running hub had read the file at its start and was unaffected. /app/pitchfork.toml (ops/app), /app/.mise.toml:
+pitchfork 2.37.0, caddy:cap, up, down, status; vtv-restart and vtv-logs moved from systemctl to pitchfork
+(backup /home/ubuntu/app-mise.toml.bak-15-19).
+
+Cutover (/home/ubuntu/cutover-15-19.sh, auto-rollback on failed health, log cutover-15-19.log):
+16:59:18 vtv disabled and stopped; both symbols-loop stopped; vtv-redis disabled and stopped (RDB saved);
+16:59:20 mise-app disabled and stopped; `cd /app && mise run up`: caddy:cap (cap_net_bind_service=ep on caddy
+2.11.9), app/caddy and app/vtradingview running. 16:59:21 local and public health 200 (3 s); DBSIZE 1535 = 1535.
+
+Defect at cutover: the hub started 0.3.33. mise.host.toml still pinned 0.3.33 and no deploy had written
+mise.host.local.toml. Fixed at 16:59:49 with the new deploy task: `MISE_ENV=host mise run deploy 0.3.38 623de8e`
+-> DEPLOY OK, hub /home/ubuntu/.local/share/mise/installs/http-vtv/0.3.38/vtv (AC-7). 0.3.33 served about 30 s;
+no legacy LIST bars keys found afterwards. mise.host.toml pin raised to 0.3.38 (3229323).
+
+Owner question "why not use mise run": switched the daemon to `mise run vtv:serve` (3229323). A bare `serve`
+resolved to /app's caddy task, and the repo's script tasks lacked the exec bit; both fixed. Measured through mise:
+- clean stop: redis "Received SIGTERM", serve "stop requested", "DB saved on disk", reload "keys loaded: 5346" (= 5346)
+- tree: pitchfork supervisor > sh -c mise run vtv:serve > mise > bash serve > redis-server, vtv 0.3.38, symbols-loop
+
+AC-3 host: kill -9 of the hub, health back after 2.55 s (bash run line) and 4.59 s (mise run line).
+AC-4: app/caddy and app/vtradingview running; vtv, vtv-redis, mise-app inactive and disabled (unit files kept);
+one serve, one redis, one vtv, one symbols-loop; sites after: the same five codes as before.
+AC-5: DBSIZE 5344 before a group restart, 5344 after ("DB saved on disk", "keys loaded: 5344").
+AC-8: health 200, /admin/ signed out 404 (local and public). XAUUSD M1 bars 200 in 0.53 s; instruments 200.
+Boot: ubuntu crontab `@reboot cd /app && PATH=... mise run up >> /home/ubuntu/boot-up.log 2>&1 # 15-19 boot (D-055)`.
+AC-6 (reboot) not run: Task 6 needs the owner's go.
+Rollback: `cd /app && mise run down`, then `sudo systemctl enable --now vtv-redis vtv mise-app`.

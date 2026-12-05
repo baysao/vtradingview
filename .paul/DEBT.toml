@@ -692,8 +692,9 @@ kind = "uat"
 origin = "11-01 plan (pre-registered human-only input, paul-plan rule)"
 owner = "owner"
 trigger = "event:sync-commodity-credentials"
-status = "waiting"
+status = "done"
 check = { type = "command", run = "ssh 14.225.216.12 \"grep -c '^SYNC_FIREANT_ACCOUNTS=' /etc/vtv/env\"", expect_nonzero = true, note = "the check asserts presence only; the value itself is never printed or committed" }
+resolved = "2026-12-05: presence check returns 1 on the host, and the 16-01 deploy's hub FireAnt fetch wrote 3,800 symbols (16-01-deploy.txt). The owner's input landed; the value was never read."
 
 [[debt]]
 id = "DEBT-064"
@@ -874,6 +875,7 @@ origin = "15-ac-verify (2026-12-02)"
 owner = "agent"
 trigger = "event:phase-15-ac-fix"
 status = "done"
+superseded_note = "2026-12-03 15-17 (D-051b): stale-on-error and with_stale_age are removed with the sync-fed read paths; the test stale_non_mxv_carries_age_header was deleted with them. No stale response exists any more, so the header has nothing to carry."
 check_note = "Discharged 2026-12-02: with_stale_age applied to the generic and biquote stale fallbacks; test stale_non_mxv_carries_age_header passes (lib). The live upstream-failure route is not driven by a test."
 blocking = "phase-15-exit"
 check = { type = "command", run = "justrust test -p hub-core --lib stale_non_mxv_carries_age_header", expect = "1 passed" }
@@ -900,3 +902,416 @@ trigger = "event:rustrak-project-sync-biquote"
 status = "open"
 blocking = "phase-15-exit"
 check = { type = "text_present", path = "crates/sync-biquote/src/main.rs", pattern = "sentry::init" }
+
+[[debt]]
+id = "DEBT-082"
+status = "done"
+note = "owner chose the timeframe flip (15-12); DECISIONS.md row added; reload seen in request log"
+title = "15-12 AC-2: same-symbol, same-timeframe source switch (FPT DNSE to FireAnt) does not reload the chart; feed reads fireant over DNSE bars. Owner decides the fix (timeframe flicker to force a reload, or a Vela-side hook)"
+kind = "decision"
+origin = "15-12 apply"
+owner = "owner"
+trigger = "event:owner-decision-source-switch"
+check = { type = "text_present", path = ".paul/DECISIONS.md", pattern = "same-symbol source switch" }
+
+[[debt]]
+id = "DEBT-083"
+title = "15-12 AC-4 note: the empty-source note is posted only inside the hub frame (embed=1 framed); verify framed, not only standalone"
+kind = "tech"
+origin = "15-12 apply"
+owner = "agent"
+trigger = "event:15-12-framed-check"
+check = { type = "text_present", path = ".paul/phases/15-mxv-smart-cache/15-12-switch-measure.txt", pattern = "framed" }
+
+[[debt]]
+id = "DEBT-084"
+title = "15-12 judge finding 6: sources that anchor D1/H4 bars differently (broker midnight vs UTC) would put two candles per period into the shared series. Check the anchors on live data, then owner decides whether the series is shared across sources at all"
+kind = "decision"
+origin = "15-12 judge round"
+owner = "owner"
+trigger = "event:owner-decision-shared-series"
+check = { type = "file_exists", path = ".paul/phases/15-mxv-smart-cache/15-12-anchor-check.txt" }
+
+[[debt]]
+id = "DEBT-085"
+title = "15-12 judge finding 5 (remainder): a failed same-symbol source switch leaves the hub's saved broker on the failed source (the hub follows symbol and timeframe only)"
+kind = "tech"
+origin = "15-12 judge round"
+owner = "agent"
+trigger = "event:15-12-hub-broker"
+check = { type = "file_exists", path = ".paul/phases/15-mxv-smart-cache/15-12-hub-broker.txt" }
+
+[[debt]]
+id = "DEBT-086"
+title = "15-12 judge findings 7 and 11: the timeframe flip echoes market events to the hub (double save), and a switch on a stale series makes two network calls"
+kind = "tech"
+origin = "15-12 judge round"
+owner = "agent"
+trigger = "event:15-12-perf"
+check = { type = "file_exists", path = ".paul/phases/15-mxv-smart-cache/15-12-perf.txt" }
+
+[[debt]]
+id = "DEBT-087"
+title = "15-12 gap fill on live: during a trading session, a missing minute in FPT M1 is filled by Vela from the server, and the last bar on screen is within two minutes of the server's latest bar (not checkable while the market is closed)"
+kind = "uat"
+origin = "15-12 deploy check"
+owner = "agent"
+trigger = "event:trading-session-live-check"
+check = { type = "file_exists", path = ".paul/phases/15-mxv-smart-cache/15-12-gap-fill.txt" }
+
+[[debt]]
+id = "DEBT-088"
+title = "Merge fix/15-12-hub-label (9eb494b: hub label on a failed switch, chart note) into main, and push main, once the owner decides; the live site already serves 9eb494b"
+kind = "decision"
+origin = "15-12 deploy"
+owner = "owner"
+trigger = "event:owner-merge-15-12"
+check = { type = "command", run = "git merge-base --is-ancestor 9eb494b main && echo merged", expect = "merged" }
+status = "done"
+note = "owner approved; fast-forwarded origin/main to 9eb494b (dcb97ea..9eb494b)"
+
+[[debt]]
+id = "DEBT-089"
+title = "Ops runbook: a change to a page's inline script needs a vtv.service restart before it is served (CSP hashes are computed at process start); write this into ops/README.md"
+kind = "tech"
+origin = "15-12 deploy incident"
+owner = "agent"
+trigger = "event:next-hub-deploy"
+check = { type = "text_present", path = "ops/README.md", pattern = "CSP hashes are computed when the process starts" }
+status = "done"
+note = "ops/README.md has the restart rule (section: Hub page changes need a vtv.service restart); check passes"
+
+
+[[debt]]
+id = "DEBT-090"
+title = "15-14 Task 2: owner chooses the upstream history backfill option for zoom-out (ring holds 170 M1 and 107 H1 bars for FPT; older requests return the same window)"
+kind = "decision"
+origin = "15-14 plan"
+owner = "owner"
+trigger = "event:15-14-backfill-decision"
+check = { type = "file_exists", path = ".paul/phases/15-mxv-smart-cache/15-14-backfill-decision.txt" }
+status = "done"
+note = "decided D-044 (backfill on demand); check passes"
+
+[[debt]]
+id = "DEBT-091"
+title = "15-14 Task 3 blocker: verify upstream equity history for FPT (FireAnt historical-quotes, DNSE equivalent) with an owner account, measure call cost and limits; write 15-14-upstream-history.txt"
+kind = "uat"
+origin = "15-14 apply task 2"
+owner = "owner"
+trigger = "event:15-14-upstream-history"
+check = { type = "file_exists", path = ".paul/phases/15-mxv-smart-cache/15-14-upstream-history.txt" }
+
+[[debt]]
+id = "DEBT-092"
+title = "15-16: M1-only sinks, derived rings from M1, Redis-backed write path verified (needs a test Redis)"
+kind = "tech"
+origin = "15-16 apply (D-048, D-049)"
+owner = "agent"
+trigger = "phase:15"
+check = { type = "text_present", path = ".paul/phases/15-mxv-smart-cache/15-16-measure.txt", pattern = "M1-only sinks verified" }
+status = "dropped"
+note = "plan 15-16 dropped by the owner 2026-12-03 after the rollback"
+
+[[debt]]
+id = "DEBT-093"
+title = "sync crates fail clippy -D warnings at HEAD (before 15-16): disallowed f64::max/min in catalog.rs (dnse, deriv, biquote, binance, bybit) and dnse session.rs h4_from_h1; too_many_arguments on dnse refresh_intraday; items_after_test_module and useless_vec in sync-fireant redis_sink.rs. The lib errors also stop clippy from linting the test targets"
+kind = "tech"
+origin = "15-16 apply task 6 (found by the clippy run, measured at HEAD; independent of 15-16, kept after the plan was dropped)"
+owner = "agent"
+trigger = "phase:15"
+check = { type = "command", run = "justrust clippy -p sync-dnse -p sync-deriv -p sync-fireant -p sync-biquote -p sync-binance -p sync-bybit --all-targets -- -D warnings && echo clippy-clean", expect = "clippy-clean" }
+status = "done"
+check_note = "Discharged 2026-12-03 in 15-17 Task 6: the check command printed clippy-clean; workspace clippy --all-targets -D warnings also passes. Fixes: explicit compare for f64 max/min (no NaN in scores or prices), allow too_many_arguments on refresh_intraday, merge_tests moved to the end of redis_sink.rs, array for the useless vec."
+
+[[debt]]
+id = "DEBT-094"
+title = "15-16 Task 7 (checkpoint:human-verify): owner go, then staged deploy (hub first, syncs M1-only after the hub H1 check passes), must-not-break live check and AC-8 rows in 15-16-measure.txt"
+kind = "uat"
+origin = "15-16 apply task 7"
+owner = "owner"
+trigger = "event:15-16-deploy-go"
+check = { type = "text_present", path = ".paul/phases/15-mxv-smart-cache/15-16-measure.txt", pattern = "AC-8 live check passed" }
+status = "dropped"
+note = "plan 15-16 dropped; deploy rolled back to vtv 0.3.34"
+
+[[debt]]
+id = "DEBT-095"
+title = "15-16: owner decides whether to delete the 50 orphan per-source bars:{source}:{tf}:{symbol} keys in production Redis (no writer since 12-03; 9 have a shared twin). No DEL without the owner's answer"
+kind = "decision"
+origin = "15-16 apply task 7 (carried from Task 1 finding (d))"
+owner = "owner"
+trigger = "event:15-16-orphan-keys"
+check = { type = "file_exists", path = ".paul/phases/15-mxv-smart-cache/15-16-orphan-decision.txt" }
+status = "dropped"
+note = "plan 15-16 dropped; no keys were deleted (D-050)"
+
+[[debt]]
+id = "DEBT-096"
+title = "15-17: owner puts the DNSE and FireAnt credentials the hub now reads (names in 15-17-measure.txt section c) into /etc/vtv/env and local .env; the agent never reads or prints the values"
+kind = "uat"
+origin = "15-17 plan (checkpoint:human-action, pre-registered)"
+owner = "owner"
+trigger = "event:15-17-credentials"
+check = { type = "text_present", path = ".paul/phases/15-mxv-smart-cache/15-17-live.txt", pattern = "credentials present in hub env" }
+status = "done"
+check_note = "2026-12-03: both names present in /etc/vtv/env (values not read); 15-17-live.txt records it."
+
+[[debt]]
+id = "DEBT-097"
+title = "15-17 removed stale-on-error (D-051b pure expiry): after a week live, measure the 502 rate per source from Rustrak and owner decides whether a longer-lived stale copy comes back"
+kind = "decision"
+origin = "15-17 plan risk block"
+owner = "owner"
+trigger = "event:15-17-outage-review"
+check = { type = "file_exists", path = ".paul/phases/15-mxv-smart-cache/15-17-stale-decision.txt" }
+status = "waiting"
+
+[[debt]]
+id = "DEBT-098"
+title = "15-17 checkpoint:human-verify: owner go for the deploy, then the AC-10 live check (hit on second load, TTL <= 60 on bars:v2:M1 keys, search bar brokers unchanged) written to 15-17-live.txt"
+kind = "uat"
+origin = "15-17 plan (checkpoint:human-verify, pre-registered)"
+owner = "owner"
+trigger = "event:15-17-deploy-go"
+check = { type = "text_present", path = ".paul/phases/15-mxv-smart-cache/15-17-live.txt", pattern = "AC-10 live check passed" }
+status = "waiting"
+
+[[debt]]
+id = "DEBT-099"
+title = "15-17 live, widened 15-18: symbols:dnse and (after the 2026-12-03 Redis 8 flush) symbols:fireant are empty: their syncs are stopped and symbols-loop does not write them. Earlier text: symbols:dnse is empty since the 2026-12-03 flush (sync-dnse wrote it and is stopped; symbols-loop does not refill it), so every dnse bars request is 404 and the search bar has no DNSE broker. Owner decides who writes the DNSE symbol list now (symbols-refresh gains dnse, or the hub loads it)"
+kind = "decision"
+origin = "15-17 AC-10 live check"
+owner = "owner"
+trigger = "event:15-17-dnse-symbols"
+check = { type = "text_present", path = ".paul/phases/16-hub-symbol-catalog/16-01-live-check.txt", pattern = "dnse: 1548 symbol(s)" }
+status = "done"
+check_note = "2026-12-04: answered by 16-01. The hub now writes symbols:dnse from the bundled curated dnse_catalog.json (Task 2 option-b) and symbols:fireant from FireAnt /instruments; live check dnse 1548, fireant 3800 (16-01-live-check.txt). The dnse bars-serving half (a live FPT M1 200) still depends on sync-dnse writing bars and is tracked separately; this row's decision (who writes the symbol list) is settled."
+
+[[debt]]
+id = "DEBT-100"
+title = "15-17 live: mxv D1 returns [] for ZL, ZS, ZC, KC (FireAnt bars over a 1,500-day window). The old poller asked 7 days and the backfill 500; measure which window FireAnt answers, fix origin.rs, verify live"
+kind = "tech"
+origin = "15-17 AC-10 live check"
+owner = "agent"
+trigger = "phase:15"
+check = { type = "text_present", path = ".paul/phases/15-mxv-smart-cache/15-17-live.txt", pattern = "mxv ZL D1 live: bars" }
+status = "waiting"
+
+[[debt]]
+id = "DEBT-101"
+title = "15-17 live: the host HUB_SYMBOL_MAP rule chain rewrites XAUUSD to =XAUUSD (cache key bars:v2:M1:=XAUUSD). Check which rule does it and whether deriv frxXAUUSD and biquote XAUUSD reach the same key"
+kind = "tech"
+origin = "15-17 AC-10 live check"
+owner = "agent"
+trigger = "phase:15"
+check = { type = "text_present", path = ".paul/phases/15-mxv-smart-cache/15-17-live.txt", pattern = "symbol map XAUUSD key checked" }
+status = "done"
+check_note = "2026-12-03: parser splits at the last =; 0.3.37 live, XAUUSD and frxXAUUSD share bars:v2:M1:XAUUSD (15-17-live.txt)."
+
+[[debt]]
+id = "DEBT-102"
+title = "15-18 Task 6 checkpoint:human-verify: owner go for deploy 0.3.38 (sorted-set bar cache), then the AC-11 live check written to 15-18-live.txt"
+kind = "decision"
+origin = "15-18 plan"
+owner = "owner"
+trigger = "event:15-18-deploy-go"
+check = { type = "text_present", path = ".paul/phases/15-mxv-smart-cache/15-18-live.txt", pattern = "AC-11 live check passed" }
+status = "done"
+check_note = "2026-12-03: 0.3.38 live on Redis 8.12.0 (mise); AC-11 passed (15-18-live.txt)."
+
+[[debt]]
+id = "DEBT-103"
+title = "15-19 removes the hub's systemd sandbox (ProtectSystem=strict, ProtectHome, PrivateTmp, NoNewPrivileges, MemoryDenyWriteExecute, empty capability set): owner decides whether a non-systemd sandbox (dedicated user, file permissions) comes back"
+kind = "decision"
+origin = "15-19 plan risk block"
+owner = "owner"
+trigger = "event:15-19-cutover"
+check = { type = "file_exists", path = ".paul/phases/15-mxv-smart-cache/15-19-sandbox-decision.txt" }
+status = "waiting"
+
+[[debt]]
+id = "DEBT-104"
+title = "ops/README.md VPS prep, env file and Postgres sections still describe the old /opt/vtv layout and a vtv service user; the host runs /app/vtradingview/repo as ubuntu"
+kind = "docs"
+origin = "15-19 Task 3"
+owner = "agent"
+trigger = "event:15-19-unify"
+check = { type = "command", run = "python -c \"import sys;sys.exit(1 if '/opt/vtv' in open('ops/README.md',encoding='utf-8').read() else 0)\"" }
+status = "waiting"
+
+[[debt]]
+id = "DEBT-105"
+title = "15-19 AC-6 not verified: the owner rejected the reboot test (2026-12-04, 'we do not reboot'). Boot relies on the ubuntu crontab @reboot `cd /app && mise run up`, never exercised; vtv, vtv-redis, mise-app are disabled, so after an unplanned reboot the sites stay down if cron or mise fails. Check: after the next reboot, /home/ubuntu/boot-up.log shows both daemons started and health 200."
+kind = "verification"
+origin = "15-19 Task 6"
+owner = "owner"
+trigger = "event:host-reboot"
+check = { type = "file_exists", path = ".paul/phases/15-mxv-smart-cache/15-19-boot-verified.txt" }
+status = "waiting"
+
+[[debt]]
+id = "DEBT-106"
+title = "15-19 AC-3 fails on dev (Windows): hub crash to health 200 takes 11 to 17 s wall clock against the 15 s bound (each group restart goes through cmd, mise, bash and PowerShell for redis). Host passes (2.55 s, 4.59 s). Owner decides: speed up the Windows path or set a dev bound."
+kind = "tech"
+origin = "15-19 UNIFY"
+owner = "owner"
+trigger = "phase:15"
+check = { type = "file_exists", path = ".paul/phases/15-mxv-smart-cache/15-19-dev-restart-decision.txt" }
+status = "waiting"
+
+[[debt]]
+id = "DEBT-107"
+title = "15-20 Task 4 checkpoint:human-verify: owner go for the deploy, then the owner looks at the timeframe button, grouped menu, stars and chips against the TradingView recording (light, dark, phone width); result written to 15-20-owner-look.txt"
+kind = "uat"
+origin = "15-20 PLAN"
+owner = "owner"
+trigger = "event:15-20-deploy-go"
+check = { type = "file_exists", path = ".paul/phases/15-mxv-smart-cache/15-20-owner-look.txt" }
+status = "waiting"
+
+[[debt]]
+id = "DEBT-108"
+title = "15-21 Task 3 checkpoint:human-verify: owner go for the deploy (with 15-20), then the owner looks at the single broker control (status dot, Bybit market types folded in, unavailable brokers greyed) against the chip-row screenshot; result written to 15-21-owner-look.txt"
+kind = "uat"
+origin = "15-21 PLAN"
+owner = "owner"
+trigger = "event:15-20-deploy-go"
+check = { type = "file_exists", path = ".paul/phases/15-mxv-smart-cache/15-21-owner-look.txt" }
+status = "waiting"
+
+[[debt]]
+id = "DEBT-109"
+title = "15-20: a late market echo from the chart engine (vela.html:216 market:changed via lab.js LabNotify) reverts the shell's timeframe after a quick switch; the chart loads the new tf while the trigger and chartHub.tf show the old one. verify_tf_menu.mjs failed 2 of 6 runs (case 2). Pre-existing path (chip click is HEAD's st.tf = id; push()); fix belongs with DEBT-086 in lab.js, out of 15-20 scope"
+kind = "tech"
+origin = "15-20 Task 3"
+owner = "agent"
+trigger = "event:DEBT-086-fix"
+check = { type = "command", run = "bash -c 'for i in 1 2 3 4 5; do node scripts/verify_tf_menu.mjs http://127.0.0.1:8770 >/dev/null 2>&1 || { echo race; exit 1; }; done; echo stable'", expect = "stable" }
+status = "open"
+
+[[debt]]
+id = "DEBT-110"
+title = "15-20 Task 1 step 1 measured: #barScroll clips the layout listbox (1 of 5 items clickable at 1280 and 360 px), and opening it shows no visual change (verify_interactive 'C invisible', same at HEAD). Fix with 15-21's popMenu"
+kind = "tech"
+origin = "15-20 Task 1"
+owner = "agent"
+trigger = "phase:15"
+check = { type = "command", run = "node .paul/runs/15-20-layout-clip.mjs && DS_REQUIRE_BROWSER=1 node C:/Users/Dell/.agents/ux-ui-agent-skills/scripts/verify_interactive.mjs hub/hub.html >/dev/null 2>&1 && echo layout-fixed", expect = "layout-fixed" }
+status = "open"
+
+[[debt]]
+id = "DEBT-111"
+title = "Production console error on every hub load: Cloudflare injects its Web Analytics beacon (static.cloudflareinsights.com) for real browsers and the page CSP (script-src 'self' + hashes) blocks it. Not in the origin HTML. Owner decides: turn off Cloudflare Web Analytics for the zone, or allow the beacon in the CSP. Found by the 15-20 production run (case 5)"
+kind = "decision"
+origin = "15-20 deploy check"
+owner = "owner"
+trigger = "event:owner-cloudflare-analytics"
+check = { type = "command", run = "node scripts/verify_tf_menu.mjs https://vtradingview.com", expect = "49/49 checks passed" }
+status = "waiting"
+
+[[debt]]
+id = "DEBT-113"
+title = "15-22 Task 3 owner look (deployed vtv 0.3.39 at 73a046a): the owner confirms their saved indicators reappear on Vela and judges the chart-type dropdown (Vela default, three rows, switch keeps instrument/broker/tf) against the 15-21 control family; result written to 15-22-owner-look.txt"
+kind = "uat"
+origin = "15-22 PLAN"
+owner = "owner"
+trigger = "event:15-22-deployed"
+check = { type = "file_exists", path = ".paul/phases/15-mxv-smart-cache/15-22-owner-look.txt" }
+status = "waiting"
+
+[[debt]]
+id = "DEBT-112"
+title = "Owner statement 2026-12-04: we do not have MXV. Decide what retiring the MXV source means: unmount source=mxv from /api/symbols and ws (unknown source already means Binance per D-009), delete crates/hub-core/src/feeds/mxv.rs, routes/market.rs bars_mxv and the sync-fireant CHAIN_TABLE surface, or both. Phase 16 symbol-catalog work is unaffected; this row tracks only the removal decision."
+kind = "decision"
+origin = "phase 16 discuss"
+owner = "owner"
+trigger = "phase:16"
+check = { type = "file_exists", path = ".paul/phases/16-hub-symbol-catalog/16-mxv-removal-decision.txt" }
+status = "done"
+resolved = "2026-12-04: full delete executed; decision + evidence in the check's file."
+
+[[debt]]
+id = "DEBT-114"
+title = "bar_cache.rs ac5_every_wire_reaches_its_origin and ac5_refused_timeframes_never_call_the_origin still assert source=mxv after 8401a1c removed MXV entirely (DEBT-112); both fail on the bars path, which 16-01 does not touch"
+kind = "tech"
+origin = "16-01 Task 5 (justrust test --workspace, 2026-12-04)"
+owner = "agent"
+trigger = "phase:16"
+check = { type = "command", run = "REDIS_TEST_URL=redis://127.0.0.1:16379 justrust test -p hub-core --test bar_cache -- --test-threads=1 && echo bar-cache-green", expect = "bar-cache-green" }
+check_note = "The two cases name mxv in their case lists (bar_cache.rs lines 290 and 304). Single-threaded, both failures are exclusively the mxv case (200 vs 502; origin None vs Some(1)). Remove the mxv case or repoint it to a live source. 16-01 verified these fail at HEAD and left the bars path untouched."
+status = "done"
+resolved = "2026-12-05: 16-02 Task 3 removed the mxv cases from bar_cache.rs. The check prints bar-cache-green (13 passed; 16-02-gates.txt)."
+
+[[debt]]
+id = "DEBT-115"
+title = "cargo fmt --all --check fails at HEAD (280 diffs) under the pinned rust-toolchain 1.95.0 rustfmt; the repo has no rustfmt.toml and was last formatted to an older style. 16-01's own files are fmt-clean; the repo-wide reformat is out of scope"
+kind = "tech"
+origin = "16-01 Task 5 (cargo fmt --all --check, 2026-12-04)"
+owner = "agent"
+trigger = "event:workspace-fmt-commit"
+check = { type = "command", run = "cargo fmt --all --check && echo fmt-clean", expect = "fmt-clean" }
+check_note = "A worktree at HEAD reproduces 280 diffs under both rustfmt 1.8.0 (1.85.1) and 1.9.0 (1.95.0), so it predates 16-01. Reformat the workspace in a dedicated commit; it touches many files, including the DO-NOT-CHANGE routes/market.rs."
+
+[[debt]]
+id = "DEBT-116"
+title = "The bundled dnse_catalog.json lists the DNSE pseudo-indices HNX, HNX30, UPCOM, VN30, VNINDEX and VNXALLSHARE as kind=stock (with inconsistent exchange mapping: UPCOM and VNXALLSHARE map to HNX), so they surface as stock symbols in the DNSE broker group"
+kind = "tech"
+origin = "16-01 Task 3 live check (2026-12-04)"
+owner = "agent"
+trigger = "phase:16"
+check = { type = "command", run = "python -c \"import json;rows=json.load(open('crates/hub-core/src/feeds/dnse_catalog.json'));names={'HNX','HNX30','UPCOM','VN30','VNINDEX','VNXALLSHARE'};bad=[r for r in rows if r[0] in names and r[2]!='index'];print('clean' if not bad else bad)\"", expect = "clean" }
+check_note = "Cosmetic data quality: these six are exchange/board indices, not tradeable stocks. Repoint their kind to 'index' (or drop them) and regenerate; verify the DNSE group counts shift by 6 and the facet's INDICES bucket grows."
+status = "done"
+resolved = "2026-12-05: 16-02 Task 4 relabelled the six to kind=index (exchanges HNX, HNX, UPCOM, HSX, HSX, HSX). The check prints clean; dev and host show the index groups HNX 2, HSX 3, UPCOM 1 (16-02-live-check.txt s2, 16-02-deploy.txt). Their bars still answer 502 at the origin: DEBT-119."
+
+[[debt]]
+id = "DEBT-117"
+title = "16-02 Task 7 checkpoint:human-verify: owner go for the deploy of the catalog-gated requests (16-02), then the AC-8 production check (listed 200 per source, unlisted 404 with the exact text, health 200, hub default chart) written to 16-02-deploy.txt"
+kind = "uat"
+origin = "16-02 plan (2026-12-05), pre-registered human-only input"
+owner = "owner"
+trigger = "event:16-02-deploy-go"
+check = { type = "file_exists", path = ".paul/phases/16-hub-symbol-catalog/16-02-deploy.txt" }
+status = "done"
+resolved = "2026-12-05: the owner answered deploy after the agent browser check (203/203, 16-02-owner-look-shots.json). vtv 0.3.41 at 291fd71 deployed; AC-8 pass in 16-02-deploy.txt. What the automated pass did not cover is DEBT-121."
+
+[[debt]]
+id = "DEBT-118"
+title = "A saved chartHub whose key is listed but whose ticker is not (engine vela, key BTCUSD, broker bybit, ticker BYBIT_ZZGATEUSDT, tf M1) is not reset by hub.html:785, because the reset rule checks the instrument key and the broker only. The page keeps the ticker, /api/bars answers 404 unknown bybit symbol, the engine retries on its own backoff (8 requests in about 10 s) and the status bar reads Feed error. Found by the 16-02 live check case 9d (16-02-live-stale-ticker-1280.png). The search bar never offers such a ticker; before the gate the same stale ticker failed at the origin."
+kind = "tech"
+origin = "16-02 Task 5 live check, case 9d (2026-12-05)"
+owner = "agent"
+trigger = "event:hub-page-edit"
+check = { type = "command", run = "node scripts/verify_saved_selection.mjs", expect = "saved-selection-ok" }
+check_note = "Script to write with the fix, in the style of scripts/verify_tf_menu.mjs: on a served hub seed that chartHub value, reload, and assert that no /api/bars request carries the unlisted ticker and that the default chart loads. hub/*.html is a DO NOT CHANGE boundary of 16-02, so the fix needs its own plan."
+
+[[debt]]
+id = "DEBT-119"
+title = "DNSE index symbols answer 502 on /api/bars for VNINDEX, HNX, VN30, HNX30, UPCOM and VNXALLSHARE, M1 and D1, on production (vtv 0.3.41): body error 'dnse <SYM> <tf>: http 400'. The gate lists them (kind=index since 16-02), but the origin request hard-codes type=STOCK for every dnse symbol (crates/hub-core/src/market/origin.rs:125; crates/sync-dnse/src/client.rs fetch_ohlc) and DNSE rejects an index under that type. Stocks answer 200. The request is the same as before 16-02, so not a regression; the search bar now shows the six as an index group (16-02-deploy.txt)."
+kind = "tech"
+origin = "16-02 AC-8 production check (2026-12-05)"
+owner = "agent"
+trigger = "event:dnse-origin-edit"
+check = { type = "command", run = "curl -fsS -o /dev/null 'https://vtradingview.com/api/bars?source=dnse&symbol=VNINDEX&tf=D1&limit=3' && echo dnse-index-ok", expect = "dnse-index-ok" }
+check_note = "Find the type value the DNSE OpenAPI expects for an index (documented values only, as 15-03 did), send it when symbols:meta:dnse:<SYM> says kind=index, then check all six on M1 and D1. The check runs against production, so it passes only after a deploy. The dev hub must reach DNSE to reproduce."
+
+[[debt]]
+id = "DEBT-120"
+title = "Four look items at 390 px found by the 16-02 owner look on the dev hub, all in page or engine files that 16-02 lists under DO NOT CHANGE: (1) the search list clips a row's sources tag at the right edge (BTCUSD shows 'BYBIT · DE'; 16-02-look-search-light-390.png); (2) the feeds panel shows a horizontal scrollbar with nothing to scroll (16-02-look-feeds-light-390.png); (3) the engine bottom toolbar overlaps or truncates its label and icons while a dock panel is open (16-02-look-logs-light-390.png, 16-02-look-settings-dark-390.png); (4) the indicators dialog hides script names and shows only a cut 'Vela built-in, c' (16-02-look-indicators-dark-390.png)."
+kind = "tech"
+origin = "16-02 Task 7 owner look, agent run (2026-12-05)"
+owner = "agent"
+trigger = "event:hub-page-edit"
+check = { type = "command", run = "node scripts/verify_phone_layout.mjs", expect = "phone-layout-ok" }
+check_note = "Script to write with the fix, in the style of scripts/verify_tf_menu.mjs, at 390x844 in both themes: the BTCUSD row's sources tag ends inside the viewport, the feeds dock has no horizontal scrollbar, the bottom toolbar's icons do not overlap with a panel open, and the indicators list shows a script name. Pixel values decide theme, not a reading of the picture."
+
+[[debt]]
+id = "DEBT-121"
+title = "16-02 Task 7: what the agent's browser pass on the dev hub did not cover, for the owner to judge on production (vtv 0.3.41): look and feel of the four combos (16-02-owner-look-shots.json lists the rows, 16-02-look-*.png the shots); the engine toolbar at phone width (not shown at 390 px, so its 31 controls ran at desktop only); a Bybit chart at phone width (the dev hub's Bybit origin answered 502 all session; on production only 1280 was checked); the Download screenshot control (not clicked); a stricter drawn check (the pass's coloured-sample count does not separate a drawn light chart from a loading page); and one 404 in the console during a broker switch (the engine sends one history page with the previous ticker under the new source; the chart then loads the pick). Result written to 16-02-owner-look.txt."
+kind = "uat"
+origin = "16-02 PLAN, Task 7"
+owner = "owner"
+trigger = "event:16-02-deployed"
+check = { type = "file_exists", path = ".paul/phases/16-hub-symbol-catalog/16-02-owner-look.txt" }
+status = "waiting"

@@ -1,0 +1,11 @@
+== Stuck "Loading" repro (hub.html, Playwright, probe = #cover hidden + chart bar count + LabURLSource)
+steps: FPT on dnse M1 loaded; then the same symbol switched to broker fireant (push(), as the hub does)
+live https://vtradingview.com (deployed code, before 15-12):
+  at 2 s: cover visible, bars 170, source fireant
+  at 6 s: cover visible, bars 170, source fireant
+  at 12 s: cover visible, bars 170, source fireant
+  at 20 s: cover visible, bars 170, source fireant   -> STUCK
+local http://127.0.0.1:8800 (branch fix/15-12-keep-bars, 4941c15 + uncommitted 15-13 store):
+  at 2 s, 6 s, 12 s, 20 s: cover hidden, bars 170, source fireant   -> not reproduced
+Earlier pass (same steps, live): the cover cleared only after the next switch (FireAnt M5).
+Not reproduced in either case: a sequence of timeframe changes before the switch.

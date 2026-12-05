@@ -1,0 +1,2 @@
+1
+exit=0 (grep -c prints the count; expect 1)

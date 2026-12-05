@@ -1,11 +1,10 @@
 # Host-only mise config (the VPS): every service binary is a mise tool, installed with
-# `MISE_ENV=host mise install`, and every service runs through the portable runner
-# (mise-tasks/service) instead of systemd units (owner decision 2026-12-01: consistent
-# workflows across OSes, mise versions the binaries, no host-OS service manager).
+# `MISE_ENV=host mise install`. Redis and the hub run under pitchfork from the same
+# pitchfork.toml and the same tasks as dev (15-19, D-055: no systemd; boot is a cron @reboot line):
 #
 #   MISE_ENV=host mise install                    # install every pinned tool
-#   MISE_ENV=host mise run service vtv start      # run the hub (see mise-tasks/service)
-#   MISE_ENV=host mise run deploy --from-mise 0.3.12
+#   MISE_ENV=host mise run up                     # start redis and the hub (mise.toml [tasks.up])
+#   MISE_ENV=host mise run deploy 0.3.38          # pin, install, restart the hub, smoke
 #
 # The release workflow (.github/workflows/release.yml), triggered by a vX.Y.Z tag, publishes
 # vtv-vX.Y.Z-linux-{x64,arm64}.tar.gz; sync-fireant ships the same way through the
@@ -22,7 +21,8 @@ min_version = "2024.11.0"
 experimental = true
 
 [tools."http:vtv"]
-version = "0.3.33"
+# The fallback pin; mise-tasks/deploy writes the deployed version to mise.host.local.toml.
+version = "0.3.38"
 # The source repo is private, so an anonymous fetch (mise has no credentials) 404s on its
 # releases; the binaries live on the self-hosted static registry instead.
 url = "https://registry.giaodich.online/vtv-v{{ version }}-linux-{{ arch() }}.tar.gz"
@@ -42,7 +42,7 @@ rename_exe = "sync-fireant"
 redis = "8.12.0"
 "github:jqlang/jq" = "jq-1.8.2"
 caddy = "2.11.9"
-pitchfork = "2.36.0"
+pitchfork = "2.37.0"
 
 [tools."github:baysao/pgsqlite"]
 version = "0.0.22"
@@ -55,14 +55,6 @@ bin = "pgsqlite"
 [tasks.service]
 description = "One service by hand: mise run service <vtv|redis|caddy|sync> <start|stop|restart|status|logs>"
 run = "bash mise-tasks/service"
-
-[tasks."service:all"]
-description = "Start every service and supervise (foreground; Ctrl-C stops the tree). This is what the systemd unit ExecStarts."
-run = "bash mise-tasks/serve-all"
-
-[tasks."service:units"]
-description = "Generate + install one systemd unit whose ExecStart is 'mise run service:all' (systemd boots mise, mise runs the services); --remove uninstalls"
-run = "bash mise-tasks/service-units"
 
 [tasks."service:stop-all"]
 description = "Stop every service in reverse order"
@@ -94,7 +86,7 @@ description = "Structural self-test of the backup script (no database touched)"
 run = "bash mise-tasks/backup --check"
 
 [tasks.deploy]
-description = "Deploy a pinned release: checkout, mise install, swap binary, restart via the portable runner, smoke"
+description = "Deploy <version> <git ref>: checkout, pin in mise.host.local.toml, install, restart vtradingview, smoke"
 run = "bash mise-tasks/deploy"
 
 # ---------------------------------------------------------------- sync tasks
@@ -129,10 +121,6 @@ rename_exe = "sync-dnse"
 [tasks."sync:dnse"]
 description = "sync-dnse (DNSE OpenAPI stock bars -> shared ring): start|stop|restart|status|logs. Not started: needs SYNC_DNSE_ACCOUNTS and SYNC_DNSE_SYMBOLS in /etc/vtv/env."
 run = "bash mise-tasks/service sync-dnse"
-
-[tasks."symbols:loop"]
-description = "Refresh the per-source symbol sets in Redis on an interval (SYMBOLS_INTERVAL, default 3600 s)"
-run = "bash mise-tasks/symbols-loop"
 
 [tools."http:sync-biquote"]
 version = "0.2.1"

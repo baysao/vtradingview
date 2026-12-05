@@ -1,0 +1,22 @@
+# 15-15 measure: XAUUSD history on the live API (curl), 2026-12-03 UTC
+# older_* = request with to=<oldest bar of the first page>; "earlier" = first bar strictly before that oldest.
+
+fireant  M1  bars=1000 oldest=2026-12-02 18:14 older_bars=5    older_earlier=False
+fireant  H1  bars=1000 oldest=2026-10-22 19:00 older_bars=0    older_earlier=False
+fireant  D1  bars=1000 oldest=2024-03-09 00:00 older_bars=0    older_earlier=False
+binance  M1  bars=5    oldest=2026-12-03 10:48 older_bars=5    older_earlier=False
+binance  H1  bars=1000 oldest=2026-10-22 19:00 older_bars=0    older_earlier=False
+binance  D1  bars=1000 oldest=2024-03-09 00:00 older_bars=0    older_earlier=False
+biquote  M1  bars=1000 oldest=2026-12-02 14:02 older_bars=1000 older_earlier=False
+biquote  H1  bars=169  oldest=2026-11-23 20:00 older_bars=169  older_earlier=False
+biquote  D1  bars=500  oldest=2025-04-27 00:00 older_bars=500  older_earlier=False
+dnse     -   "unknown dnse symbol 'XAUUSD'" (HTTP 200 with error body)
+bybit    M1  HTTP 502 "error code: 502". /api/symbols lists no XAU symbol under bybit.
+
+# Biquote M1, to-probe (the same newest 1000 bars come back every time):
+plain            first 12-02 14:02  last 12-03 10:52  n=1000
+to=first         first 12-02 14:02  last 12-03 10:52  n=1000   (to ignored)
+to=first-1h      first 12-02 14:02  last 12-03 10:52  n=1000   (to ignored)
+
+# Code (measured): crates/hub-core/src/routes/market.rs reads `to` only at line 777 (bars_bridge).
+# bars_biquote (578) and bars_dnse (672) return tail(bars, limit), the newest bars, and never read `to`.

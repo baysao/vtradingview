@@ -1,0 +1,18 @@
+base http://127.0.0.1:8770
+FAIL  AC-1.1: BTCUSD menu rows in exact order  (got(6): Deriv | Biquote | Not offered for XAUUSD | Bybit | Binance | FireAnt
+want(6): Deriv | Binance | Biquote | Not offered for BTCUSD | Bybit | FireAnt)
+PASS  AC-1.5: #brokers and #variant no longer exist
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+page.click: Timeout 30000ms exceeded.
+Call log:
+[2m  - waiting for locator('.pick[data-ticker="cryBTCUSD"]')[22m
+
+    at C:\Users\Dell\project\trade\open-source-tradingview\scripts\verify_broker_menu.mjs:193:14 {
+  log: [ `  - waiting for locator('.pick[data-ticker="cryBTCUSD"]')` ],
+  name: 'TimeoutError'
+}
+
+Node.js v24.22.3

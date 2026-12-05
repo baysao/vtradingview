@@ -1,0 +1,20 @@
+15-17 must-not-break GREEN run (2026-12-03T14:54:54Z), working tree restored after both plants
+Command: REDIS_TEST_URL=redis://127.0.0.1:16380 justrust test -p hub-core --test bar_cache --rerun
+
+justrust: reflink probe failed; isolated build slots cannot be seeded or refreshed (no artifact copies)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\bar_cache-df3d1134a42dd1be.exe (pid 24532)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\bar_cache-df3d1134a42dd1be.exe (pid 41800)
+
+justrust: ok: 8 tests passed in 9.3s
+  time    startup 0.90s | compile 7.14s | gaps 0.85s | tests 0.37s | after 0.06s
+  idle    gaps: cargo 0.4s, shim 0.4s | startup: cargo 0.7s, shim 0.2s
+  units   2 compiled (2 local, 0 deps, 0 build scripts), 274 fresh, localcache 0 hit/2 miss. Rebuilt because: edited crates\hub-core\src\lib.rs (hub-core)
+  phases  compiler timings for 0/2 compiled units; missing phase data is not zero compiler work. `justrust show 20261203-215454487-11332` explains coverage
+          hub_core                           4.72s  cpu   5.4s      9 MB
+          bar_cache (test)                   2.42s  cpu   2.9s      9 MB
+  tests   8 passed, 0 failed, 0 ignored, 0 filtered out, 1 binary in 0.37s
+  cpu     114.1s total (sampled process lower bound), avg 12.2/peak 8.0 of 8 cores; others used 0.2 cores (1 other rustc)
+  memory  peak 675 MB build, 9 MB largest rustc, 2.3 GB free; stalls not measured (no PSI on this machine)
+  waste   none detected
+  more    `justrust log 20261203-215454487-11332` full output, `justrust show 20261203-215454487-11332` full profile
+exit=0

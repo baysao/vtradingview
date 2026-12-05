@@ -1,0 +1,13 @@
+== 15-12 deploy record (2026-12-03, owner go: "deploy 15-12", then "go" for fix/15-12-hub-label)
+host: 14.225.216.12, systemd unit vtv.service (user ubuntu), repo /app/vtradingview/repo, binary mise http-vtv 0.3.34 (unchanged)
+branch pushed: fix/15-12-keep-bars (4941c15), fix/15-12-hub-label (0441a23)
+host edits before deploy: 8 uncommitted files, backed up to /home/ubuntu/pre-15-12-backup-20261203T093453Z and stashed ("pre-15-12 host edits 20261203T093453Z"); NOT restored
+served now: 0441a23 (hub.html sha 03d05ff00a6fb918, lab.js sha 9780b68c82725182); SOURCE.txt names 0441a23
+live checks (fresh browser context):
+  same-symbol FPT dnse -> fireant: cover hides, bars 170, feed fireant (before the deploy the cover stayed up 20 s+)
+  FPT dnse -> biquote (502): cover hides, hub stays dnse, feed dnse, bars 170 (hub label fix)
+  FPT dnse -> binance and bybit: switch goes through, FPT bars returned by all sources (source does not isolate the data)
+incident: first hub.html change broke the live hub (CSP sha256 of the inline script is computed at process start;
+  the page's script was blocked). Rolled back, then restarted vtv.service with the new hub.html. Live hub works.
+rule: any change to a page's inline script needs a vtv.service restart before it is served.
+open: live gap fill, race ordering, framed note (DEBT-083); 15-13 uncommitted; host edits not served

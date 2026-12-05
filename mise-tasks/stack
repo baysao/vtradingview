@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+#MISE description="Service control through pitchfork: stack <up|down|status|logs|restart>"
+# The one control surface for dev and the host (15-19, D-055); mise run up|down|status|logs|restart
+# call this. The daemon is `vtradingview` (mise-tasks/serve). On the host it is declared in
+# /app/pitchfork.toml next to caddy, so these commands run from /app there; on dev from the repo.
+# On dev, `up` builds the debug hub first (justrust), so the daemon only execs a finished binary.
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DIR="$ROOT"
+HOST=0
+if [ -f "${VTV_ENV_FILE:-/etc/vtv/env}" ]; then HOST=1; [ -f /app/pitchfork.toml ] && DIR=/app; fi
+cd "$DIR"
+WIN=0
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) WIN=1 ;; esac
+# Windows: pitchfork's stop does not reach serve's children (msys exec leaves the Windows tree).
+halt() { pitchfork stop vtradingview; [ "$WIN" = 1 ] && bash "$ROOT/mise-tasks/serve" --stop; return 0; }
+cmd="${1:-status}"
+case "$cmd" in
+  up)
+    [ "$HOST" = 1 ] || justrust build -p hub-server
+    pitchfork start vtradingview
+    pitchfork list
+    ;;
+  down)    halt ;;
+  restart) if [ "$WIN" = 1 ]; then halt; pitchfork start vtradingview; else pitchfork restart vtradingview; fi ;;
+  status)  pitchfork list ;;
+  logs)    pitchfork logs --no-pager -n "${LOG_LINES:-100}" vtradingview ;;
+  *) echo "usage: stack <up|down|status|logs|restart>" >&2; exit 2 ;;
+esac

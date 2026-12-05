@@ -1,0 +1,6 @@
+# 15-15 Task 1: red run of routes::market::tests::page_before_returns_only_bars_strictly_before_to
+# command: cd crates/hub-core && justrust test --lib page_before
+# helper page_before ignores `to` (pre-fix behaviour: returns the newest `limit` bars)
+test routes::market::tests::page_before_returns_only_bars_strictly_before_to ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 176 filtered out
+justrust: FAILED: 1 of 1 tests failed [your code]

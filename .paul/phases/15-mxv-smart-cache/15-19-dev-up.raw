@@ -1,0 +1,27 @@
+[up] $ bash mise-tasks/stack up
+  pitchfork: [open-source-tradingview/vtradingview] waiting for command 'bash mise-tasks/svc ready hub'...
+• [open-source-tradingview/vtradingview] [vtv:serve] $ bash mise-tasks/serve
+• [open-source-tradingview/vtradingview] serve: redis started (pid 33149)
+• [open-source-tradingview/vtradingview] 1215:C 04 Dec 2026 00:03:15.099 * oO0OoO0OoO0Oo Redis is starting oO0OoO0OoO0Oo
+• [open-source-tradingview/vtradingview] 1215:C 04 Dec 2026 00:03:15.099 * Redis version=8.12.0, bits=64, commit=00000000, modified=0, pid=1215, just started
+• [open-source-tradingview/vtradingview] 1215:C 04 Dec 2026 00:03:15.099 * Configuration loaded
+• [open-source-tradingview/vtradingview] 1215:M 04 Dec 2026 00:03:15.101 # You requested maxclients of 10000 requiring at least 10032 max file descriptors.
+• [open-source-tradingview/vtradingview] 1215:M 04 Dec 2026 00:03:15.101 # Server can't set maximum open files to 10032 because of OS error: Operation not permitted.
+• [open-source-tradingview/vtradingview] 1215:M 04 Dec 2026 00:03:15.101 # Current maximum open files is 3200. maxclients has been reduced to 3168 to compensate for low ulimit. If you need higher maxclients increase 'ulimit -n'.
+• [open-source-tradingview/vtradingview] 1215:M 04 Dec 2026 00:03:15.101 * monotonic clock: POSIX clock_gettime
+• [open-source-tradingview/vtradingview] 1215:M 04 Dec 2026 00:03:15.101 * Running mode=standalone, port=16381.
+• [open-source-tradingview/vtradingview] 1215:M 04 Dec 2026 00:03:15.103 * Server initialized
+• [open-source-tradingview/vtradingview] 1215:M 04 Dec 2026 00:03:15.104 * Loading RDB produced by version 8.12.0
+• [open-source-tradingview/vtradingview] 1215:M 04 Dec 2026 00:03:15.104 * RDB age 562 seconds
+• [open-source-tradingview/vtradingview] 1215:M 04 Dec 2026 00:03:15.104 * RDB memory usage when created 3.17 Mb
+• [open-source-tradingview/vtradingview] 1215:M 04 Dec 2026 00:03:15.125 * Done loading RDB, keys loaded: 5341, keys expired: 0.
+• [open-source-tradingview/vtradingview] 1215:M 04 Dec 2026 00:03:15.125 * DB loaded from disk: 0.022 seconds
+• [open-source-tradingview/vtradingview] 1215:M 04 Dec 2026 00:03:15.125 * Ready to accept connections tcp
+• [open-source-tradingview/vtradingview] 1215:M 04 Dec 2026 00:03:15.125 # WARNING: Redis does not require authentication. Redis will accept connections from any local client.
+• [open-source-tradingview/vtradingview] serve: hub started (pid 33190)
+• [open-source-tradingview/vtradingview] serve: symbols started (pid 33191)
+• [open-source-tradingview/vtradingview] VTradingView: open http://localhost:8770/hub.html  (data on ws://localhost:8770/ws)
+• [open-source-tradingview/vtradingview] Clock offset vs time.windows.com: +59438 ms (corrected in lag numbers)
+  pitchfork: [open-source-tradingview/vtradingview] started
+✔ pitchfork: [open-source-tradingview/vtradingview] started
+open-source-tradingview/vtradingview  running

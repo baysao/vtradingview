@@ -20,47 +20,101 @@ after v0.3.
 
 ## Current Position
 
-Milestone: v0.4 — REOPENED for phase 15 (11 + 12 + 13 + patch 14 complete)
-Phase: 14 (MT5 chart color schemes) — COMPLETE (14-01 + 14-02; 14-02 unified)
-Plan: 14-02 DEPLOYED — v0.3.13 (the two-level model + brand marks) is LIVE on
-vtradingview.com (2026-12-02); the superseded 14-01 surface is retired
-Status: the production host runs hub-server binary 0.3.13 (musl zigbuild,
-systemd pin repointed to http-vtv/0.3.13) and the static tree at
-/app/vtradingview/repo checked out at v0.3.13 (223294a) with a real
-SOURCE.txt offer. Public verification: health green, SOURCE names the rev,
-theme.js carries chartPreset, /brand/* 200, all pages 200, log clean.
-Deploy gotchas recorded in 14-DEPLOY-SUMMARY.md: mise 2026.11.13 skipped
-rename_exe (fixed by hand); host repo origin was the OLD public repo
-(repointed to baysao/vtradingview).
-Last activity: 2026-12-02 — Phase 15 (MXV on the smart cache) code committed (9cc1f58); SUMMARYs for 15-05..15-08 written from the committed code, with redis tests re-run against dev Redis. Live checkpoints still open (see Phase 15 status below). DEBT-067/068/069 discharged.
-Prior: 2026-12-02T16:00+07:00 — v0.3.13 deployed and verified live.
+Milestone: v0.4, reopened for phase 15
+Phase: 16 (hub-owned symbol catalog), 1 of 2 plans unified (16-02 applied, awaiting UNIFY)
+Plan: 16-01 UNIFIED 2026-12-05 (deployed 0.3.40); 16-02 (catalog-gated requests) APPLIED 2026-12-05 (deployed 0.3.41), awaiting UNIFY
+Status: 16-02 APPLIED 2026-12-05 and deployed to production as vtv 0.3.41 at 291fd71: /api/bars
+and /ws refuse any (source, symbol) the catalog does not list, before cache, demand or
+upstream; 0 refusals over 10,220 offered tickers; AC-8 passed on production
+(16-02-deploy.txt). 16-01 shipped the hub-owned catalog: the hub writes every `symbols:*` set,
+the bash `symbols-*` collectors are retired, and the host holds dnse 1548 / fireant 3800 /
+bybit 1467 / biquote 2093 / deriv 43. Found outside 16-02: DNSE index symbols answer 502 at
+the origin (DEBT-119). Phase 16 closes at the 16-02 UNIFY.
+15-20 unified; 15-21 applied (owner look DEBT-108 open); 15-22 applied + deployed +
+unified, Task 3 verified by agent on production (obscura + Playwright for phone width); only the
+owner's saved-indicator check and taste judgment remain (DEBT-113).
+Overlap exception (APPLY 15-22): 15-21 (APPLYING, owner look DEBT-108) and 15-22 both write
+hub/hub.html. 15-21's tree is committed and clean (git diff empty), so it no longer edits the file;
+serializing 15-22 behind 15-21's owner look would stall the chart-type control for no routing gain.
+Last activity: 2026-12-05, Applied 16-02 and deployed vtv 0.3.41: .paul/phases/16-hub-symbol-catalog/16-02-SUMMARY.md
 
 Progress:
-- Milestone v0.4: [██████████] 100% (11 + 12 + 13 complete; 14 = patch)
-- Phase 14: [██████████] 100% COMPLETE (14-01 shipped/superseded + 14-02
-  corrective landed, gated, owner-approved, unified; DEBT-066 discharged)
-
-Phase 15 status (2026-12-02; code committed 9cc1f58, SUMMARYs for 15-05..08 unstaged):
-- Code: 15-01 through 15-08 applied and committed. Full hub-core + sync-fireant run with REDIS_TEST_URL set: 314 of 314 passing (earlier run). Plans 15-05..08 had no SUMMARY until 2026-12-02; now written.
-- Open checkpoints (owner, staging): 15-03 DNSE live in trading hours; 15-04 SHARED_CACHE_LIVE=1 on staging;
-  15-05 biquote, 15-06 binance, 15-07 bybit, 15-08 deriv staging runs, with measurement tables in
-  docs/*-sync.md (all "not run" today); 15-05 chart check before BIQUOTE_SYNC=1; 15-08 pool size.
-- Decided: mxv.cache field kept in the contract fixture; Bybit scope = all categories keyed by hub ticker;
-  Deriv with no list = all active symbols in the hub groups, refreshed hourly.
-- Open debt: DEBT-063 (FireAnt credentials; presence check passes on prod, row still waiting for owner to close).
-  DEBT-014, DEBT-064, DEBT-065 remain open from earlier phases.
+- Milestone: [████████░░] 80% (v0.4: 11-14 done; 15 open; 16 1/2)
+- Phase 15 bar polish: 15-20 unified; 15-21 applied; 15-22 unified (0.3.39 deployed)
+- Phase 16 symbol catalog: 16-01 unified + deployed; 16-02 applied + deployed (0.3.41), awaiting UNIFY
 
 ## Loop Position
 
-Current loop state:
+Current loop state (phase 15, plan 15-22):
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [14-02 UNIFIED: two-level theme model + brand
-                            marks landed and owner-approved; loop closed.
-                            Phase 14 complete: 14-01 superseded by 14-02.
-                            Next: the phase commit (transition), then
-                            Route B (next milestone / review / stop)]```
+  ✓        ✓        ✓     [15-22 UNIFIED (deployed vtv 0.3.39 at 73a046a): chart-type dropdown
+                            (Vela default), third popMenu consumer. verify_chart_menu 20/20,
+                            gate_all 8/8, axe 0 both themes, mnb red 13/20 -> green 20/20 (re-run
+                            20/20 at UNIFY). Task 3 verified by agent on production (obscura +
+                            Playwright phone width): hosted checks green, all three engines keep
+                            the market. Only the owner's saved indicators + taste remain
+                            (DEBT-113). Phase 15 not transitioned (19 plans / 18 summaries)]
+```
+
+Current loop state (phase 16, plan 16-01):
+```
+PLAN ──▶ APPLY ──▶ UNIFY
+  ✓        ✓        ✓     [16-01 UNIFIED (dev): hub owns the symbol catalog; bash symbols-* retired;
+                            live dnse 1->1548, fireant 3800, bybit 1467, biquote 2093, caps preserved;
+                            mnb red 101 -> green 10/10 (re-run 10/10 at UNIFY); clippy both ways +
+                            workspace green. fmt 280 diffs pre-existing at HEAD (DEBT-115);
+                            workspace/test-idp 2 pre-existing mxv bar_cache failures (DEBT-114).
+                            Deployed 0.3.40 at e23ee3b; host dnse 1548, fireant 3800, no collector
+                            errors. Phase 16 open: 16-02 not yet planned.]
+```
+Current loop state (phase 16, plan 16-02):
+```
+PLAN ──▶ APPLY ──▶ UNIFY
+  ✓        ✓        ○     [16-02 APPLIED 2026-12-05 and deployed (vtv 0.3.41 at 291fd71): /api/bars
+                            and /ws refuse any (source, symbol) the catalog does not list, before
+                            cache, demand and upstream; 0 refusals over 10,220 offered tickers;
+                            mnb red 2 failed -> green 5/5; clippy green both ways and workspace;
+                            500 and 332 tests passed. DEBT-114, 116 and 117 done; opened DEBT-118,
+                            119, 120, 121. AC-8 pass (16-02-deploy.txt). Phase 16 closes at this
+                            UNIFY.]
+```
+
 ## Session Continuity
+
+Last session: 2026-12-05T14:40+07:00 (16-02 applied, deployed and checked on production)
+Stopped at: 16-02 APPLIED and DEPLOYED as vtv 0.3.41 at 291fd71 (rollback: from
+ /app/vtradingview/repo, MISE_ENV=host mise run deploy 0.3.40 e23ee3b). AC-8 on production:
+ listed 200 per source, unlisted 404 with the exact text, health 200, default chart loads.
+ Awaiting UNIFY, which closes phase 16.
+DONE (2026-12-05): 16-02 Task 7 checkpoint:human-verify; DUE NOW was: the owner's deploy go
+ after the agent browser pass on the dev hub (203/203). Answered deploy; AC-8 in
+ 16-02-deploy.txt. What that pass did not cover is DEBT-121.
+Next action: /paul:unify .paul/phases/16-hub-symbol-catalog/16-02-PLAN.md (closes phase 16).
+Resume file: .paul/phases/16-hub-symbol-catalog/16-02-SUMMARY.md
+Resume context:
+- The catalog gate is `crates/hub-core/src/market/catalog_gate.rs`; REST and ws share its texts.
+  Bybit members are bare wire tickers; the `.MARK` and `.INDEX` variants are synthesised.
+- 16-01 writer is the hub (`symbol_catalog.rs`); dnse list is the bundled curated JSON
+  (1,548 rows, board codes mapped to HSX/HNX/UPCOM); the six DNSE indices carry kind=index.
+- MXV is fully deleted (DEBT-112 done, commit 8401a1c); phase 16 does no MXV work.
+- Serve group is redis + hub only; `SYMBOLS_INTERVAL` (default 3600) drives both the collector
+  and `market/relation.rs`.
+- Production runs 0.3.41. The deploy task is reachable only from the repo checkout on the host
+  (`/app/vtradingview/repo`); the `cd /app` form in AGENTS.md finds no task (SUMMARY deviation 7).
+- Open debt: DEBT-115 (repo fmt baseline), DEBT-118 (saved selection with an unlisted ticker),
+  DEBT-119 (DNSE index symbols answer 502 at the origin), DEBT-120 (phone-width look items),
+  DEBT-121 (owner look on production), and the earlier owner looks DEBT-108 and DEBT-113.
+
+### Earlier session notes
+
+PLAN 16-02 (2026-12-05): catalog-gated requests. Owner did not decide G1-G5, defaults recorded in the plan: no Redis = binance gated by BINANCE_CRYPTO, bybit/deriv/fireant pass, dnse 503 as today (G1); empty set = 503 'catalog is not loaded yet' (G2); unlisted = 404 "unknown {src} symbol '{sym}'" on REST and the same text as a ws error frame, socket kept (G3); biquote unchanged (G4); bridge, orderflow, /api/symbols and /api/instruments not gated (G5).
+
+PLAN 15-21 (2026-12-04): broker chips and the Bybit market-type dropdown become one broker control (owner: fold variants in; unavailable brokers greyed under 'Not offered for KEY'). Builds on 15-20's popMenu. Duplicate variant labels (two 'spot' on BTCUSD) disambiguated by ticker. Task 3 owner look (DEBT-108). Plan: .paul/phases/15-mxv-smart-cache/15-21-PLAN.md
+
+PLAN 15-22 (2026-12-04): chart-type dropdown (owner: "like 25-21", i.e. 15-21's control family; default Vela). The three #engines buttons (vela, lightweight, klinechart) become one trigger + popMenu, third consumer of the shared plumbing. Unknown saved engine values normalise to vela (a 404 frame src otherwise). Task 3 owner look (DEBT-113). Plan: .paul/phases/15-mxv-smart-cache/15-22-PLAN.md
+
+UNIFY 15-20 (2026-12-04): late-reconcile closed. Plan (timeframe select like TradingView) applied and deployed in three prod hops (ed3f191, e131dc8, c1f74fc); the prod owner-look case-6 FAIL (menu open during page load stayed put when late layout moved the trigger) was fixed in d418180: popMenu now follows its trigger with a rAF loop (replaces the scroll listener + ResizeObserver), verified on dev (tf menu 49/49, broker menu 67/67, owner-look 28/28). Open: owner deploy go for d418180 (prod still runs c1f74fc), DEBT-107 owner taste call, DEBT-111 beacon CSP. SUMMARY: .paul/phases/15-mxv-smart-cache/15-20-SUMMARY.md (status UNIFIED)
 
 Last session: 2026-12-02 (14-02 applied end to end, checkpoint approved, UNIFY complete, transition)
 Stopped at: Phase 14 COMPLETE. The two-level theme model (3 system buttons +
@@ -72,6 +126,39 @@ UNIFY (2026-12-02): run, not closed. Plans 15-05..08 carry SUMMARYs with AC tabl
 UNIFY pass (2026-12-03), plans 15-01..15-09: all nine have SUMMARY.md; none is closed. 15-09 committed (b7ef4bd), its stale 'uncommitted' line corrected. 15-01 and 15-02 SUMMARYs have no AC table, so their AC counts are not recorded here. 15-03..15-08 carry open or partial ACs (AC-3 live round trip, AC-9/10 measured limits, staging runs). Phase 15 is reconciled, not UNIFIED. Changelog: .paul/phases/15-mxv-smart-cache/15-CHANGES.md.
 PLAN 15-10 (2026-12-03): search bar redesign (group, exchange, broker filters; ranked matches; listbox replaces native select). Planned, not applied; Task 5 is an owner look after deploy. Facts measured in 15-10-PLAN.md.
 APPLY 15-10 (2026-12-03): Tasks 1-4 applied in the working tree (uncommitted). 203 hub-core tests pass; search logic 6 exact groups pass; native-select guard green on hub.html. Browser ACs (3.1-3.3, 4.2) and the owner checkpoint (Task 5) wait on a deploy, which needs approval. Plan not closed. SUMMARY: .paul/phases/15-mxv-smart-cache/15-10-SUMMARY.md
+PLAN 15-11 (2026-12-03): Google One Tap sign-in investigation planned, not applied. Measure the cause first (Task 1), then a decision checkpoint on the fix (Task 2). Filed under phase 15 because the owner typed 15; it is not MXV close-out work. No deploy without go.
+PLAN 15-11 (2026-12-03): One Tap measured (15-11-onetap-measure.txt). Cause: no active Google session in the browser; One Tap shows when signed in to Google. Decision: option-b, button stays the main path. Plan closed for code; no code change needed.
+PLAN 15-11 CLOSED (2026-12-03): SUMMARY written. Cause measured, button stays main path, no code change. AC-2 and AC-3 not exercised; DEBT-010 open for owner.
+UNIFY 15-11 (2026-12-03): loop closed. SUMMARY reconciled (must-not-break red and green saved, reflect and rsi skipped per config, no debt discharged, DEBT-010 open). Loop position: PLAN done, APPLY done, UNIFY done. Phase 15 not transitioned (held on staging checkpoints).
+DISCUSS (2026-12-03): source switch on a symbol (FPT: DNSE to FireAnt) keeps the last good bars with a note; not blank or Loading. Recorded in phase 15 CONTEXT.md. Phase ownership assumed 15, to confirm before planning.
+PLAN 15-12 created, awaiting approval (2026-12-03): every symbol, source or timeframe switch keeps the old bars, fetches new data on demand, updates in place, no white page. Plan: .paul/phases/15-mxv-smart-cache/15-12-PLAN.md. Next action: /paul:apply 15-12 when approved. No deploy without the owner's go.
+UNIFY 15-12 (2026-12-03): applied in hub/lab.js (uncommitted, not deployed). Switch keeps bars; feed commits after bars arrive; cache answers warm combinations. OPEN: AC-2 same-symbol source switch does not reload (DEBT-082, owner decision); framed note check (DEBT-083); Loading repro pending. Evidence: 15-12-switch-measure.txt, 15-12-SUMMARY.md.
+PLAN 15-13 dropped (2026-12-03, owner choice): the browser store was not needed; the Loading bug is fixed by 15-12 on live. Plan files and uncommitted edits removed. 15-12 is on fix/15-12-keep-bars and fix/15-12-hub-label, deployed as 9eb494b.
+DONE (2026-12-03): 15-14 Task 2 decided (D-044); DUE NOW was: 15-14 Task 2 checkpoint:decision, owner picks the upstream history backfill option (a/b/c in APPLY log). Tasks 1 done (15-14-history-measure.txt). Tasks 3 to 5 wait on the choice. Debt row DEBT-090.
+SYNCS STOPPED (2026-12-03 14:08:57 UTC, owner request): all six sync-* services stopped on prod via `MISE_ENV=host mise run sync:<name> stop` (fireant, biquote, binance, bybit, deriv, dnse). Nothing writes bars to Redis now. vtv.service (hub 0.3.34) and symbols-loop still run. Restart: `MISE_ENV=host mise run sync:<name> start`.
+REDIS FLUSHALL (2026-12-03 14:07:45 UTC, owner request, instead of restoring the 15-16 damage): production Redis emptied (10,330 keys in db0: 619 bars:shared, 50 per-source bars, 9,544 symbols:meta, symbols:{source}/group/limit/access, mxv:*; plus db1..db15). Syncs refill bars:shared from scratch (37 keys after 20 s). symbols:* sets come back only when the symbols loop next runs (hourly) or a manual refresh. Pre-deploy snapshot kept at /home/ubuntu/dump-pre-15-16-1358.rdb. Owner is rethinking the solution.
+TASK 6 15-19 REJECTED (2026-12-04, owner: 'we do not reboot'): AC-6 unverified, boot path untested (DEBT-105). 15-19 applied; next: UNIFY 15-18 and 15-19.
+CUTOVER 15-19 (2026-12-03 ~17:00 UTC, owner go): host off systemd. /app/pitchfork.toml runs app/caddy and app/vtradingview (`mise run vtv:serve`, 3229323, vtv 0.3.38); vtv, vtv-redis, mise-app disabled (units kept for rollback); cron @reboot `mise run up` in /app. AC-3 host 2.55 s / 4.59 s, AC-4, AC-5, AC-7 (deploy 0.3.38 via the new task), AC-8 pass (15-19-cutover.txt). Defect fixed: cutover first started 0.3.33 (stale pin). Held at Task 6: reboot test needs the owner's go.
+APPLY 15-19 (2026-12-03): Tasks 1-4 done on dev (Windows). Owner: one vtradingview daemon (mise-tasks/serve group) as a peer of caddy in /app/pitchfork.toml; caddy keeps ports via setcap. AC-2 pass (up: health 200, one hub, one redis; down: none left; keys kept), AC-3 dev pass (11 s, 15 s), must-not-break plant fails as it should (15-19-mnb.txt). Held at Task 5 checkpoint (host cutover needs the owner's go). Stray dev redis pid 26572 on 16379 left running (stop refused; owner to stop).
+PLAN 15-19 (2026-12-03): mise plus pitchfork run dev and host the same way, no systemd (D-055); cron @reboot for boot; scope hub, Redis, symbols-loop, /app caddy. 6 tasks, AC-1..AC-8, checkpoints for cutover and reboot. Removes the hub's systemd sandbox (DEBT-103). Awaiting approval. 15-18 UNIFY still pending.
+DEPLOYED 15-18 (2026-12-03 ~16:10 UTC, owner go): vtv 0.3.38 (8c20679) live. Redis moved to mise 8.12.0 (owner: no apt Redis): unit vtv-redis.service, config /etc/vtv/redis.conf, data /var/lib/vtv-redis; apt redis-server stopped, disabled, masked. Owner chose an empty start: FLUSHALL, old apt dump deleted, symbols rebuilt by one symbols-loop pass (fireant and dnse sets empty, DEBT-099). AC-11 passed (15-18-live.txt). Rollback to 0.3.37 keeps Redis 8 (6.0 cannot read an 8 dump). Next: UNIFY 15-18.
+APPLY 15-18 (2026-12-03): Tasks 1-5 done, HELD at Task 6 (deploy go, DEBT-102). Scope grew by owner choice: the hub's stream paths (feeds/hub.rs, routes/ws.rs, feeds/biquote.rs, feeds/mxv.rs) also read and write the sorted set. hub-core 313 pass, clippy clean, mnb red/green saved, release built (justrust zigbuild). Uncommitted. Summary: 15-18-SUMMARY.md.
+PLAN 15-18 (2026-12-03): bar cache to a Redis sorted set plus fresh marker (D-053): incremental fetch since the newest bar, forming bar overwritten, zoom-out pages stored. 6 tasks, AC-1..AC-11, Task 6 deploy checkpoint (DEBT-102). APPROVED by owner 2026-12-03 with D-054 (reuse bars:shared, delete the 132 old lists at deploy). APPLY started.
+FIXED DEBT-101 (2026-12-03 ~15:42 UTC, owner go): vtv 0.3.37 (5c8cf5b) live: HUB_SYMBOL_MAP rules split at the last '=' (64 broker names ending in '=' had made 1,149 names normalize to a leading '='). XAUUSD and frxXAUUSD share bars:v2:M1:XAUUSD. Rollback: ExecStart 0.3.36 + checkout 3200417.
+DEPLOYED 15-17 (2026-12-03 ~15:27 UTC, owner go): vtv 0.3.36 live (ExecStart pin http-vtv/0.3.36, static tree 3200417 = 9fcb668 + merge of 9eb494b, hub/ unchanged). Cache live: second loads are Redis hits (biquote, binance, fireant D1), TTL = tf, no demand writes, journal clean. AC-10 NOT fully passed: dnse 404 (symbols:dnse empty since the flush, DEBT-099), mxv D1 returns [] (DEBT-100), XAUUSD key is =XAUUSD via HUB_SYMBOL_MAP (DEBT-101). Rollback: ExecStart back to http-vtv/0.3.34 + checkout 9eb494b. Record: .paul/phases/15-mxv-smart-cache/15-17-live.txt. Builds use justrust zigbuild from now on (owner).
+APPLY 15-17 (2026-12-03): Tasks 1-6 done in the working tree (uncommitted, not deployed). Redis read-through cache bars:v2:{tf}:{symbol} with EX = tf length, origin fetch on a miss for all seven wires, symbols:relation for /api/instruments. hub-core 303 tests pass (test-idp), sync crates 200 pass, workspace clippy clean (DEBT-093 done), must-not-break red and green saved. D-052: fireant and mxv D1 only, dnse no H4. HELD at Task 7 checkpoint:human-action: owner sets SYNC_DNSE_ACCOUNTS and SYNC_FIREANT_ACCOUNTS for the hub (DEBT-096); then Task 8 deploy go and AC-10 (DEBT-098). SUMMARY: .paul/phases/15-mxv-smart-cache/15-17-SUMMARY.md
+PLAN 15-17 created, awaiting approval (2026-12-03): Redis read-through cache (D-051). Search-bar relation stored in symbols:relation (boot + SYMBOLS_INTERVAL rebuild); /api/bars reads bars:v2:{tf}:{normalized}, the hub fetches the origin on a miss for all seven sources, SET EX = timeframe length (M1 60 s), pure expiry (stale-on-error removed: risk block, DEBT-097). Human inputs pre-registered: DEBT-096 credentials, DEBT-098 deploy go. Plan: .paul/phases/15-mxv-smart-cache/15-17-PLAN.md. Next: /paul:apply 15-17 when approved.
+PLAN 15-16 DROPPED (2026-12-03, owner: "rollback, remove plan 15-16"). vtv 0.3.35 (derive M5..D1 from M1, ranked Lua writes, zoom-out history) served about 2 min (13:59 to 14:00:55 UTC) and was rolled back to 0.3.34: XAUUSD M1 is sparse (6 bars in 2 h, syncs fetch M1 on demand), so derived H1 bars replaced source bars with thin ones (12:00 H1 built from 3 M1 bars). Host: ExecStart 0.3.34, static tree and SOURCE.txt back on 9eb494b, 0.3.35 tarball and install removed, syncs never changed. Rings rewritten in that window are NOT restored yet; pre-deploy Redis snapshot (LASTSAVE 13:58:37) kept at /home/ubuntu/dump-pre-15-16-1358.rdb. Plan files, code and evidence removed locally; branch feat/15-16-m1-shared-ring deleted locally and on origin (owner, 2026-12-03). D-045..D-050 stay as owner direction; 15-15 Task 2 (`to` fix) is unbuilt again (D-047 absorbed it into 15-16).
+PLAN 15-16 RE-CUT (2026-12-03): plan rewritten for D-048 (M1-only sync, derive on read) and D-049 (zoom-out H1/D1 history stored once). Next: Task 2 owner starts a scratch Redis (DEBT-092), then /paul:apply 15-16 from Task 3. Risk block: syncs go M1-only only after the hub derive is live. First cut kept as 15-16-PLAN-v1.md.
+PLAN 15-16 (2026-12-03, best assumption): replace_tail green (11 adapter tests). Sinks M1-only and Redis verification tracked as DEBT-092; blocked on a test Redis. Not deployed; owner go still required.
+PLAN 15-16 (2026-12-03): D-049 recorded (option b). aggregate_from_m1 green (9 adapter tests). Next: M1-only sinks, derived rings, on-demand H1/D1 history with a budget. Owner go before deploy.
+PLAN 15-16 direction changed (2026-12-03, D-048): sync M1 only; derive higher TFs in the hub. Open: H1/D1 depth vs M1 retention (5,000 bars ~ 3.5 days). Plan scope to be re-cut before sink work.
+PLAN 15-16 (2026-12-03): S2 merge_into_ring green (6 tests, red recorded). Not wired into sinks yet: needs per-bar rank in ring JSON and six write paths. Owner go before deploy.
+PLAN 15-16 applying (2026-12-03): Task 1 done; Task 2 rules done (3 tests); Task 4 to-on-reader done (page_before green). Open: S2 priority + S3 alignment in sinks (Task 3), owner check and deploy (Task 5). Orphan keys: owner decision. No SUMMARY yet.
+PLAN 15-16 created, awaiting approval (2026-12-03): one shared Redis series per normalized symbol and timeframe (D-045), one adapter contract per sync-SOURCE, one reader, priority and UTC rules (D-046). Plan: .paul/phases/15-mxv-smart-cache/15-16-PLAN.md. Overlaps 15-15 Task 2 (same handlers): owner decides whether 15-16 absorbs it.
+PLAN 15-15 created, awaiting approval (2026-12-03): zoom-out on XAUUSD. Root cause measured: market.rs reads `to` only in bars_bridge (line 777); bars_biquote and bars_dnse return the newest bars and ignore it, so biquote M1 returns the same 1000 bars for every older request. Plan: .paul/phases/15-mxv-smart-cache/15-15-PLAN.md. Shares market.rs with 15-14 Task 3: 15-15 lands first, 15-14 Task 3 rebases on it.
+PLAN 15-14 created, awaiting approval (2026-12-03): zoom-out history. Measured: DNSE and FireAnt FPT M1 hold 170 bars (since 03:09 UTC), H1 107 (since 2026-11-03), D1 6; an older request returns the same window. Plan: .paul/phases/15-mxv-smart-cache/15-14-PLAN.md. Owner decision needed on upstream backfill (Task 2).
+UNIFY 15-12 (2026-12-03): closed. Committed bb00dde, a15608c, a64038c on fix/15-12-keep-bars (not pushed, not deployed). AC-2 and AC-5 partial, AC-6 not done. Judge round: NOT READY before fixes; fixes applied, not re-reviewed. Open: DEBT-083..086. Phase 15 not closed; 15-13 dropped. Summary: .paul/phases/15-mxv-smart-cache/15-12-SUMMARY.md.
 DUE NOW: checkpoint:human-verify (15-03..15-08, owner, staging) - the staging runs for DNSE, shared cache,
 biquote, binance, bybit, deriv; carried by DEBT-070..075 (blocking phase-15-exit). Owner fills the docs/*-sync.md
 measurement rows (or writes 15-03/15-04-live-evidence.md); then UNIFY per plan and the phase commit.
@@ -246,6 +333,18 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Accumulated Context
 
 ### Decisions
+| D-052 | FireAnt and MXV serve D1 only; DNSE has no H4; other tfs refused with the cause (owner) | 15 | Narrows 15-17 AC-5 |
+| D-055 | 15 | Dev and host run services the same way: mise plus pitchfork, cron @reboot, no systemd |
+| D-054 | 15 | Delete the 132 old bars:shared LISTs at the 15-18 deploy; ZSET reuses the name (D-050 exception) |
+| D-053 | 15 | Bar cache is a ZSET plus fresh marker; supersedes D-051b expiry; zoom-out pages stored |
+| D-051 | Redis read-through cache: hub fetches every source on a miss; key TTL = timeframe, no stale copy; relation key for the search bar (owner) | 15 | Removes stale-on-error (DEBT-097); syncs stay stopped |
+| D-049 | Older H1 and D1 depth fetched from the source on zoom-out, stored under the shared symbol (owner) | 15 | One history call per symbol, tf and range; needs a budget |
+| D-048 | Sync M1 only from each source; derive M5 and higher from M1 in the hub (owner) | 15 | Limits H1/D1 depth to M1 retention unless extended (open) |
+| D-050 | Keep the 50 orphan per-source bar keys; no DEL until a later owner go | 15 | 15-16 dropped; keys kept |
+| D-047 | 15-16 absorbs 15-15 Task 2 (the `to` fix), built inside the shared-store reader | 15 | 15-15 keeps its other tasks |
+| D-046 | Shared-series rules: canonical symbol names (S1), per-symbol source priority with gap-fill only (S2), UTC alignment in every adapter (S3) | 15 | Owner agreed the defaults |
+| D-045 | One stored bar series per normalized symbol and timeframe; many sync-SOURCE adapters write into it (owner) | 15 | Needs symbol map (S1) and conflict rule (S2) |
+| D-044 | 15-14 zoom-out history: backfill on demand (owner choice); upstream equity history unverified (DEBT-091) | 15-14 | Task 3 blocked on DEBT-091 |
 | D-043 | Demand-driven fetching stays for biquote, binance, bybit, deriv (confirms D-041) | Phase 15 | owner answer "yes" on DEBT-076 |
 | D-042 | 15-08 AC-7 walk clause moved to the hub: the sync asks for 2 bars and never walks; pinned by empty_windows_leave_the_ring_unchanged | Phase 15 | agent, under owner instruction; reversible |
 | D-041 | Phase 15 AC-3 built: demand reconciler in biquote, binance, bybit, deriv (hub writes demand:shared on view; syncs fetch only demanded symbols; DNSE stays dropped) | Phase 15 | owner answer at /paul-unify; live round trip still untested (DEBT-078) |

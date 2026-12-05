@@ -118,9 +118,11 @@ pub fn symbol_map_parse(spec: Option<&str>) -> Result<Vec<(String, String)>, Con
         Some(spec) if !spec.trim().is_empty() => spec
             .split(',')
             .map(|pair| {
+                // Split at the LAST '=': a broker name may end in '=' (MT5 "XAUUSD="), written
+                // `XAUUSD==XAUUSD`; no canonical result contains '=' (15-17, DEBT-101).
                 let (pattern, result) =
                     pair.trim()
-                        .split_once('=')
+                        .rsplit_once('=')
                         .ok_or_else(|| ConfigError::Invalid {
                             key: "HUB_SYMBOL_MAP",
                             value: pair.to_string(),
@@ -168,12 +170,15 @@ pub struct Config {
     pub rustrak_dsn_bridge: Option<Secret>,
     /// `RUSTRAK_ENVIRONMENT`: the environment name every service's Rustrak events carry.
     pub rustrak_environment: Option<String>,
-    /// `REDIS_URL` (11-02): present = the mxv commodity source mounts; absent = no mxv
-    /// symbols, no mxv subscribe, no mxv bars. Not a secret (a loopback address).
     pub redis_url: Option<String>,
     /// The biquote feed (13-01, `BIQUOTE_ENABLED`): mounted when REDIS_URL is
     /// set unless this is `0`/`false` (default on).
     pub biquote_enabled: bool,
+    /// The hub symbol collector's interval in seconds (16-01, `SYMBOLS_INTERVAL`): the same knob
+    /// the search bar's relation rebuild reads, so one env var drives both loops. Parsed like the
+    /// relation's (`market::relation::interval_secs`): a non-positive or unreadable value falls
+    /// back to 3600 s.
+    pub symbols_interval: u64,
     /// The symbol map rules (12-03, `HUB_SYMBOL_MAP`): comma-separated rules
     /// `PATTERN=RESULT` — the star's position in PATTERN picks the rule: a
     /// trailing `*` strips the prefix (`frx*=`), a leading `*` the suffix
@@ -337,8 +342,6 @@ impl Config {
         // route is hosted-only but the fields belong to the process, not to a mode.
         let rustrak_dsn_bridge = get("RUSTRAK_DSN_MT5_BRIDGE").map(|v| Secret::new(v.trim()));
         let rustrak_environment = get("RUSTRAK_ENVIRONMENT").map(|v| v.trim().to_string());
-        // The MXV commodity source (11-02): REDIS_URL present = the source mounts (the hub
-        // reads what sync-fireant writes, docs/commodity-sync.md); absent = no mxv anywhere.
         let redis_url = get("REDIS_URL").map(|v| v.trim().to_string());
         // The biquote feed (13-01): mounted when REDIS_URL is set (its rings are the read
         // path); BIQUOTE_ENABLED=0 opts the operator out.
@@ -350,6 +353,13 @@ impl Config {
         // RESULT = strip. A malformed rule fails the boot (the operator must see
         // the typo). First match wins.
         let symbol_map = symbol_map_parse(get("HUB_SYMBOL_MAP").as_deref())?;
+        // 16-01: the collector's cadence. Deliberately the same lenient parse as
+        // `market::relation::interval_secs` (the one other reader of this knob), so a bad value
+        // cannot make the collector loop and the relation loop disagree.
+        let symbols_interval = get("SYMBOLS_INTERVAL")
+            .and_then(|v| v.trim().parse::<u64>().ok())
+            .filter(|v| *v > 0)
+            .unwrap_or(3600);
         Ok(Config {
             http_port,
             static_dir: get("HUB_STATIC_DIR")
@@ -370,6 +380,7 @@ impl Config {
             rustrak_environment,
             redis_url,
             biquote_enabled,
+            symbols_interval,
             symbol_map,
         })
     }
@@ -478,6 +489,24 @@ mod tests {
         assert_eq!(c.feed_max_symbols, 400);
         assert!(c.auth.is_local());
         assert_eq!(c.bind_addr().to_string(), "127.0.0.1:8770");
+    }
+
+    #[test]
+    fn symbols_interval_is_the_relation_knob() {
+        // 16-01: the collector and the relation rebuild read the same variable, with the same
+        // lenient parse (a bad value falls back rather than failing the boot).
+        assert_eq!(cfg(&[]).unwrap().symbols_interval, 3600);
+        assert_eq!(
+            cfg(&[("SYMBOLS_INTERVAL", "60")]).unwrap().symbols_interval,
+            60
+        );
+        for bad in ["0", "-5", "abc", ""] {
+            assert_eq!(
+                cfg(&[("SYMBOLS_INTERVAL", bad)]).unwrap().symbols_interval,
+                3600,
+                "{bad:?}"
+            );
+        }
     }
 
     #[test]
@@ -708,6 +737,21 @@ mod symbol_map_tests {
         let rules = super::symbol_map_parse(Some("cryBTCUSD=BTCUSD, frx*=, *m="))
             .expect("documented examples parse");
         assert_eq!(rules.len(), 3);
+    }
+
+    #[test]
+    fn broker_name_ending_in_equals_keeps_the_canonical_result() {
+        // The host map holds 64 such entries; split at the first '=' made XAUUSD -> "=XAUUSD".
+        let rules = super::symbol_map_parse(Some("XAUUSD==XAUUSD, AU200==ASX200, XAUUSDm=XAUUSD"))
+            .expect("parses");
+        assert_eq!(rules[0], ("XAUUSD=".to_string(), "XAUUSD".to_string()));
+        assert_eq!(rules[1], ("AU200=".to_string(), "ASX200".to_string()));
+        assert_eq!(crate::apply_symbol_map(&rules, "XAUUSD"), "XAUUSD");
+        assert_eq!(crate::apply_symbol_map(&rules, "XAUUSD="), "XAUUSD");
+        assert_eq!(crate::apply_symbol_map(&rules, "AU200="), "ASX200");
+        assert_eq!(crate::apply_symbol_map(&rules, "XAUUSDm"), "XAUUSD");
+        let empty = super::symbol_map_parse(Some("frx*=")).expect("parses");
+        assert_eq!(empty[0], ("frx*".to_string(), String::new()));
     }
 
     #[test]

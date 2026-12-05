@@ -1,0 +1,1429 @@
+{
+  "base": "http://localhost:8770/hub.html",
+  "at": "2026-12-05T06:35:33.575Z",
+  "passed": 203,
+  "total": 203,
+  "results": [
+    {
+      "step": "theme",
+      "name": "settings dock opens from the rail",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "panel settings, text: SETTINGS THEME Graphite & amber Pure black Light (white) None (follow system the"
+    },
+    {
+      "step": "theme",
+      "name": "preset buttons put the page on light",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "preset light, background rgb(255, 255, 255)"
+    },
+    {
+      "step": "default",
+      "name": "bars answer for the default symbol is 200 with bars",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "frxXAUUSD deriv M1 -> 200 bars 1000"
+    },
+    {
+      "step": "default",
+      "name": "chart is drawn",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "coloured samples 32"
+    },
+    {
+      "step": "default",
+      "name": "no horizontal overflow",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "overflow 0px"
+    },
+    {
+      "step": "default",
+      "name": "default chart is not refused",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "8 bars answers"
+    },
+    {
+      "step": "sweep",
+      "name": "no /api/bars answer of the whole run is a gate refusal",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "frxXAUUSD|deriv|M1 200"
+    },
+    {
+      "step": "sweep",
+      "name": "no console error carries a refusal text",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "0 console errors; first: "
+    },
+    {
+      "step": "sweep",
+      "name": "no refusal text on the page at the end",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "DERBYBBINBIQDNSFAN Restart chart 06:28 UTC Privacy Notices log: 2 problems"
+    },
+    {
+      "step": "search",
+      "name": "typing opens the result list with filter chips",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "rows 14, chips 8"
+    },
+    {
+      "step": "chip",
+      "name": "Bybit chip narrows the list to Bybit rows",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "pressed true, rows 14 to 5, every row offers Bybit: true"
+    },
+    {
+      "step": "chip",
+      "name": "Clear filters restores the full list",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "pressed false, rows 5 to 14"
+    },
+    {
+      "step": "pick",
+      "name": "picking a row sets the instrument and closes the list",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "key BTCUSD, ticker cryBTCUSD"
+    },
+    {
+      "step": "broker-menu",
+      "name": "broker menu offers a Bybit perpetual, its mark price and its index price",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "BYBIT_BTCUSDT BYBIT_BTCUSDT.MARK BYBIT_BTCUSDT.INDEX (20 Bybit entries)"
+    },
+    {
+      "step": "bybit-perp",
+      "name": "Bybit perpetual variant from the search bar passes the gate",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "BYBIT_BTCUSDT bybit M1 -> 502 bars undefined {\"error\":\"<urlopen error error sending request for url (https://api.bybit.com/v5/market/kl; selection after the click: bybit BYBIT_BTCU"
+    },
+    {
+      "step": "bybit-mark",
+      "name": "Bybit .MARK variant from the search bar passes the gate",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "BYBIT_BTCUSDT.MARK bybit M1 -> 502 bars undefined {\"error\":\"<urlopen error error sending request for url (https://api.bybit.com/v5/market/ma; selection after the click: bybit BYBIT"
+    },
+    {
+      "step": "bybit-index",
+      "name": "Bybit .INDEX variant from the search bar passes the gate",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "BYBIT_BTCUSDT.INDEX bybit M1 -> 502 bars undefined {\"error\":\"<urlopen error error sending request for url (https://api.bybit.com/v5/market/in; selection after the click: bybit BYBI"
+    },
+    {
+      "step": "deriv-search",
+      "name": "a Deriv symbol picked through search and broker menu loads bars",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "EURUSD -> frxEURUSD: frxEURUSD deriv M1 -> 200 bars 1000, coloured 33"
+    },
+    {
+      "step": "panel-indicators",
+      "name": "indicators dialog opens with content and closes",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "Indicators, metrics, and strategies|Indicators, metrics, and strategies × PERSONAL Favorites My scripts On; open after Escape 0"
+    },
+    {
+      "step": "panel-pine",
+      "name": "pine panel opens with content and closes",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "panel pine, text: PINE EDITOR Untitled script New Open file Save Add to chart 1 2 3 4 Li; closed by rail button"
+    },
+    {
+      "step": "panel-feeds",
+      "name": "feeds panel opens with content and closes",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "panel feeds, text: FEEDS Deriv 43 symbols Bybit 0 charts Binance public feed Biquote 2093; closed by rail button"
+    },
+    {
+      "step": "panel-logs",
+      "name": "logs panel opens with content and closes",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "panel logs, text: PROBLEM feed.bybit: 0 charts All, with debug Info and up Warnings and ; closed by rail button"
+    },
+    {
+      "step": "panel-settings",
+      "name": "settings panel opens with content and closes",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "panel settings, text: SETTINGS THEME Graphite & amber Pure black Light (white) None (follow ; closed by rail button"
+    },
+    {
+      "step": "tf-chip",
+      "name": "5m chip: pressed, chart and request move to M5",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "pressed 5m; frxXAUUSD deriv M5 -> 200 bars 1000"
+    },
+    {
+      "step": "tf-menu",
+      "name": "timeframe button opens the menu with its three groups",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "expanded true, heads Minutes,Hours,Days, current 5 minutes"
+    },
+    {
+      "step": "tf-menu",
+      "name": "picking 15 minutes moves the chart to M15",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "button 15m; frxXAUUSD deriv M15 -> 200 bars 1000"
+    },
+    {
+      "step": "tf-menu",
+      "name": "reopened on a minutes timeframe, Minutes is expanded; Escape closes",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "Minutes expanded true, closed by Escape true"
+    },
+    {
+      "step": "layout",
+      "name": "layout button lists the five layouts",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "expanded true, options 5"
+    },
+    {
+      "step": "layout",
+      "name": "2 side by side shows two charts; 1 chart goes back to one",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "chart surfaces: 11 x 1196px -> 22 x 597px \"2 side by side\" after 0 ms -> 11 x 1196px \"1 chart\"; 1 bars answers in the layout after 0 ms, 2 in all, statuses 200"
+    },
+    {
+      "step": "chart-type",
+      "name": "chart type button lists Vela, Lightweight, KLineChart",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "Vela,Lightweight,KLineChart"
+    },
+    {
+      "step": "chart-type",
+      "name": "Lightweight loads its chart through the gate; Vela comes back",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "lightweight frxXAUUSD deriv M1 -> 200 bars 1000, coloured 267; vela frxXAUUSD deriv M1 -> 200 bars 1000"
+    },
+    {
+      "step": "presets",
+      "name": "preset buttons flip the theme both ways",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "light background rgb(255, 255, 255) -> graphite background rgb(21, 20, 18) -> light"
+    },
+    {
+      "step": "restart",
+      "name": "Restart chart answers and the chart still draws",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "message \"Reconnecting ...\"; frxXAUUSD deriv M1 -> 200 bars 552; coloured 31"
+    },
+    {
+      "step": "legal",
+      "name": "Privacy and Notices links point at pages that answer 200",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "Privacy 200 text/html; Notices 200 text/html"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Chart style — Candles\" changes something when clicked",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "the engine touched its page (127 changes), the control state changed, visible elements 152 to 203"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Indicators\" changes something when clicked",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "the engine touched its page (4 changes), a hub dialog or dock opened, chart pixels changed (33 to 144 coloured samples)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Alerts\" changes something when clicked",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "the engine touched its page (53 changes), visible elements 157 to 161"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Data window\" changes something when clicked",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "the engine touched its page (50 changes), visible elements 157 to 191, chart pixels changed (209 to 218 coloured samples)"
+    },
+    {
+      "step": "engine",
+      "name": "engine controls not exercised in this run",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "Download screenshot: not clicked, it saves a file to disk"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Cursor\" changes something when clicked",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "the engine touched its page (16 changes)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Object tree\" changes something when clicked",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "the engine touched its page (43 changes), visible elements 152 to 180, chart pixels changed (33 to 69 coloured samples)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Full screen\" changes something when clicked",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "in full screen: button hidden true, chart 916px to 1240px wide, drawn 149; after Escape: 916px, drawn 172"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Lines\" changes something when clicked",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "the engine touched its page (141 changes), chart pixels changed (228 to 208 coloured samples)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Fibonacci\" changes something when clicked",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "the engine touched its page (39 changes)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Patterns\" changes something when clicked",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "the engine touched its page (39 changes)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Measurements\" changes something when clicked",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "the engine touched its page (39 changes)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Shapes\" changes something when clicked",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "the engine touched its page (48 changes), visible elements 152 to 157, chart pixels changed (33 to 210 coloured samples)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Text\" changes something when clicked",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "the engine touched its page (39 changes)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Icons\" changes something when clicked",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "the engine touched its page (39 changes)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Measure\" changes something when clicked",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "the engine touched its page (60 changes)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Eraser (click/drag to delete)\" changes something when clicked",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "the engine touched its page (64 changes)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Magnet snap\" changes something when clicked",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "the engine touched its page (50 changes)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Stay in drawing mode\" changes something when clicked",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "the engine touched its page (23 changes), visible elements 152 to 157, chart pixels changed (30 to 207 coloured samples)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Sync drawings on all charts\" changes something when clicked",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "the engine touched its page (7 changes)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Collapse toolbar\" changes something when clicked",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "the engine touched its page (42 changes), visible elements 157 to 84"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"1D\" changes something when clicked",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "the engine touched its page (6 changes)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"7D\" changes something when clicked",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "the engine touched its page (17 changes), visible elements 157 to 160, chart pixels changed (208 to 31 coloured samples)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"1M\" changes something when clicked",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "the engine touched its page (13 changes), visible elements 160 to 157, chart pixels changed (30 to 119 coloured samples)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"3M\" changes something when clicked",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "the engine touched its page (17 changes), visible elements 157 to 160, chart pixels changed (119 to 30 coloured samples)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"6M\" changes something when clicked",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "the engine touched its page (117 changes), visible elements 157 to 160, chart pixels changed (176 to 32 coloured samples)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"YTD\" changes something when clicked",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "the engine touched its page (155 changes), visible elements 152 to 150, chart pixels changed (32 to 246 coloured samples)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"1Y\" changes something when clicked",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "the engine touched its page (7 changes), chart pixels changed (246 to 184 coloured samples)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"5Y\" changes something when clicked",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "the engine touched its page (10 changes), visible elements 150 to 152, chart pixels changed (185 to 31 coloured samples)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"ALL\" changes something when clicked",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "the engine touched its page (7 changes)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Time zone\" changes something when clicked",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "the engine touched its page (173 changes), the control state changed, visible elements 152 to 258, chart pixels changed (30 to 253 coloured samples)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Chart settings\" changes something when clicked",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "the engine touched its page (224 changes), the control state changed, visible elements 150 to 241, chart pixels changed (163 to 116 coloured samples)"
+    },
+    {
+      "step": "theme",
+      "name": "run starts on the light preset",
+      "combo": "light-1280",
+      "ok": true,
+      "detail": "preset light"
+    },
+    {
+      "step": "theme",
+      "name": "settings dock opens from the rail",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "panel settings, text: SETTINGS THEME Graphite & amber Pure black Light (white) None (follow system the"
+    },
+    {
+      "step": "theme",
+      "name": "preset buttons put the page on graphite",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "preset graphite, background rgb(21, 20, 18)"
+    },
+    {
+      "step": "default",
+      "name": "bars answer for the default symbol is 200 with bars",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "frxXAUUSD deriv M1 -> 200 bars 1000"
+    },
+    {
+      "step": "default",
+      "name": "chart is drawn",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "coloured samples 32"
+    },
+    {
+      "step": "default",
+      "name": "no horizontal overflow",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "overflow 0px"
+    },
+    {
+      "step": "default",
+      "name": "default chart is not refused",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "7 bars answers"
+    },
+    {
+      "step": "sweep",
+      "name": "no /api/bars answer of the whole run is a gate refusal",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "frxXAUUSD|deriv|M1 200"
+    },
+    {
+      "step": "sweep",
+      "name": "no console error carries a refusal text",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "0 console errors; first: "
+    },
+    {
+      "step": "sweep",
+      "name": "no refusal text on the page at the end",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "DERBYBBINBIQDNSFAN Restart chart 06:22 UTC Privacy Notices log: 1 problem"
+    },
+    {
+      "step": "search",
+      "name": "typing opens the result list with filter chips",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "rows 14, chips 8"
+    },
+    {
+      "step": "chip",
+      "name": "Bybit chip narrows the list to Bybit rows",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "pressed true, rows 14 to 5, every row offers Bybit: true"
+    },
+    {
+      "step": "chip",
+      "name": "Clear filters restores the full list",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "pressed false, rows 5 to 14"
+    },
+    {
+      "step": "pick",
+      "name": "picking a row sets the instrument and closes the list",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "key BTCUSD, ticker cryBTCUSD"
+    },
+    {
+      "step": "broker-menu",
+      "name": "broker menu offers a Bybit perpetual, its mark price and its index price",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "BYBIT_BTCUSDT BYBIT_BTCUSDT.MARK BYBIT_BTCUSDT.INDEX (20 Bybit entries)"
+    },
+    {
+      "step": "bybit-perp",
+      "name": "Bybit perpetual variant from the search bar passes the gate",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "BYBIT_BTCUSDT bybit M1 -> 502 bars undefined {\"error\":\"<urlopen error error sending request for url (https://api.bybit.com/v5/market/kl; selection after the click: bybit BYBIT_BTCU"
+    },
+    {
+      "step": "bybit-mark",
+      "name": "Bybit .MARK variant from the search bar passes the gate",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "BYBIT_BTCUSDT.MARK bybit M1 -> 502 bars undefined {\"error\":\"<urlopen error error sending request for url (https://api.bybit.com/v5/market/ma; selection after the click: bybit BYBIT"
+    },
+    {
+      "step": "bybit-index",
+      "name": "Bybit .INDEX variant from the search bar passes the gate",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "BYBIT_BTCUSDT.INDEX bybit M1 -> 502 bars undefined {\"error\":\"<urlopen error error sending request for url (https://api.bybit.com/v5/market/in; selection after the click: bybit BYBI"
+    },
+    {
+      "step": "deriv-search",
+      "name": "a Deriv symbol picked through search and broker menu loads bars",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "EURUSD -> frxEURUSD: frxEURUSD deriv M1 -> 200 bars 1000, coloured 33"
+    },
+    {
+      "step": "panel-indicators",
+      "name": "indicators dialog opens with content and closes",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "Indicators, metrics, and strategies|Indicators, metrics, and strategies × PERSONAL Favorites My scripts On; open after Escape 0"
+    },
+    {
+      "step": "panel-pine",
+      "name": "pine panel opens with content and closes",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "panel pine, text: PINE EDITOR Untitled script New Open file Save Add to chart 1 2 3 4 Li; closed by rail button"
+    },
+    {
+      "step": "panel-feeds",
+      "name": "feeds panel opens with content and closes",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "panel feeds, text: FEEDS Deriv 43 symbols Bybit 0 charts Binance public feed Biquote 2093; closed by rail button"
+    },
+    {
+      "step": "panel-logs",
+      "name": "logs panel opens with content and closes",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "panel logs, text: PROBLEM feed.bybit: 0 charts All, with debug Info and up Warnings and ; closed by rail button"
+    },
+    {
+      "step": "panel-settings",
+      "name": "settings panel opens with content and closes",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "panel settings, text: SETTINGS THEME Graphite & amber Pure black Light (white) None (follow ; closed by rail button"
+    },
+    {
+      "step": "tf-chip",
+      "name": "5m chip: pressed, chart and request move to M5",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "pressed 5m; frxXAUUSD deriv M5 -> 200 bars 1000"
+    },
+    {
+      "step": "tf-menu",
+      "name": "timeframe button opens the menu with its three groups",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "expanded true, heads Minutes,Hours,Days, current 5 minutes"
+    },
+    {
+      "step": "tf-menu",
+      "name": "picking 15 minutes moves the chart to M15",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "button 15m; frxXAUUSD deriv M15 -> 200 bars 1000"
+    },
+    {
+      "step": "tf-menu",
+      "name": "reopened on a minutes timeframe, Minutes is expanded; Escape closes",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "Minutes expanded true, closed by Escape true"
+    },
+    {
+      "step": "layout",
+      "name": "layout button lists the five layouts",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "expanded true, options 5"
+    },
+    {
+      "step": "layout",
+      "name": "2 side by side shows two charts; 1 chart goes back to one",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "chart surfaces: 11 x 1196px -> 22 x 597px \"2 side by side\" after 0 ms -> 11 x 1196px \"1 chart\"; 1 bars answers in the layout after 0 ms, 2 in all, statuses 200"
+    },
+    {
+      "step": "chart-type",
+      "name": "chart type button lists Vela, Lightweight, KLineChart",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "Vela,Lightweight,KLineChart"
+    },
+    {
+      "step": "chart-type",
+      "name": "Lightweight loads its chart through the gate; Vela comes back",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "lightweight frxXAUUSD deriv M1 -> 200 bars 1000, coloured 356; vela frxXAUUSD deriv M1 -> 200 bars 1000"
+    },
+    {
+      "step": "presets",
+      "name": "preset buttons flip the theme both ways",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "graphite background rgb(21, 20, 18) -> light background rgb(255, 255, 255) -> graphite"
+    },
+    {
+      "step": "restart",
+      "name": "Restart chart answers and the chart still draws",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "message \"Reconnecting ...\"; frxXAUUSD deriv M1 -> 200 bars 1000; coloured 32"
+    },
+    {
+      "step": "legal",
+      "name": "Privacy and Notices links point at pages that answer 200",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "Privacy 200 text/html; Notices 200 text/html"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Chart style — Candles\" changes something when clicked",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "the engine touched its page (127 changes), the control state changed, visible elements 152 to 203"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Indicators\" changes something when clicked",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "the engine touched its page (4 changes), a hub dialog or dock opened, chart pixels changed (33 to 145 coloured samples)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Alerts\" changes something when clicked",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "the engine touched its page (164 changes), visible elements 152 to 161, chart pixels changed (33 to 445 coloured samples)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Data window\" changes something when clicked",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "the engine touched its page (50 changes), visible elements 157 to 191, chart pixels changed (444 to 431 coloured samples)"
+    },
+    {
+      "step": "engine",
+      "name": "engine controls not exercised in this run",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "Download screenshot: not clicked, it saves a file to disk"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Cursor\" changes something when clicked",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "the engine touched its page (115 changes)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Object tree\" changes something when clicked",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "the engine touched its page (43 changes), visible elements 152 to 180, chart pixels changed (32 to 88 coloured samples)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Full screen\" changes something when clicked",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "in full screen: button hidden true, chart 916px to 1240px wide, drawn 362; after Escape: 916px, drawn 328"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Lines\" changes something when clicked",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "the engine touched its page (138 changes)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Fibonacci\" changes something when clicked",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "the engine touched its page (39 changes), chart pixels changed (32 to 48 coloured samples)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Patterns\" changes something when clicked",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "the engine touched its page (39 changes)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Measurements\" changes something when clicked",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "the engine touched its page (39 changes)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Shapes\" changes something when clicked",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "the engine touched its page (138 changes)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Text\" changes something when clicked",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "the engine touched its page (48 changes), visible elements 152 to 157, chart pixels changed (33 to 51 coloured samples)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Icons\" changes something when clicked",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "the engine touched its page (39 changes)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Measure\" changes something when clicked",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "the engine touched its page (60 changes)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Eraser (click/drag to delete)\" changes something when clicked",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "the engine touched its page (64 changes)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Magnet snap\" changes something when clicked",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "the engine touched its page (50 changes)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Stay in drawing mode\" changes something when clicked",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "the engine touched its page (116 changes), visible elements 154 to 157"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Sync drawings on all charts\" changes something when clicked",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "the engine touched its page (7 changes)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Collapse toolbar\" changes something when clicked",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "the engine touched its page (42 changes), visible elements 157 to 84, chart pixels changed (443 to 450 coloured samples)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"1D\" changes something when clicked",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "the engine touched its page (117 changes), visible elements 152 to 157, chart pixels changed (32 to 236 coloured samples)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"7D\" changes something when clicked",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "the engine touched its page (17 changes), visible elements 157 to 160, chart pixels changed (236 to 32 coloured samples)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"1M\" changes something when clicked",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "the engine touched its page (13 changes), visible elements 160 to 157, chart pixels changed (34 to 240 coloured samples)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"3M\" changes something when clicked",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "the engine touched its page (117 changes), visible elements 157 to 160, chart pixels changed (242 to 32 coloured samples)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"6M\" changes something when clicked",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "the engine touched its page (118 changes), visible elements 154 to 160, chart pixels changed (211 to 34 coloured samples)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"YTD\" changes something when clicked",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "the engine touched its page (155 changes), visible elements 152 to 150, chart pixels changed (32 to 344 coloured samples)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"1Y\" changes something when clicked",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "the engine touched its page (7 changes), chart pixels changed (465 to 344 coloured samples)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"5Y\" changes something when clicked",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "the engine touched its page (10 changes), visible elements 150 to 152, chart pixels changed (345 to 32 coloured samples)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"ALL\" changes something when clicked",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "the engine touched its page (7 changes)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Time zone\" changes something when clicked",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "the engine touched its page (123 changes), the control state changed, visible elements 150 to 258, chart pixels changed (339 to 375 coloured samples)"
+    },
+    {
+      "step": "engine",
+      "name": "engine control \"Chart settings\" changes something when clicked",
+      "combo": "dark-1280",
+      "ok": true,
+      "detail": "the engine touched its page (224 changes), the control state changed, visible elements 150 to 241, chart pixels changed (339 to 257 coloured samples)"
+    },
+    {
+      "step": "theme",
+      "name": "settings dock opens from the rail",
+      "combo": "light-390",
+      "ok": true,
+      "detail": "panel settings, text: SETTINGS THEME Graphite & amber Pure black Light (white) None (follow system the"
+    },
+    {
+      "step": "theme",
+      "name": "preset buttons put the page on light",
+      "combo": "light-390",
+      "ok": true,
+      "detail": "preset light, background rgb(255, 255, 255)"
+    },
+    {
+      "step": "default",
+      "name": "bars answer for the default symbol is 200 with bars",
+      "combo": "light-390",
+      "ok": true,
+      "detail": "frxXAUUSD deriv M1 -> 200 bars 1000"
+    },
+    {
+      "step": "default",
+      "name": "chart is drawn",
+      "combo": "light-390",
+      "ok": true,
+      "detail": "coloured samples 96"
+    },
+    {
+      "step": "default",
+      "name": "no horizontal overflow",
+      "combo": "light-390",
+      "ok": true,
+      "detail": "overflow 0px"
+    },
+    {
+      "step": "default",
+      "name": "default chart is not refused",
+      "combo": "light-390",
+      "ok": true,
+      "detail": "11 bars answers"
+    },
+    {
+      "step": "sweep",
+      "name": "no /api/bars answer of the whole run is a gate refusal",
+      "combo": "light-390",
+      "ok": true,
+      "detail": "frxXAUUSD|deriv|M1 200"
+    },
+    {
+      "step": "sweep",
+      "name": "no console error carries a refusal text",
+      "combo": "light-390",
+      "ok": true,
+      "detail": "0 console errors; first: "
+    },
+    {
+      "step": "sweep",
+      "name": "no refusal text on the page at the end",
+      "combo": "light-390",
+      "ok": true,
+      "detail": "DERBYBBINBIQDNSFAN Restart chart 06:35 UTC Privacy Notices log: 1 problem"
+    },
+    {
+      "step": "search",
+      "name": "typing opens the result list with filter chips",
+      "combo": "light-390",
+      "ok": true,
+      "detail": "rows 14, chips 8"
+    },
+    {
+      "step": "chip",
+      "name": "Bybit chip narrows the list to Bybit rows",
+      "combo": "light-390",
+      "ok": true,
+      "detail": "pressed true, rows 14 to 5, every row offers Bybit: true"
+    },
+    {
+      "step": "chip",
+      "name": "Clear filters restores the full list",
+      "combo": "light-390",
+      "ok": true,
+      "detail": "pressed false, rows 5 to 14"
+    },
+    {
+      "step": "pick",
+      "name": "picking a row sets the instrument and closes the list",
+      "combo": "light-390",
+      "ok": true,
+      "detail": "key BTCUSD, ticker cryBTCUSD"
+    },
+    {
+      "step": "broker-menu",
+      "name": "broker menu offers a Bybit perpetual, its mark price and its index price",
+      "combo": "light-390",
+      "ok": true,
+      "detail": "BYBIT_BTCUSDT BYBIT_BTCUSDT.MARK BYBIT_BTCUSDT.INDEX (20 Bybit entries)"
+    },
+    {
+      "step": "bybit-perp",
+      "name": "Bybit perpetual variant from the search bar passes the gate",
+      "combo": "light-390",
+      "ok": true,
+      "detail": "BYBIT_BTCUSDT bybit M1 -> 502 bars undefined {\"error\":\"<urlopen error error sending request for url (https://api.bybit.com/v5/market/kl; selection after the click: bybit BYBIT_BTCU"
+    },
+    {
+      "step": "bybit-mark",
+      "name": "Bybit .MARK variant from the search bar passes the gate",
+      "combo": "light-390",
+      "ok": true,
+      "detail": "BYBIT_BTCUSDT.MARK bybit M1 -> 502 bars undefined {\"error\":\"<urlopen error error sending request for url (https://api.bybit.com/v5/market/ma; selection after the click: bybit BYBIT"
+    },
+    {
+      "step": "bybit-index",
+      "name": "Bybit .INDEX variant from the search bar passes the gate",
+      "combo": "light-390",
+      "ok": true,
+      "detail": "BYBIT_BTCUSDT.INDEX bybit M1 -> 502 bars undefined {\"error\":\"<urlopen error error sending request for url (https://api.bybit.com/v5/market/in; selection after the click: bybit BYBI"
+    },
+    {
+      "step": "deriv-search",
+      "name": "a Deriv symbol picked through search and broker menu loads bars",
+      "combo": "light-390",
+      "ok": true,
+      "detail": "EURUSD -> frxEURUSD: frxEURUSD deriv M1 -> 200 bars 1000, coloured 76"
+    },
+    {
+      "step": "panel-indicators",
+      "name": "indicators dialog opens with content and closes",
+      "combo": "light-390",
+      "ok": true,
+      "detail": "Indicators, metrics, and strategies|Indicators, metrics, and strategies × PERSONAL Favorites My scripts On; open after Escape 0"
+    },
+    {
+      "step": "panel-pine",
+      "name": "pine panel opens with content and closes",
+      "combo": "light-390",
+      "ok": true,
+      "detail": "panel pine, text: PINE EDITOR Untitled script New Open file Save Add to chart 1 2 3 4 Li; closed by rail button"
+    },
+    {
+      "step": "panel-feeds",
+      "name": "feeds panel opens with content and closes",
+      "combo": "light-390",
+      "ok": true,
+      "detail": "panel feeds, text: FEEDS Deriv 43 symbols Bybit 0 charts Binance public feed Biquote 2093; closed by rail button"
+    },
+    {
+      "step": "panel-logs",
+      "name": "logs panel opens with content and closes",
+      "combo": "light-390",
+      "ok": true,
+      "detail": "panel logs, text: PROBLEM feed.bybit: 0 charts All, with debug Info and up Warnings and ; closed by rail button"
+    },
+    {
+      "step": "panel-settings",
+      "name": "settings panel opens with content and closes",
+      "combo": "light-390",
+      "ok": true,
+      "detail": "panel settings, text: SETTINGS THEME Graphite & amber Pure black Light (white) None (follow ; closed by rail button"
+    },
+    {
+      "step": "tf-chip",
+      "name": "5m chip: pressed, chart and request move to M5",
+      "combo": "light-390",
+      "ok": true,
+      "detail": "pressed 5m; frxXAUUSD deriv M5 -> 200 bars 1000"
+    },
+    {
+      "step": "tf-menu",
+      "name": "timeframe button opens the menu with its three groups",
+      "combo": "light-390",
+      "ok": true,
+      "detail": "expanded true, heads Minutes,Hours,Days, current 5 minutes"
+    },
+    {
+      "step": "tf-menu",
+      "name": "picking 15 minutes moves the chart to M15",
+      "combo": "light-390",
+      "ok": true,
+      "detail": "button 15m; frxXAUUSD deriv M15 -> 200 bars 1000"
+    },
+    {
+      "step": "tf-menu",
+      "name": "reopened on a minutes timeframe, Minutes is expanded; Escape closes",
+      "combo": "light-390",
+      "ok": true,
+      "detail": "Minutes expanded true, closed by Escape true"
+    },
+    {
+      "step": "layout",
+      "name": "layout button lists the five layouts",
+      "combo": "light-390",
+      "ok": true,
+      "detail": "expanded true, options 5"
+    },
+    {
+      "step": "layout",
+      "name": "2 side by side shows two charts; 1 chart goes back to one",
+      "combo": "light-390",
+      "ok": true,
+      "detail": "chart surfaces: 11 x 350px -> 22 x 174px \"2 side by side\" after 0 ms -> 11 x 350px \"1 chart\"; 1 bars answers, statuses 200"
+    },
+    {
+      "step": "engine",
+      "name": "engine controls not exercised in this run",
+      "combo": "light-390",
+      "ok": true,
+      "detail": "Lines: not shown at 390px; Fibonacci: not shown at 390px; Patterns: not shown at 390px; Measurements: not shown at 390px; Shapes: not shown at 390px; Text: not shown at 390px; Icon"
+    },
+    {
+      "step": "chart-type",
+      "name": "chart type button lists Vela, Lightweight, KLineChart",
+      "combo": "light-390",
+      "ok": true,
+      "detail": "Vela,Lightweight,KLineChart"
+    },
+    {
+      "step": "chart-type",
+      "name": "Lightweight loads its chart through the gate; Vela comes back",
+      "combo": "light-390",
+      "ok": true,
+      "detail": "lightweight frxXAUUSD deriv M1 -> 200 bars 1000, coloured 127; vela frxXAUUSD deriv M1 -> 200 bars 1000"
+    },
+    {
+      "step": "presets",
+      "name": "preset buttons flip the theme both ways",
+      "combo": "light-390",
+      "ok": true,
+      "detail": "light background rgb(255, 255, 255) -> graphite background rgb(21, 20, 18) -> light"
+    },
+    {
+      "step": "restart",
+      "name": "Restart chart answers and the chart still draws",
+      "combo": "light-390",
+      "ok": true,
+      "detail": "message \"Reconnecting ...\"; frxXAUUSD deriv M1 -> 200 bars 1000; coloured 14"
+    },
+    {
+      "step": "legal",
+      "name": "Privacy and Notices links point at pages that answer 200",
+      "combo": "light-390",
+      "ok": true,
+      "detail": "Privacy 200 text/html; Notices 200 text/html"
+    },
+    {
+      "step": "theme",
+      "name": "settings dock opens from the rail",
+      "combo": "dark-390",
+      "ok": true,
+      "detail": "panel settings, text: SETTINGS THEME Graphite & amber Pure black Light (white) None (follow system the"
+    },
+    {
+      "step": "theme",
+      "name": "preset buttons put the page on graphite",
+      "combo": "dark-390",
+      "ok": true,
+      "detail": "preset graphite, background rgb(21, 20, 18)"
+    },
+    {
+      "step": "default",
+      "name": "bars answer for the default symbol is 200 with bars",
+      "combo": "dark-390",
+      "ok": true,
+      "detail": "frxXAUUSD deriv M1 -> 200 bars 1000"
+    },
+    {
+      "step": "default",
+      "name": "chart is drawn",
+      "combo": "dark-390",
+      "ok": true,
+      "detail": "coloured samples 15"
+    },
+    {
+      "step": "default",
+      "name": "no horizontal overflow",
+      "combo": "dark-390",
+      "ok": true,
+      "detail": "overflow 0px"
+    },
+    {
+      "step": "default",
+      "name": "default chart is not refused",
+      "combo": "dark-390",
+      "ok": true,
+      "detail": "6 bars answers"
+    },
+    {
+      "step": "sweep",
+      "name": "no /api/bars answer of the whole run is a gate refusal",
+      "combo": "dark-390",
+      "ok": true,
+      "detail": "frxXAUUSD|deriv|M1 200"
+    },
+    {
+      "step": "sweep",
+      "name": "no console error carries a refusal text",
+      "combo": "dark-390",
+      "ok": true,
+      "detail": "0 console errors; first: "
+    },
+    {
+      "step": "sweep",
+      "name": "no refusal text on the page at the end",
+      "combo": "dark-390",
+      "ok": true,
+      "detail": "DERBYBBINBIQDNSFAN Restart chart updates/s 0 | last update - | source->server - | server->screen 0 m"
+    },
+    {
+      "step": "search",
+      "name": "typing opens the result list with filter chips",
+      "combo": "dark-390",
+      "ok": true,
+      "detail": "rows 14, chips 8"
+    },
+    {
+      "step": "chip",
+      "name": "Bybit chip narrows the list to Bybit rows",
+      "combo": "dark-390",
+      "ok": true,
+      "detail": "pressed true, rows 14 to 5, every row offers Bybit: true"
+    },
+    {
+      "step": "chip",
+      "name": "Clear filters restores the full list",
+      "combo": "dark-390",
+      "ok": true,
+      "detail": "pressed false, rows 5 to 14"
+    },
+    {
+      "step": "pick",
+      "name": "picking a row sets the instrument and closes the list",
+      "combo": "dark-390",
+      "ok": true,
+      "detail": "key BTCUSD, ticker cryBTCUSD"
+    },
+    {
+      "step": "broker-menu",
+      "name": "broker menu offers a Bybit perpetual, its mark price and its index price",
+      "combo": "dark-390",
+      "ok": true,
+      "detail": "BYBIT_BTCUSDT BYBIT_BTCUSDT.MARK BYBIT_BTCUSDT.INDEX (20 Bybit entries)"
+    },
+    {
+      "step": "bybit-perp",
+      "name": "Bybit perpetual variant from the search bar passes the gate",
+      "combo": "dark-390",
+      "ok": true,
+      "detail": "BYBIT_BTCUSDT bybit M1 -> 502 bars undefined {\"error\":\"<urlopen error error sending request for url (https://api.bybit.com/v5/market/kl; selection after the click: bybit BYBIT_BTCU"
+    },
+    {
+      "step": "bybit-mark",
+      "name": "Bybit .MARK variant from the search bar passes the gate",
+      "combo": "dark-390",
+      "ok": true,
+      "detail": "BYBIT_BTCUSDT.MARK bybit M1 -> 502 bars undefined {\"error\":\"<urlopen error error sending request for url (https://api.bybit.com/v5/market/ma; selection after the click: bybit BYBIT"
+    },
+    {
+      "step": "bybit-index",
+      "name": "Bybit .INDEX variant from the search bar passes the gate",
+      "combo": "dark-390",
+      "ok": true,
+      "detail": "BYBIT_BTCUSDT.INDEX bybit M1 -> 502 bars undefined {\"error\":\"<urlopen error error sending request for url (https://api.bybit.com/v5/market/in; selection after the click: bybit BYBI"
+    },
+    {
+      "step": "deriv-search",
+      "name": "a Deriv symbol picked through search and broker menu loads bars",
+      "combo": "dark-390",
+      "ok": true,
+      "detail": "EURUSD -> frxEURUSD: frxEURUSD deriv M1 -> 200 bars 1000, coloured 10"
+    },
+    {
+      "step": "panel-indicators",
+      "name": "indicators dialog opens with content and closes",
+      "combo": "dark-390",
+      "ok": true,
+      "detail": "Indicators, metrics, and strategies|Indicators, metrics, and strategies × PERSONAL Favorites My scripts On; open after Escape 0"
+    },
+    {
+      "step": "panel-pine",
+      "name": "pine panel opens with content and closes",
+      "combo": "dark-390",
+      "ok": true,
+      "detail": "panel pine, text: PINE EDITOR Untitled script New Open file Save Add to chart 1 2 3 4 Li; closed by rail button"
+    },
+    {
+      "step": "panel-feeds",
+      "name": "feeds panel opens with content and closes",
+      "combo": "dark-390",
+      "ok": true,
+      "detail": "panel feeds, text: FEEDS Deriv 43 symbols Bybit 0 charts Binance public feed Biquote 2093; closed by rail button"
+    },
+    {
+      "step": "panel-logs",
+      "name": "logs panel opens with content and closes",
+      "combo": "dark-390",
+      "ok": true,
+      "detail": "panel logs, text: PROBLEM feed.bybit: 0 charts All, with debug Info and up Warnings and ; closed by rail button"
+    },
+    {
+      "step": "panel-settings",
+      "name": "settings panel opens with content and closes",
+      "combo": "dark-390",
+      "ok": true,
+      "detail": "panel settings, text: SETTINGS THEME Graphite & amber Pure black Light (white) None (follow ; closed by rail button"
+    },
+    {
+      "step": "tf-chip",
+      "name": "5m chip: pressed, chart and request move to M5",
+      "combo": "dark-390",
+      "ok": true,
+      "detail": "pressed 5m; frxXAUUSD deriv M5 -> 200 bars 1000"
+    },
+    {
+      "step": "tf-menu",
+      "name": "timeframe button opens the menu with its three groups",
+      "combo": "dark-390",
+      "ok": true,
+      "detail": "expanded true, heads Minutes,Hours,Days, current 5 minutes"
+    },
+    {
+      "step": "tf-menu",
+      "name": "picking 15 minutes moves the chart to M15",
+      "combo": "dark-390",
+      "ok": true,
+      "detail": "button 15m; frxXAUUSD deriv M15 -> 200 bars 1000"
+    },
+    {
+      "step": "tf-menu",
+      "name": "reopened on a minutes timeframe, Minutes is expanded; Escape closes",
+      "combo": "dark-390",
+      "ok": true,
+      "detail": "Minutes expanded true, closed by Escape true"
+    },
+    {
+      "step": "layout",
+      "name": "layout button lists the five layouts",
+      "combo": "dark-390",
+      "ok": true,
+      "detail": "expanded true, options 5"
+    },
+    {
+      "step": "layout",
+      "name": "2 side by side shows two charts; 1 chart goes back to one",
+      "combo": "dark-390",
+      "ok": true,
+      "detail": "chart surfaces: 11 x 350px -> 22 x 174px \"2 side by side\" after 0 ms -> 11 x 350px \"1 chart\"; 1 bars answers in the layout after 200 ms, 1 in all, statuses 200"
+    },
+    {
+      "step": "chart-type",
+      "name": "chart type button lists Vela, Lightweight, KLineChart",
+      "combo": "dark-390",
+      "ok": true,
+      "detail": "Vela,Lightweight,KLineChart"
+    },
+    {
+      "step": "chart-type",
+      "name": "Lightweight loads its chart through the gate; Vela comes back",
+      "combo": "dark-390",
+      "ok": true,
+      "detail": "lightweight frxXAUUSD deriv M1 -> 200 bars 1000, coloured 171; vela frxXAUUSD deriv M1 -> 200 bars 1000"
+    },
+    {
+      "step": "presets",
+      "name": "preset buttons flip the theme both ways",
+      "combo": "dark-390",
+      "ok": true,
+      "detail": "graphite background rgb(21, 20, 18) -> light background rgb(255, 255, 255) -> graphite"
+    },
+    {
+      "step": "restart",
+      "name": "Restart chart answers and the chart still draws",
+      "combo": "dark-390",
+      "ok": true,
+      "detail": "message \"Reconnecting ...\"; frxXAUUSD deriv M1 -> 200 bars 1000; coloured 15"
+    },
+    {
+      "step": "legal",
+      "name": "Privacy and Notices links point at pages that answer 200",
+      "combo": "dark-390",
+      "ok": true,
+      "detail": "Privacy 200 text/html; Notices 200 text/html"
+    },
+    {
+      "step": "engine",
+      "name": "engine controls not exercised in this run",
+      "combo": "dark-390",
+      "ok": true,
+      "detail": "Magnet snap: not shown at 390px; Stay in drawing mode: not shown at 390px; Sync drawings on all charts: not shown at 390px; Collapse toolbar: not shown at 390px; 1D: not shown at 3"
+    }
+  ]
+}

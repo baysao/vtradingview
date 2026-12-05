@@ -3,6 +3,7 @@
 *.env
 !.env.example
 .mise.local.toml
+mise.*.local.toml
 .services/
 mise.local.toml
 .services/
@@ -33,6 +34,7 @@ Thumbs.db
 # rust
 target/
 target-zigbuild/
+target-linux/
 dist/
 data/
 vendor/

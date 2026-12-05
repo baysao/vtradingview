@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+#MISE description="Run one service in the foreground (pitchfork runs this): svc <redis|hub>; svc ready <name>"
+# One start command per service, the same on dev (Windows) and the host (Linux) (15-19, D-055).
+# Pitchfork (pitchfork.toml) supervises these; nothing here forks or writes pid files.
+#
+# Host or dev is decided by the env file: VTV_ENV_FILE, else /etc/vtv/env when it exists (host),
+# else .env (dev). The file is read as KEY=VALUE lines like a systemd EnvironmentFile (no shell
+# evaluation), so a value with '$', spaces or '=' arrives as written.
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+WIN=0
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) WIN=1 ;; esac
+
+ENV_FILE="${VTV_ENV_FILE:-}"
+if [ -z "$ENV_FILE" ]; then
+  if [ -f /etc/vtv/env ]; then ENV_FILE=/etc/vtv/env; else ENV_FILE="$ROOT/.env"; fi
+fi
+HOST=0
+[ "$ENV_FILE" = /etc/vtv/env ] && HOST=1
+
+load_env() {
+  [ -f "$ENV_FILE" ] || return 0
+  local line k v
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line%$'\r'}"
+    case "$line" in ''|'#'*) continue ;; esac
+    k="${line%%=*}"; v="${line#*=}"
+    k="${k#export }"; k="${k//[[:space:]]/}"
+    case "$k" in ''|*[!A-Za-z0-9_]*) continue ;; esac
+    if [ "${#v}" -ge 2 ]; then
+      case "$v" in \"*\"|\'*\') v="${v:1:${#v}-2}" ;; esac
+    fi
+    export "$k=$v"
+  done < "$ENV_FILE"
+}
+
+# mise tool lookup: the host binaries (vtv, the pinned redis) live in mise.host.toml.
+tool() {
+  if [ "$HOST" = 1 ]; then MISE_ENV=host mise which "$1"; else mise which "$1"; fi
+}
+
+# The msys-linked Windows redis build cannot be exec'd by bash (exit 127); the Windows loader runs it.
+native() {
+  if [ "$WIN" = 1 ]; then
+    exec powershell -NoProfile -ExecutionPolicy Bypass -File "$ROOT/scripts/native.ps1" "$@"
+  fi
+  exec "$@"
+}
+
+redis_port() {
+  local u="${REDIS_URL:-redis://127.0.0.1:16379}"
+  u="${u##*:}"; u="${u%%/*}"
+  printf '%s\n' "$u"
+}
+
+# The msys redis build reads C:/ paths as relative to its cwd: on Windows pass paths relative to ROOT.
+path_arg() {
+  if [ "$WIN" = 1 ] && [ "${1#"$ROOT"/}" != "$1" ]; then printf '%s\n' "${1#"$ROOT"/}"; else printf '%s\n' "$1"; fi
+}
+
+port_open() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+
+redis_cli() {
+  if [ "$WIN" = 1 ]; then
+    printf '%s\n' "$ROOT/scripts/redis-cli-win"
+  else
+    tool redis-cli
+  fi
+}
+
+load_env
+# Dev defaults (mise.toml [env] sets REDIS_URL for `mise run`; pitchfork may start svc without it).
+[ "$HOST" = 1 ] || export REDIS_URL="${REDIS_URL:-redis://127.0.0.1:16379}"
+
+case "${1:-}" in
+  redis)
+    dir="${REDIS_DIR:-$ROOT/data/redis}"
+    mkdir -p "$dir"
+    # A port already taken means another redis: refuse, so the ready check never passes on it.
+    if port_open "$(redis_port)"; then
+      echo "svc redis: 127.0.0.1:$(redis_port) is already in use by another process; stop it first" >&2; exit 1
+    fi
+    native "$(tool redis-server)" "$(path_arg "$ROOT/ops/redis.conf")" --port "$(redis_port)" --dir "$(path_arg "$dir")"
+    ;;
+  hub)
+    if [ "$HOST" = 1 ]; then
+      exec "$(tool vtv)"
+    fi
+    # Dev: local mode by definition (the old dev:hub task): hosted switches from .env are dropped.
+    export AUTH_ENABLED=false
+    unset PUBLIC_ORIGIN DATABASE_URL
+    bin="$ROOT/target/debug/hub-server"
+    [ "$WIN" = 1 ] && bin="$bin.exe"
+    [ -x "$bin" ] || { echo "svc hub: $bin missing; mise run up builds it (justrust build -p hub-server)" >&2; exit 2; }
+    exec "$bin"
+    ;;
+  stop)
+    # Clean redis stop on both OSes: SHUTDOWN SAVE writes the RDB, and on Windows it reaches the
+    # redis.exe that a kill of the bash wrapper does not.
+    [ "${2:-}" = redis ] || { echo "svc stop: <redis>" >&2; exit 2; }
+    port_open "$(redis_port)" || exit 0
+    "$(redis_cli)" -p "$(redis_port)" SHUTDOWN SAVE >/dev/null 2>&1 || true
+    for _ in $(seq 1 20); do port_open "$(redis_port)" || exit 0; sleep 0.5; done
+    echo "svc stop redis: still listening on $(redis_port) after 10 s" >&2; exit 1
+    ;;
+  ready)
+    case "${2:-}" in
+      redis) port_open "$(redis_port)" ;;
+      hub)   port_open "${HUB_HTTP_PORT:-8770}" ;;
+      *) echo "svc ready: <redis|hub>" >&2; exit 2 ;;
+    esac
+    ;;
+  *)
+    echo "usage: svc <redis|hub> | svc ready <redis|hub> | svc stop redis" >&2; exit 2 ;;
+esac

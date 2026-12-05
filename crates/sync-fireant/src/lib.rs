@@ -1,9 +1,10 @@
-//! sync-fireant library: the FireAnt client and config (shared by every FireAnt source),
-//! then one module per source. `mxv` is the commodity feed; a stock source goes beside it.
-//! Exposed so integration tests drive the seams with fakes.
+//! sync-fireant library: the FireAnt client and config (shared by the FireAnt sources),
+//! the Redis sink, and the stock daily job. Exposed so integration tests drive the seams
+//! with fakes.
 
 pub mod config;
+pub mod errors;
 pub mod fireant;
-pub mod mxv;
+pub mod redis_sink;
 pub mod sentry;
 pub mod stock;

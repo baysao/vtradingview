@@ -121,3 +121,84 @@ Source: DNSE investigation on prod (FPT, PNJ), sync-dnse 0.2.1 to 0.2.6, hub 0.3
 - Q2: REST budget: how many symbol-timeframe fetches per cycle are acceptable? (Assume the current 2 requests per second.)
 - Q3: Show stale data with its age, or wait for fresh data? (Assume stale with age.)
 - Q4: Extend the demand queue to binance, bybit, deriv and biquote once DNSE works? (Assume yes, after DNSE is verified.)
+
+## Source switch keeps the last good bars (2026-12-03)
+
+**Symptom (reported by owner):** open FPT on DNSE in every timeframe, keep FPT, switch the source to FireAnt. The chart does not reuse the DNSE bars and stays on "Loading...".
+
+**Measured (live API, 2026-12-03):**
+- `/api/bars?symbol=FPT&source=dnse` returns recent bars (around 45.25).
+- `/api/bars?symbol=FPT&source=fireant` returns 200 but with older bars (around 47.05).
+- `/api/symbols` lists FPT under DNSE only. FireAnt does not list FPT.
+- Each source keeps its own data, so DNSE bars are not carried into a FireAnt view.
+
+**Decision (owner, 2026-12-03):** keep the last good bars. When the chosen source has no fresh data for the symbol, the chart keeps showing the bars it already has, with a short note such as "FireAnt has no fresh data for FPT; showing DNSE". It does not sit on "Loading...".
+
+**Goals:**
+- A source switch never leaves the chart blank or stuck on Loading when the previous bars are still valid.
+- The user can tell which source the bars came from.
+- Stale or missing data from the new source is reported, not hidden.
+
+**Approach direction:**
+- On a source switch, keep the current series until the new source answers with fresh bars for the same symbol and timeframe.
+- If the new source answers with nothing or stale data, keep the last good series and show the note.
+- Do not merge bars from two sources into one series.
+
+**Carried debt:** DEBT-079 (done) requires a stale non-MXV bars response to carry `x-bars-age-s`. The note above can use that header.
+
+**Open questions for /paul:plan:**
+- Which phase owns this? Assumed phase 15 (MXV source handling). Confirm before planning.
+- Should the "Loading..." state be bounded by a timeout, after which the note replaces it?
+
+## Discussion 2026-12-03: one history path for every source (draft, not approved)
+
+Owner direction (verbatim, three points):
+- Many sources, each with its own vendor API. The chart must not treat sources differently.
+- Build one `sync-SOURCE` per source with its own API. Each one saves history into Redis in one uniform shape.
+- The chart reads history through one uniform API, the same for every source.
+- A new source adds a new `sync-SOURCE` only. No frontend rewrite, no new branches in shared code.
+
+### Measured today (2026-12-03)
+- Redis keys already follow one shape: `bars:{source}:{tf}:{symbol}` (`crates/hub-core/src/market/redis_bars.rs:154`), plus a shared series `bars:shared:{tf}:{instrument}` (line 162, the 15-12 decision).
+- The read path is not uniform. `crates/hub-core/src/routes/market.rs` has one function per source: `bars_biquote` (578), `bars_dnse` (672), `bars_mxv` (449), `bars_bridge` (751). Each one has its own limit and tail logic.
+- `to` (the older-history cursor) is read only in `bars_bridge` (line 777). `bars_biquote` and `bars_dnse` never read it. That is why zoom-out on XAUUSD returns the newest bars again.
+- Our Biquote client (`crates/hub-core/src/feeds/biquote.rs:142`) sends only `interval` and `limit` upstream.
+- biquote.io itself honours `to` (measured): `?interval=1m&limit=5&to=<ISO>` returns bars before that time. The boundary bar is included, so the reader must drop it (`time < to`) and ask for one extra.
+- Sync workers named in the phase 15 plans: sync-dnse, sync-fireant, sync-deriv, sync-biquote, sync-binance, sync-bybit. Their code location was not checked in this discussion.
+
+### Proposed shape (best assumption, to confirm)
+1. **Adapter per source.** Each `sync-SOURCE` implements one contract: `live(symbol, tf)` for new bars, and `history(symbol, tf, to, limit)` for older bars. It normalizes to `Bar {time (UTC s), open, high, low, close, volume}`, oldest first, closed bars only, and writes to Redis in the shared shape above.
+2. **One reader.** `/api/bars?symbol&tf&source&limit&to` reads Redis only and returns the newest `limit` bars with `time < to`. It has no per-source branch. Source only selects the key.
+3. **One backfill path.** When the reader's store has no older bars for `to`, it calls the adapter's `history` once for that edge, writes the result, and returns it. This replaces the per-route `to` handling.
+4. **Registry, not routes.** A source is a registry entry (name, adapter, symbols, tfs). Adding a source = one adapter + one entry.
+5. **Frontend unchanged.** The chart keeps the existing `history()` pager (`hub/lab.js`) and the 15-15 incremental fetch.
+
+### Decided (owner, 2026-12-03)
+- D1 (superseded guess): one stored series per normalized symbol and timeframe. Many sync-SOURCE adapters write into it; provenance is a field on each bar. Recorded as D-045.
+- D2 and D3: confirmed by the owner's "yes" (in-process adapter trait; shared series is the default for a symbol carried by several sources).
+
+### Agreed (owner, 2026-12-03), recorded as D-046
+- S1: one canonical name per instrument, with a mapping table built from each source's symbol list.
+- S2: per-symbol source priority list; the first closed bar from the highest-priority source is kept; lower-priority writers fill gaps only.
+- S3: every adapter aligns bars to UTC before writing.
+
+### Still open (from D-045)
+- S1: symbol normalization: one map from each source's symbol names to one canonical name (for example XAUUSD, frxXAUUSD, XAUUSDT, RMT_XAUUSD). Which source names map to which canonical symbol?
+- S2: conflict rule when two sources hold the same bar with different OHLC. Best guess: a per-symbol priority list; the first source with a closed bar wins; later writers fill gaps only.
+- S3: bar boundaries differ by source (broker midnight vs UTC, DEBT-084). The adapter must align to UTC before writing, or the shared series will hold two candles per day.
+
+### Decisions needed (superseded above; kept for history)
+- D1: Keep the shared series for the chart and per-source keys for provenance, or drop per-source keys? Best guess: keep both; the reader serves the shared series by default and per-source only when asked.
+- D2: Adapters in-process inside hub-core, or separate processes per source? Best guess: in-process trait, so a new source is one file and one registry line.
+- D3: Which source is the default for a symbol that several sources carry? Current code: shared series (15-12). Keep.
+
+### Carried debt
+- DEBT-091: upstream equity history for FPT (blocks 15-14 Task 3). Still open.
+- DEBT-070 to DEBT-075: staging runs, blocking phase-15 exit (owner).
+- DEBT-083 to DEBT-086: 15-12 follow-ups (framed note, anchor check, failed-switch broker, double save).
+- DEBT-087: live gap-fill check (needs a trading session).
+- Done: DEBT-088 (merged to main), DEBT-089 (ops runbook), DEBT-090 (D-044).
+
+### Open questions for the owner
+- Does FireAnt (and DNSE) serve equity history for FPT? DEBT-091 needs an account to answer.
+- Confirm D1 to D3 above, or say what to change.

@@ -1,0 +1,10 @@
+15-17 local hosted-mode check (2026-12-03T14:59:55Z); hub-server debug, local mode, REDIS_URL=redis://127.0.0.1:16380/14 (scratch), real upstreams
+health: {"clock_offset_ms":59365,"feeds":{}}
+admin signed out: 404
+binance BTCUSDT M1 first: http 200 in 651 ms; second: 5 bars in 110 ms
+key type: string, TTL: 59 s, stored bars: 1000
+status redis_bars: {'hits': 1, 'misses': 1, 'stale_served': 0}
+fireant M1: {"error":"FireAnt has daily bars only; tf M1 is not available"}
+mxv H1: {"error":"MXV has daily bars only; tf H1 is not available"}
+instruments: http 200; symbols:relation exists=1: it holds ZZRD, the relation test's last write (that test ran in the same scratch db 14), so this request was served from the stored key; the relation build itself is covered by tests/relation.rs, not by this run
+demand:shared members: 0

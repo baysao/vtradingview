@@ -102,3 +102,22 @@ pub fn assert_same(
         (w, g) => bad.push(format!("{path}: {w} vs {g}")),
     }
 }
+
+/// 16-02: lists `symbols` in the hub's catalog for `source` (`symbols:{source}`). `/api/bars` and
+/// `/ws` refuse a symbol the catalog does not list, so a suite that requests bars for a synced
+/// source lists its symbols first, through raw commands and not the collector (the code under
+/// test never builds its own fixture).
+pub async fn seed_catalog(
+    conn: &mut redis::aio::ConnectionManager,
+    source: &str,
+    symbols: &[&str],
+) {
+    if symbols.is_empty() {
+        return;
+    }
+    let _: Result<i64, _> = redis::cmd("SADD")
+        .arg(format!("symbols:{source}"))
+        .arg(symbols)
+        .query_async(conn)
+        .await;
+}

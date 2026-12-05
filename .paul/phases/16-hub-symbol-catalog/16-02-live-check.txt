@@ -1,0 +1,184 @@
+16-02 live check on the dev hub (catalog-gated /api/bars and /ws)
+date: 2026-12-05T03:39:40Z | HEAD: 97383da | tree: HEAD plus the uncommitted 16-02 changes
+
+== 0. DNSE groups before the restart (old binary, old data)
+$ SCARD symbols:group:dnse:HNX:stock -> 303
+$ SCARD symbols:group:dnse:HSX:stock -> 439
+$ SCARD symbols:group:dnse:UPCOM:stock -> 806
+
+== 1. Restart on the new build
+$ mise run down   -> exit 0 (status of up below; down exit recorded in chat)
+$ mise run up     -> builds hub-server (justrust build -p hub-server), starts the serve group
+$ curl -s http://127.0.0.1:8770/api/health -> {"clock_offset_ms":63871,"feeds":{}}
+$ GET symbols:dnse:updated_at -> "1796442051"   (now: 1796442056)
+$ GET symbols:bybit:updated_at -> "1796398758"
+$ GET symbols:deriv:updated_at -> "1796442051"
+$ GET symbols:fireant:updated_at -> "1796398759"
+
+== 2. DNSE groups and meta after the collector pass
+$ SCARD symbols:group:dnse:HNX:index -> 2
+$ SCARD symbols:group:dnse:HNX:stock -> 299
+$ SCARD symbols:group:dnse:HSX:index -> 3
+$ SCARD symbols:group:dnse:HSX:stock -> 437
+$ SCARD symbols:group:dnse:UPCOM:index -> 1
+$ SCARD symbols:group:dnse:UPCOM:stock -> 806
+$ HGETALL symbols:meta:dnse:HNX -> ["exchange", "HNX", "kind", "index"]
+$ HGETALL symbols:meta:dnse:HNX30 -> ["exchange", "HNX", "kind", "index"]
+$ HGETALL symbols:meta:dnse:UPCOM -> ["exchange", "UPCOM", "kind", "index"]
+$ HGETALL symbols:meta:dnse:VN30 -> ["exchange", "HSX", "kind", "index"]
+$ HGETALL symbols:meta:dnse:VNINDEX -> ["exchange", "HSX", "kind", "index"]
+$ HGETALL symbols:meta:dnse:VNXALLSHARE -> ["exchange", "HSX", "kind", "index"]
+$ HGETALL symbols:meta:dnse:FPT -> ["exchange", "HSX", "kind", "stock"]
+$ SCARD symbols:bybit -> 1467
+$ SCARD symbols:deriv -> 43
+$ SCARD symbols:binance -> 9
+$ SCARD symbols:dnse -> 1548
+$ SCARD symbols:fireant -> 3800
+
+== 3. Full catalog on the running dev hub (the ignored test reads the dev catalog in database 0, read only)
+$ REDIS_TEST_URL=redis://127.0.0.1:16379 JUSTRUST_TEST_PARALLEL=0 justrust test -p hub-core --test catalog_gate live_catalog_all_listed -- --ignored --nocapture
+exit: 0
+catalog gate, live catalog: 10220 offered tickers, per source {"binance": 18, "bybit": 3220, "deriv": 86, "dnse": 3096, "fireant": 3800}, 0 refused
+  time    startup 0.98s | compile 0.00s | tests 2.92s | after 0.01s
+  tests   1 passed, 0 failed, 0 ignored, 5 filtered out, 1 binary in 2.92s
+          slowest tests (1 timed, 2.9s summed; a suite cannot finish before its slowest test):
+
+== 4. /api/bars on the dev hub (http://127.0.0.1:8770), listed then unlisted per gated source
+$ python .paul/runs/16-02/http_bars.py http://127.0.0.1:8770 <queries>
+/api/bars?source=dnse&symbol=FPT&tf=M1 -> 502  {"error":"dnse FPT M1: transport: error sending request for url (https://openapi.dnse.com.vn/price/ohlc?symbol=FPT&resolution=1&from=1796202140&to=1796442140&type=STOCK)"}
+/api/bars?source=dnse&symbol=VNINDEX&tf=M1 -> 502  {"error":"dnse VNINDEX M1: transport: error sending request for url (https://openapi.dnse.com.vn/price/ohlc?symbol=VNINDEX&resolution=1&from=1796202142&to=1796442142&type=STOCK)"}
+/api/bars?source=dnse&symbol=ZZGATEDN&tf=M1 -> 404  {"error":"unknown dnse symbol 'ZZGATEDN'"}
+/api/bars?source=fireant&symbol=FPT&tf=D1 -> 502  {"error":"fireant FPT D1: fireant: transport: error sending request for url (https://api.fireant.vn/authentication/login)"}
+/api/bars?source=fireant&symbol=ZZGATEFA&tf=D1 -> 404  {"error":"unknown fireant symbol 'ZZGATEFA'"}
+/api/bars?source=bybit&symbol=BYBIT_BTCUSDT&tf=M1 -> 502  {"error":"<urlopen error error sending request for url (https://api.bybit.com/v5/market/kline?category=linear&symbol=BTCUSDT&interval=1&limit=1000)>"}
+/api/bars?source=bybit&symbol=BYBIT_BTCUSDT.MARK&tf=M1 -> 502  {"error":"<urlopen error error sending request for url (https://api.bybit.com/v5/market/mark-price-kline?category=linear&symbol=BTCUSDT&interval=1&limit=1000)>"}
+/api/bars?source=bybit&symbol=BYBIT_ZZGATEUSDT&tf=M1 -> 404  {"error":"unknown bybit symbol 'BYBIT_ZZGATEUSDT'"}
+/api/bars?source=deriv&symbol=frxXAUUSD&tf=M1 -> 200  [1000 bars] [{"time":1796357760,"open":3689.1,"high":3689.32,"low":3688.05,"close"...
+/api/bars?source=deriv&symbol=ZZGATE&tf=M1 -> 404  {"error":"unknown deriv symbol 'ZZGATE'"}
+/api/bars?source=binance&symbol=BTCUSD&tf=M1 -> 502  {"error":"<urlopen error error sending request for url (https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=1m&limit=1000)>"}
+/api/bars?source=binance&symbol=XAUUSD&tf=M1 -> 502  {"error":"<urlopen error error sending request for url (https://api.binance.com/api/v3/klines?symbol=PAXGUSDT&interval=1m&limit=1000)>"}
+/api/bars?source=binance&symbol=DOTUSD&tf=M1 -> 404  {"error":"unknown binance symbol 'DOTUSD'"}
+/api/bars?source=biquote&symbol=XAUUSD&tf=M1 -> 200  [500 bars] [{"time":1796387760,"open":3648.17,"high":3648.32,"low":3647.65,"close...
+
+== 5. Hosted-mode checks
+$ GET /api/health -> 200
+$ GET /admin/ -> 404
+$ GET /admin/users -> 404
+$ GET /__test-idp/ -> 404
+
+== 6. /ws on the dev hub: unlisted subscribes, then a listed one on the same socket
+$ PROBE_QUIET=1 mise exec -- node .paul/runs/16-02/ws_probe.mjs ws://127.0.0.1:8770/ws <messages>
+{"source":"bybit","symbol":"BYBIT_ZZGATEUSDT","tf":"M1"} -> socket open | {"type":"error","msg":"unknown bybit symbol 'BYBIT_ZZGATEUSDT'"}
+   no second frame in 600 ms: true
+{"source":"deriv","symbol":"ZZGATE","tf":"M1"} -> socket open | {"type":"error","msg":"unknown deriv symbol 'ZZGATE'"}
+   no second frame in 600 ms: true
+{"source":"binance","symbol":"DOTUSD","tf":"M1"} -> socket open | {"type":"error","msg":"unknown binance symbol 'DOTUSD'"}
+   no second frame in 600 ms: true
+{"source":"deriv","symbol":"frxXAUUSD","tf":"M1"} -> socket open | {"type":"history","bars":"1000 bars","source":"deriv","symbol":"frxXAUUSD","tf":"M1"}
+   no second frame in 600 ms: true
+exit: 0
+$ ZSCORE demand:shared M1:ZZGATEUSDT / M1:ZZGATE / M1:DOTUSD (none may exist)
+   M1:ZZGATEUSDT -> null
+   M1:ZZGATE -> null
+   M1:DOTUSD -> null
+$ KEYS *ZZGATE* -> []
+$ KEYS *DOTUSD* -> ["symbols:meta:biquote:DOTUSD", "symbols:meta:bybit:DOTUSDT", "symbols:meta:bybit:S_DOTUSDT", "symbols:meta:bybit:I_DOTUSD", "symbols:meta:biquote:DOTUSDT", "symbols:meta:bybit:S_DOTUSDC"]
+
+   (the *DOTUSD* hits are catalog meta of real Bybit and biquote instruments; none is a bar or demand key)
+
+== 7. Catalog states on a scratch instance: a second hub (port 8771) on an empty scratch Redis (port 16380)
+$ redis-server --port 16380 --bind 127.0.0.1 (started detached, no save, no appendonly; nothing of the dev data)
+$ HUB_HTTP_PORT=8771 REDIS_URL=redis://127.0.0.1:16380 AUTH_ENABLED=false ./target/debug/hub-server.exe   (health after 1s)
+$ health -> {"clock_offset_ms":63871,"feeds":{}}
+-- right after boot
+$ SCARD symbols:bybit -> 966
+$ SCARD symbols:deriv -> 43
+$ SCARD symbols:dnse -> 0
+$ SCARD symbols:fireant -> 3800
+   /api/bars?source=bybit&symbol=BYBIT_BTCUSDT&tf=M1 -> 200  [1000 bars] [{"time":1796382360,"open":51166.4,"high":51200.0,"low":51111.9,"close...
+   /api/bars?source=fireant&symbol=FPT&tf=D1 -> 200  [500 bars] [{"time":1732838400,"open":139.4,"high":145.4,"low":139.0,"close":144....
+   /api/bars?source=deriv&symbol=frxXAUUSD&tf=M1 -> 200  [1000 bars] [{"time":1796357760,"open":3689.1,"high":3689.32,"low":3688.05,"close"...
+   /api/bars?source=dnse&symbol=ZZGATEDN&tf=M1 -> 404  {"error":"unknown dnse symbol 'ZZGATEDN'"}
+   /api/bars?source=dnse&symbol=FPT&tf=M1 -> 200  [452 bars] [{"time":1796264100,"open":45.05,"high":45.15,"low":45.0,"close":45.1,...
+   /api/bars?source=binance&symbol=DOTUSD&tf=M1 -> 404  {"error":"unknown binance symbol 'DOTUSD'"}
+-- 12 s later (bundled lists written; network sources depend on this box's reach)
+$ SCARD symbols:bybit -> 1467
+$ SCARD symbols:deriv -> 43
+$ SCARD symbols:dnse -> 1548
+$ SCARD symbols:fireant -> 3800
+   /api/bars?source=bybit&symbol=BYBIT_BTCUSDT&tf=M1 -> 200  [1000 bars] [{"time":1796382360,"open":51166.4,"high":51200.0,"low":51111.9,"close...
+   /api/bars?source=fireant&symbol=FPT&tf=D1 -> 200  [500 bars] [{"time":1732838400,"open":139.4,"high":145.4,"low":139.0,"close":144....
+   /api/bars?source=deriv&symbol=frxXAUUSD&tf=M1 -> 200  [1000 bars] [{"time":1796357760,"open":3689.1,"high":3689.32,"low":3688.05,"close"...
+   /api/bars?source=dnse&symbol=ZZGATEDN&tf=M1 -> 404  {"error":"unknown dnse symbol 'ZZGATEDN'"}
+$ HGETALL symbols:meta:dnse:VNINDEX -> ["exchange", "HSX", "kind", "index"]
+$ KEYS symbols:group:dnse:* -> ["symbols:group:dnse:HNX:index", "symbols:group:dnse:UPCOM:stock", "symbols:group:dnse:HSX:index", "symbols:group:dnse:UPCOM:index", "symbols:group:dnse:HNX:stock", "symbols:group:dnse:HSX:stock"]
+-- the key is not a set any more (fail closed)
+$ SET symbols:deriv "not a set" -> "OK"
+   /api/bars?source=deriv&symbol=frxXAUUSD&tf=M1 -> 503  {"error":"deriv catalog unreadable: WRONGTYPE: Operation against a key holding the wrong kind of value"}
+   /api/bars?source=deriv&symbol=ZZGATE&tf=M1 -> 503  {"error":"deriv catalog unreadable: WRONGTYPE: Operation against a key holding the wrong kind of value"}
+
+== 8. Not-loaded state on the scratch instance (same second hub on port 8771, scratch Redis started in an empty directory)
+   note on section 7: that scratch Redis was started with the repository root as working directory, so it may
+   have loaded the repository's dump.rdb (a save of dev data from 01:04) at start. That is a read of a file;
+   the dev instance was not touched, and its dump.rdb was not rewritten (mtime unchanged).
+$ DBSIZE before the hub starts -> 0
+$ health after 1s; 5 s later:
+$ SCARD symbols:bybit -> 1467
+$ SCARD symbols:deriv -> 43
+$ SCARD symbols:dnse -> 1548
+$ SCARD symbols:fireant -> 3800
+-- the bybit and fireant sets are removed on the scratch Redis only (the state right after a boot, before the collector's pass)
+$ DEL symbols:bybit symbols:fireant -> 2
+   /api/bars?source=bybit&symbol=BYBIT_BTCUSDT&tf=M1 -> 503  {"error":"bybit catalog is not loaded yet"}
+   /api/bars?source=bybit&symbol=BYBIT_ZZGATEUSDT&tf=M1 -> 503  {"error":"bybit catalog is not loaded yet"}
+   /api/bars?source=fireant&symbol=FPT&tf=D1 -> 503  {"error":"fireant catalog is not loaded yet"}
+   /api/bars?source=deriv&symbol=frxXAUUSD&tf=M1 -> 200  [1000 bars] [{"time":1796357760,"open":3689.1,"high":3689.32,"low":3688.05,"close"...
+$ mise exec -- node .paul/runs/16-02/ws_probe.mjs ws://127.0.0.1:8771/ws <messages>
+   {"source":"bybit","symbol":"BYBIT_BTCUSDT","tf":"M1"} -> socket open | {"type":"error","msg":"bybit catalog is not loaded yet"}
+   {"source":"deriv","symbol":"frxXAUUSD","tf":"M1"} -> socket open | {"type":"history","bars":"1000 bars","source":"deriv","symbol":"frxXAUUSD","tf":"M1"}
+-- scratch instance stopped: hub killed
+scratch redis after shutdown: ConnectionRefusedError: [WinError 10061] No connection could be made b
+scratch hub after kill: HTTP 000 (000 means nothing listens)
+
+== 9. Browser on the dev hub
+Tool note: obscura was tried first. It loaded the page with the default selection (engine frame
+vela.html?symbol=frxXAUUSD&tf=M1&source=deriv&embed=1) and its console held one pre-existing theme
+warning, but its inline screenshot stayed blank with the engine canvases unsized at 300x150, and it
+can neither save a screenshot to disk nor set the viewport. Playwright MCP was used for the four
+cases below (resize and file screenshots). It rendered the same page with bars, and the hub log
+shows no failed request from the obscura load, so the blank was that browser's painting.
+Day note: Saturday. Deriv reports "This market is presently closed. Market will open at
+2026-12-07 00:00:00.", so the status bar reads "last update -" (no live bar arrives). History is
+what the cases check, plus the live subscription opening (/api/health feeds).
+
+9a. 1280x720, no saved selection (default)
+    st = XAUUSD / deriv / frxXAUUSD / M1; 11 history requests
+    /api/bars?symbol=frxXAUUSD&tf=M1&limit=10000&source=deriv (then 10 pages with to=...), all 200;
+    /api/health feeds = deriv:frxXAUUSD; console 0 errors, 1 warning
+    ([vela-ui] theme: base.gridColor "transparent" is not a color the theme can derive from);
+    screenshot 16-02-live-default-1280.png: candles 18:00 to 21:00 UTC, last 3783.8.
+
+9b. 1280x720, saved selection holding an unlisted bybit ticker (the plan's case)
+    localStorage chartHub = {"engine":"vela","key":"ZZGATEUSDT","broker":"bybit","ticker":"BYBIT_ZZGATEUSDT","tf":"M1"}
+    after reload: st = the default (hub.html:785), engine frame the default one; 11 deriv history
+    requests, all 200; no request for the unlisted ticker; feeds = deriv:frxXAUUSD; console 0
+    errors, 1 warning; screenshot 16-02-live-unlisted-reset-1280.png.
+    (The saved value itself is not rewritten by the reset; it stays until the page next saves.)
+
+9c. 390x844, no saved selection
+    st = the default; feeds = deriv:frxXAUUSD; horizontal overflow 0; console 0 errors, 1 warning;
+    screenshot 16-02-live-default-390.png.
+
+9d. extra, not in the plan: a listed key saved with a ticker the catalog does not offer
+    localStorage chartHub = {"engine":"vela","key":"BTCUSD","broker":"bybit","ticker":"BYBIT_ZZGATEUSDT","tf":"M1"}
+    the reset rule checks the instrument key and the broker only, so the page keeps the ticker;
+    /api/bars?symbol=BYBIT_ZZGATEUSDT&tf=M1&limit=10000&source=bybit -> 404, and the engine retries
+    on its own backoff (8 requests in about 10 s); status bar "Feed error: unknown bybit symbol
+    'BYBIT_ZZGATEUSDT'"; per retry one 404 resource error and one "[vela] data fetch failed for
+    BYBIT_ZZGATEUSDT 1 -- unknown bybit symbol 'BYBIT_ZZGATEUSDT'" in the console; screenshot
+    16-02-live-stale-ticker-1280.png. The search bar never offers such a ticker, and before the
+    gate the same stale ticker failed at the origin. Logged as DEBT-118 (the page files are out
+    of this plan's scope).
+
+Result: refusals 0 across the live catalog (10220 offered tickers); each catalog state seen on a
+running server with its exact status and text; the default chart draws at 1280 and 390.

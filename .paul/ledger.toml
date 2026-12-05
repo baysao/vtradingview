@@ -681,7 +681,7 @@ plan = "09-07"
 phase = 9
 action = "apply"
 date = "2026-11-29"
-result = "APPLIED: 3 tasks + 5 owner mid-apply additions (token-value restore; branding via %APPDATA%\vtradingview\manager.json — app_name VTradingView default, logo paths, data URLs to the panel; theme toggle ?theme= > localStorage > graphite; logo packs swap by background — dark theme -> white pack; pre-pair hub-origin warning). Tray: Rust-side only (conf trayIcon would build a second menu-less icon, tauri app.rs:2589); close-to-tray proven, tray icon UIA-proven in system-tray-overflow, left-click/menu gestures owner-side (headless policy-denied). Updater split: download_update auto + update_progress polled + apply_update click-gated; ACL 14->17 quad moved together. v0.3.17 shipped: setup 7.39 MiB sha 5ff0c0d6d2e7703b3ebe65f2b2b2d96d94d6d5939261ddce2790a6b5f0a5fe9d, inner exe sha 55144945d582a71edc80d0c7704015c392216ac108e8d87020848b8b3f05d868, endpoint manifest 0.3.17 sig 448B, bridge zips per-app + root, anonymous 200s, downloaded setup sha == local. NO-GUI-STUB CATCH: cargo tauri build without --features gui ships a 124KB dead installer (size check + 7z pre-upload; release.yml:144 always passes the flag). Gates bare-green (default 100 / gui 102 / fmt / clippy gui -D warnings), mnb red 101 -> green 0 (tray-icon removal is the planted defect); UNIFIED != LANDED (auto_commit false, DEBT-062 at phase close)"
+result = "APPLIED: 3 tasks + 5 owner mid-apply additions (token-value restore; branding via %APPDATA%/vtradingview/manager.json — app_name VTradingView default, logo paths, data URLs to the panel; theme toggle ?theme= > localStorage > graphite; logo packs swap by background — dark theme -> white pack; pre-pair hub-origin warning). Tray: Rust-side only (conf trayIcon would build a second menu-less icon, tauri app.rs:2589); close-to-tray proven, tray icon UIA-proven in system-tray-overflow, left-click/menu gestures owner-side (headless policy-denied). Updater split: download_update auto + update_progress polled + apply_update click-gated; ACL 14->17 quad moved together. v0.3.17 shipped: setup 7.39 MiB sha 5ff0c0d6d2e7703b3ebe65f2b2b2d96d94d6d5939261ddce2790a6b5f0a5fe9d, inner exe sha 55144945d582a71edc80d0c7704015c392216ac108e8d87020848b8b3f05d868, endpoint manifest 0.3.17 sig 448B, bridge zips per-app + root, anonymous 200s, downloaded setup sha == local. NO-GUI-STUB CATCH: cargo tauri build without --features gui ships a 124KB dead installer (size check + 7z pre-upload; release.yml:144 always passes the flag). Gates bare-green (default 100 / gui 102 / fmt / clippy gui -D warnings), mnb red 101 -> green 0 (tray-icon removal is the planted defect); UNIFIED != LANDED (auto_commit false, DEBT-062 at phase close)"
 
 [[entry]]
 plan = "09-07"
@@ -783,3 +783,110 @@ action = "deploy"
 phase = 14
 plan = "14-02"
 at = "2026-12-02T16:00:00+07:00"
+
+[[entry]]
+action = "apply"
+phase = 15
+plan = "15-17"
+at = "2026-12-03T22:05:00+07:00"
+
+[[entry]]
+action = "deploy"
+phase = 15
+plan = "15-17"
+at = "2026-12-03T22:30:00+07:00"
+
+[[entry]]
+action = "apply"
+phase = 15
+plan = "15-18"
+at = "2026-12-03T23:06:00+07:00"
+
+[[entry]]
+action = "unify"
+phase = 15
+plan = "15-18"
+at = "2026-12-04T00:12:00+07:00"
+
+[[entry]]
+action = "unify"
+phase = 15
+plan = "15-19"
+at = "2026-12-04T00:15:00+07:00"
+
+[[entry]]
+plan = "16-01"
+phase = 16
+action = "plan"
+at = "2026-12-04T07:03:00+07:00"
+result = "PLAN created (standard): hub-owned symbol catalog, 5 tasks + 1 decision checkpoint (dnse list source), 7 ACs, mnb properties; depends_on none, wave 1"
+
+[[entry]]
+plan = "15-20"
+phase = 15
+action = "unify"
+at = "2026-12-04T15:33:00+07:00"
+result = "UNIFIED (late-reconcile): SUMMARY existed from APPLY and carried the deploy history; this pass appended the c1f74fc prod deploy + owner-look re-run (48/49, case-6 early-open FAIL), the popMenu rAF follow fix (d418180, case-6 fixed on dev 28/28, tf menu 49/49, broker menu 67/67) and the case-6 closure. DEBT-107 (owner taste call) stays open by design; DEBT-108 (15-21 owner look) still pending. Awaiting owner deploy go for d418180. rules: +0, decisions: +0; reflect: none (config); debt: +0 added, 0 discharged"
+
+[[entry]]
+action = "plan"
+phase = 15
+plan = "15-22"
+at = "2026-12-04T18:24:00+07:00"
+result = "PLAN created (standard): chart-type dropdown like 15-21 (owner: default Vela), the three engine buttons become one trigger + popMenu (third consumer); 6 ACs, unknown saved engine normalises to vela; mnb = wrong-engine plant; 3 tasks (menu, verify script + gates, owner look DEBT-113); depends_on 15-20 (popMenu), wave 2. debt.py hung all session; store read directly, no overdue row"
+
+[[entry]]
+action = "apply"
+phase = 15
+plan = "15-22"
+at = "2026-12-04T20:55:00+07:00"
+result = "APPLIED (Tasks 1-2): the three #engines buttons become one chart-type dropdown (#chartWrap/#chartBtn/#chartMenu, third popMenu consumer, Vela default, unknown saved engine normalises to vela). scripts/verify_chart_menu.mjs 20/20; gate_all 8/8 + receipts; axe 0 and verify_states 36 both themes (open-menu harness); verify_keyboard 17 controls; mnb red 13/20 (case 1 Lightweight/KLineChart) -> green 20/20. Task 3 checkpoint:human-verify waits on the owner deploy go with 15-20/15-21 (DEBT-113); owner look after deploy. Deviations: AC-1 chartMenu reparented to body by popMenu; kit gates take files not URLs (15-20 precedent); normalisation in memory not re-saved. rules: +0, decisions: +0; reflect: none (config); debt: +0 added (DEBT-113 pre-registered), 0 discharged"
+
+[[entry]]
+action = "deploy"
+phase = 15
+plan = "15-22"
+at = "2026-12-04T21:35:00+07:00"
+result = "DEPLOYED vtv 0.3.39 at 73a046a (built linux-musl via cargo-zigbuild; pending range carried the relation fix 4da97b9 + MXV removal 8401a1c the 0.3.38 binary predated). First tar had mode 0644 so the hub-server->vtv rename failed; repacked 0755, re-uploaded, re-ran -> DEPLOY OK. Hosted: local+public /api/health 200, SOURCE 73a046a, /admin/ 404 signed out, vela/lightweight/klinechart/hub 200. Task 3 verified by agent on production with obscura (light/dark 1280, full cycle vela->klinechart->lightweight->vela keeping BTCUSD/biquote/M1) + Playwright 390 width (obscura lacks persistent resize). Owner saved-indicators + taste remain (DEBT-113). Rollback: deploy 0.3.38 8c20679"
+
+[[entry]]
+action = "unify"
+phase = 15
+plan = "15-22"
+at = "2026-12-04T21:45:00+07:00"
+result = "UNIFIED. Plan vs actual: Tasks 1-2 as planned; Task 3 (blocking checkpoint) delegated to an agent browser pass (R-6) and passed on production; deploy 0.3.39 added. Must-not-break re-run green 20/20 (red record 13/20). Reflect skipped (reflect: none); judge_rounds 0; no debt discharged (DEBT-113 waiting for the owner's saved-indicator + taste look). Phase 15 not transitioned (19 plans / 18 summaries). debt: overdue=0 scheduled=2 waiting=41 open=0 done=66 dropped=4"
+
+[[entry]]
+action = "apply"
+phase = 16
+plan = "16-01"
+at = "2026-12-04T23:05:00+07:00"
+result = "APPLIED (all 5 tasks): hub-core/src/symbol_catalog.rs (collector: 6 sources, staging+RENAME empty-refused, meta/group writes, SETNX caps, wait_until_ready PING gate), config symbols_interval, lib spawn in spawn_background; bundled dnse_catalog.json 1548 rows (board codes STO/STX/UPX -> HSX/HNX/UPCOM); bash symbols-* deleted, svc/serve/mise/pitchfork two children, ops/README + docs/hub-symbols.md. Live dev: dnse 1->1548, fireant 3800, biquote 2093, bybit 1467, caps preserved, updated_at stamped, deleted set refills in 1 s; reader keys/shapes unchanged. mnb red 101 (replace_set_refuses_empty fails left [] vs right [AAA,BBB]) -> green 10/10. Gates: clippy hub-core both ways + workspace green; fmt 280 diffs pre-existing at HEAD under pinned rustfmt 1.95.0 (my files clean) -> DEBT-115; workspace test 207/2 and test-idp 305/2, both failures the pre-existing mxv bar_cache cases from 8401a1c (bars path out of scope) -> DEBT-114. Deviations: fixed pre-existing test-idp compile error in lib.rs build_with_auth (extra None), fixed pairing_routes unused_assignments, added wait_until_ready (BusyLoading race), dnse pseudo-indices mislabelled -> DEBT-116. Debt: DEBT-099 discharged; +3 opened. Host deploy pending (UNIFY/handoff)."
+
+[[entry]]
+action = "unify"
+phase = 16
+plan = "16-01"
+at = "2026-12-05T07:33:00+07:00"
+result = "UNIFIED (dev). Plan vs actual: 5/5 tasks; 7/7 ACs on the dev half (AC-4 host fill + the deploy itself are a handoff step, recorded not claimed). Must-not-break re-run green 10/10 (red 101 recorded). Reflect skipped (reflect: none); rsi skipped; judge_rounds 0; debt: overdue=0 scheduled=2 waiting=43 open=0 done=67 dropped=4 (DEBT-099 discharged at APPLY; DEBT-114/115/116 opened). Phase 16 NOT transitioned: ROADMAP names 16-02 (catalog-gated requests) as the second plan; its PLAN.md does not exist yet, so 1 of 2 plans."
+
+[[entry]]
+action = "deploy"
+phase = 16
+plan = "16-01"
+at = "2026-12-05T07:52:00+07:00"
+result = "DEPLOYED vtv 0.3.40 at e23ee3b (cargo zigbuild --release -p hub-server --target x86_64-unknown-linux-musl, separate target-linux dir; packed on the host with hub-server 0755; sha256 f12980e8 matched local/remote; published to registry.giaodich.online, HTTP 200). Host: health local+public 200, SOURCE e23ee3b, /admin 404, serve group redis+hub (no symbols-loop). Collector first pass 00:43:41-43 wrote biquote 2093, binance 9, bybit 1467, deriv 43, dnse 1548, fireant 3800; no errors; caps 0. dnse FPT M1 200; fireant FPT D1 200 (M1 refused verbatim); /api/instruments 6776 with dnse+fireant brokers. DEBT-063 discharged (SYNC_FIREANT_ACCOUNTS present; the fireant fetch succeeded with it). Rollback 0.3.39 at 73a046a. Evidence 16-01-deploy.txt. debt: overdue=0 scheduled=2 waiting=42 open=0 done=68 dropped=4"
+
+[[entry]]
+action = "apply"
+phase = 16
+plan = "16-02"
+at = "2026-12-05T14:07:00+07:00"
+result = "APPLIED (all 7 tasks): crates/hub-core/src/market/catalog_gate.rs (GATED dnse/fireant/bybit/deriv/binance; catalog_member; Listing Listed, Unlisted, NotLoaded, Unreadable, NoCatalog; refusal() is the one source of the 404 and 503 texts; binance against the bundled list, every other wire one SISMEMBER + SCARD); routes/market.rs refuse_unlisted before unsupported(), the cache and any origin call; feeds/hub.rs and feeds/state.rs send one ws error frame and keep the socket; redis_bars.rs dnse auto-add removed. Tests: catalog_gate.rs ac1-ac4 and ac6 plus the ignored live test; fixtures seed the catalog; bar_cache.rs no longer names mxv. dnse_catalog.json: six indices kind=index (symbol_catalog.rs test only). docs/hub-symbols.md gate section. Live dev: 10,220 offered tickers, 0 refused; catalog states with exact texts on a scratch hub. mnb red 2 failed (ac1, ac2) -> green 5/5. Gates: clippy hub-core both ways + workspace green; workspace 500/0, test-idp 332/0; fmt 280 hunks unchanged (DEBT-115); DEBT-114 bar-cache-green; DEBT-116 clean. Task 7: agent browser pass on the dev hub, 203/203 over light and dark at 1280 and 390 (16-02-owner-look-shots.json; obscura 0.2.7 cannot resize or paint the engine, so Playwright ran it); the owner answered deploy. Deviations: the dev hub answered 502 for bybit, binance, dnse and fireant all session while a fresh scratch hub reached them; three shots retaken on the right theme; the drawn measure is weak and is recorded as such; four phone-width look items -> DEBT-120. Debt: DEBT-114, 116, 117 done; 4 opened (DEBT-118 stale saved ticker, DEBT-119, DEBT-120, DEBT-121 owner look on production). Commit 291fd71. debt: overdue=0 scheduled=2 waiting=44 open=0 done=71 dropped=4"
+
+[[entry]]
+action = "deploy"
+phase = 16
+plan = "16-02"
+at = "2026-12-05T14:25:00+07:00"
+result = "DEPLOYED vtv 0.3.41 at 291fd71 (justrust zigbuild --release -p hub-server --target x86_64-unknown-linux-musl, 324.2s, 18,341,056 bytes, sha256 62bf9d0e matched local and remote; packed on the host with hub-server 0755; registry.giaodich.online HTTP 200). Run from /app/vtradingview/repo: the cd /app form in AGENTS.md finds no deploy task any more. DEPLOY OK 2026-12-05T07:06:35Z. Host: health local and public 200, SOURCE 291fd71, /admin 404, /__test-idp 404; collector first pass wrote all six sets (bybit 1467, dnse 1548, fireant 3800, biquote 2093, deriv 43, binance 9); DNSE index groups present. AC-8: listed 200 with bars for dnse FPT M1, fireant FPT D1, deriv frxXAUUSD M1, bybit BYBIT_BTCUSDT M1 (also .MARK and .INDEX) and binance BTCUSD M1; unlisted 404 with the exact text for all five; default chart loads (obscura for the network, Playwright for the picture); Bybit mark price loads through the page. Found: DNSE index symbols answer 502 http 400 at the origin (DEBT-119). Rollback 0.3.40 at e23ee3b. Evidence 16-02-deploy.txt."

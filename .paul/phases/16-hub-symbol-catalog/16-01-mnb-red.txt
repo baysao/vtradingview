@@ -1,0 +1,49 @@
+must-not-break red run (16-01)
+green-at baseline: 19292cd
+check: REDIS_TEST_URL=redis://127.0.0.1:16379 justrust test -p hub-core symbol_catalog
+worktree: throwaway at HEAD (19292cd), uncommitted symbol_catalog.rs/config.rs/lib.rs/feeds copied in
+planted defect: replace_set deletes symbols:{src} on an empty fetch instead of refusing (set_to_write None branch)
+expected: nonzero exit + replace_set_refuses_empty_and_keeps_the_old_set fails
+-----
+justrust: test process started: C:\Users\Dell\project\trade\.mnb-red-16-01\target\debug\deps\hub_core-2d04dc83646fe42f.exe (pid 15408)
+justrust: test process started: C:\Users\Dell\project\trade\.mnb-red-16-01\target\debug\deps\bar_cache-df3d1134a42dd1be.exe (pid 20264)
+justrust: test process started: C:\Users\Dell\project\trade\.mnb-red-16-01\target\debug\deps\hub_core-2d04dc83646fe42f.exe (pid 9480)
+justrust: test process started: C:\Users\Dell\project\trade\.mnb-red-16-01\target\debug\deps\contract-0983ef089849e08a.exe (pid 16900)
+test symbol_catalog::tests::replace_set_refuses_empty_and_keeps_the_old_set ... FAILED <0.038s>
+
+failures:
+
+---- symbol_catalog::tests::replace_set_refuses_empty_and_keeps_the_old_set stdout ----
+
+thread 'symbol_catalog::tests::replace_set_refuses_empty_and_keeps_the_old_set' (17668) panicked at crates\hub-core\src\symbol_catalog.rs:539:9:
+assertion `left == right` failed
+  left: []
+ right: ["AAA", "BBB"]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+failures:
+    symbol_catalog::tests::replace_set_refuses_empty_and_keeps_the_old_set
+
+test result: FAILED. 9 passed; 1 failed; 0 ignored; 0 measured; 183 filtered out; finished in 0.06s
+
+error: test failed: C:\Users\Dell\project\trade\.mnb-red-16-01\target\debug\deps\hub_core-2d04dc83646fe42f.exe exited with code 101 (justrust ran test binaries in parallel; JUSTRUST_TEST_PARALLEL=0 runs them one at a time)
+justrust: not run after the first failing test binary (cargo's fail-fast; --no-fail-fast runs them all): C:\Users\Dell\project\trade\.mnb-red-16-01\target\debug\deps\demand_round_trip-962b358c1cf04d52.exe, C:\Users\Dell\project\trade\.mnb-red-16-01\target\debug\deps\deriv_shared_only-ccd06203efd53474.exe, C:\Users\Dell\project\trade\.mnb-red-16-01\target\debug\deps\dnse_bars-8d2008588e9374ee.exe, C:\Users\Dell\project\trade\.mnb-red-16-01\target\debug\deps\fixture_replay-07428ede0ecc7926.exe, C:\Users\Dell\project\trade\.mnb-red-16-01\target\debug\deps\instruments_facets-16531181695be92b.exe, C:\Users\Dell\project\trade\.mnb-red-16-01\target\debug\deps\logbus_reload-6218050caba98923.exe, C:\Users\Dell\project\trade\.mnb-red-16-01\target\debug\deps\orderflow_golden-33238286ef15fdbc.exe, C:\Users\Dell\project\trade\.mnb-red-16-01\target\debug\deps\orderflow_replay-46f31c958a60da7c.exe, C:\Users\Dell\project\trade\.mnb-red-16-01\target\debug\deps\orderflow_routes-2ad0daf45ad4dfbe.exe, C:\Users\Dell\project\trade\.mnb-red-16-01\target\debug\deps\orderflow_store-874cd9026160ed69.exe, C:\Users\Dell\project\trade\.mnb-red-16-01\target\debug\deps\pairing_routes-74d17304fcf7b90f.exe, C:\Users\Dell\project\trade\.mnb-red-16-01\target\debug\deps\redis_bars-50fc7ca4c4893a7b.exe, C:\Users\Dell\project\trade\.mnb-red-16-01\target\debug\deps\redis_bars_routes-98f17724ad853f2f.exe, C:\Users\Dell\project\trade\.mnb-red-16-01\target\debug\deps\relation-b709ccbaee84b340.exe, C:\Users\Dell\project\trade\.mnb-red-16-01\target\debug\deps\replay_load-0fc4ca415f866ef0.exe, C:\Users\Dell\project\trade\.mnb-red-16-01\target\debug\deps\symbol_hits-51dc5c953a32174f.exe, C:\Users\Dell\project\trade\.mnb-red-16-01\target\debug\deps\ws_e2e-237b521e1dd965ac.exe
+
+justrust: FAILED: 1 of 10 tests failed [your code] in 287.6s
+  time    startup 2.28s | compile 134.57s | gaps 149.16s | tests 0.25s | after 1.34s
+  idle    gaps: cargo 145.6s, shim 3.6s | startup: cargo 2.3s | shim 35.8s of job time over 68 units (local-key 31.3s, key 2.0s, store 1.6s)
+  avoided estimated task time avoided 175.10s (180.31s original - 5.22s measured hit overhead). Not CPU time, wall-clock savings, or a stock comparison.
+  units   68 compiled (24 local, 12 deps, 32 build scripts), 0 fresh, depcache 44 hit/0 miss (original ~180.3s of rustc), localcache 0 hit/24 miss
+  phases  compiler timings for 0/68 compiled units; missing phase data is not zero compiler work. `justrust show 20261204-225012723-16360` explains coverage
+          hub_core (test)                   35.01s  cpu  99.4s      9 MB
+          hub_core                          33.39s  cpu  87.6s      9 MB
+          orderflow_routes (test)            7.33s  cpu  19.4s      9 MB
+          sync_dnse                          5.85s  cpu  16.1s      9 MB
+  tests   9 passed, 1 failed, 0 ignored, 199 filtered out, 3 binaries in 0.25s
+  cpu     23415.9s total (sampled process lower bound), avg 81.4/peak 8.0 of 8 cores; others used 0.5 cores (7 other rustc)
+  memory  peak 2768 MB build, 9 MB largest rustc, 1.5 GB free; stalls not measured (no PSI on this machine)
+  waste   2 issues (estimated cost each; they can overlap):
+          ~149.2s  149.2s inside the build with no compiler running (build scripts or scheduling)
+          ~  1.8s  cargo took 2.3s before compiling anything (resolving, fingerprinting, lock file, registry)
+  more    `justrust log 20261204-225012723-16360` full output, `justrust show 20261204-225012723-16360` full profile
+exit 101

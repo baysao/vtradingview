@@ -1,0 +1,42 @@
+justrust: reflink probe failed; isolated build slots cannot be seeded or refreshed (no artifact copies)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\bar_cache-df3d1134a42dd1be.exe (pid 39180)
+test ac3_marker_gone_fetches_since_the_newest_bar_and_replaces_the_forming_bar ... FAILED <0.149s>
+test ac8_the_cap_keeps_the_newest_and_raises_lo ... FAILED <0.012s>
+
+failures:
+
+---- ac3_marker_gone_fetches_since_the_newest_bar_and_replaces_the_forming_bar stdout ----
+
+thread 'ac3_marker_gone_fetches_since_the_newest_bar_and_replaces_the_forming_bar' (3012) panicked at crates\hub-core\tests\bar_cache.rs:237:5:
+assertion `left == right` failed: one member per bar time
+  left: 2
+ right: 1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- ac8_the_cap_keeps_the_newest_and_raises_lo stdout ----
+
+thread 'ac8_the_cap_keeps_the_newest_and_raises_lo' (21744) panicked at crates\hub-core\tests\bar_cache.rs:403:5:
+assertion `left == right` failed: the layer's default cap is 20,000
+  left: 7
+ right: 6
+
+failures:
+    ac3_marker_gone_fetches_since_the_newest_bar_and_replaces_the_forming_bar
+    ac8_the_cap_keeps_the_newest_and_raises_lo
+
+test result: FAILED. 11 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.40s
+
+error: test failed: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\bar_cache-df3d1134a42dd1be.exe exited with code 101 (justrust ran test binaries in parallel; JUSTRUST_TEST_PARALLEL=0 runs them one at a time)
+
+justrust: FAILED: 2 of 13 tests failed [your code] in 22.4s
+  time    startup 0.91s | compile 20.13s | gaps 0.90s | tests 0.42s | after 0.05s
+  idle    gaps: shim 0.5s, cargo 0.4s | startup: cargo 0.7s, shim 0.2s
+  units   2 compiled (2 local, 0 deps, 0 build scripts), 274 fresh, localcache 0 hit/2 miss. Rebuilt because: edited crates\hub-core\src\market\origin.rs (hub-core)
+  phases  compiler timings for 0/2 compiled units; missing phase data is not zero compiler work. `justrust show 20261203-230031825-39628` explains coverage
+          hub_core                          16.27s  cpu  29.4s      9 MB
+          bar_cache (test)                   3.86s  cpu   5.4s      9 MB
+  tests   11 passed, 2 failed, 0 ignored, 0 filtered out, 1 binary in 0.42s
+  cpu     853.3s total (sampled process lower bound), avg 38.1/peak 8.0 of 8 cores; others used 0.1 cores (1 other rustc)
+  memory  peak 984 MB build, 9 MB largest rustc, 2.3 GB free; stalls not measured (no PSI on this machine)
+  waste   none detected
+  more    `justrust log 20261203-230031825-39628` full output, `justrust show 20261203-230031825-39628` full profile

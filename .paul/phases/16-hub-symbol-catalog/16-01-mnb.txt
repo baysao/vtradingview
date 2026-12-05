@@ -1,0 +1,37 @@
+green-at: 19292cd (+ 16-01 working-tree changes, uncommitted at run time)
+covers: crates/hub-core/src/symbol_catalog.rs
+check: REDIS_TEST_URL=redis://127.0.0.1:16379 justrust test -p hub-core symbol_catalog
+expect: exit 0, 10 passed, 0 failed
+-----
+justrust: reflink probe failed; isolated build slots cannot be seeded or refreshed (no artifact copies)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\hub_core-2d04dc83646fe42f.exe (pid 7792)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\bar_cache-df3d1134a42dd1be.exe (pid 13728)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\contract-0983ef089849e08a.exe (pid 12384)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\demand_round_trip-962b358c1cf04d52.exe (pid 3448)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\deriv_shared_only-ccd06203efd53474.exe (pid 20620)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\dnse_bars-8d2008588e9374ee.exe (pid 17420)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\fixture_replay-07428ede0ecc7926.exe (pid 18864)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\instruments_facets-16531181695be92b.exe (pid 6136)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\logbus_reload-6218050caba98923.exe (pid 11188)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\orderflow_golden-33238286ef15fdbc.exe (pid 18788)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\orderflow_replay-46f31c958a60da7c.exe (pid 21432)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\orderflow_routes-2ad0daf45ad4dfbe.exe (pid 11700)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\orderflow_store-874cd9026160ed69.exe (pid 17832)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\pairing_routes-74d17304fcf7b90f.exe (pid 6792)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\redis_bars-50fc7ca4c4893a7b.exe (pid 21808)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\redis_bars_routes-98f17724ad853f2f.exe (pid 5224)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\relation-b709ccbaee84b340.exe (pid 13244)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\replay_load-0fc4ca415f866ef0.exe (pid 2908)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\symbol_hits-51dc5c953a32174f.exe (pid 21372)
+justrust: test process started: C:\Users\Dell\project\trade\open-source-tradingview\target\debug\deps\ws_e2e-237b521e1dd965ac.exe (pid 19592)
+
+justrust: ok: 10 tests passed in 6.3s
+  time    startup 4.88s | compile 0.00s | tests 0.86s | after 0.61s
+  units   0 compiled (0 local, 0 deps, 0 build scripts), 275 fresh
+  tests   10 passed, 0 failed, 0 ignored, 228 filtered out, 20 binaries in 0.86s
+  cpu     55.8s total (sampled process lower bound), avg 8.8/peak 8.0 of 8 cores; others used 1.0 cores
+  memory  peak 108 MB build, 0 MB largest rustc, 3.3 GB free; stalls not measured (no PSI on this machine)
+  waste   1 issue (estimated cost each; they can overlap):
+          ~  4.4s  cargo took 4.9s before compiling anything (resolving, fingerprinting, lock file, registry)
+  more    `justrust log 20261204-225536694-6876` full output, `justrust show 20261204-225536694-6876` full profile
+exit 0

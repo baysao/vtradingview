@@ -1249,6 +1249,7 @@ dependencies = [
  "sha2",
  "sqlx",
  "subtle",
+ "sync-dnse",
  "sync-fireant",
  "tempfile",
  "tokio",
@@ -3418,7 +3419,7 @@ dependencies = [
 
 [[package]]
 name = "sync-binance"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "dotenvy",
@@ -3431,7 +3432,7 @@ dependencies = [
 
 [[package]]
 name = "sync-biquote"
-version = "0.1.0"
+version = "0.2.1"
 dependencies = [
  "chrono",
  "dotenvy",
@@ -3445,7 +3446,7 @@ dependencies = [
 
 [[package]]
 name = "sync-bybit"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "dotenvy",
@@ -3459,7 +3460,7 @@ dependencies = [
 
 [[package]]
 name = "sync-deriv"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "dotenvy",
@@ -3474,7 +3475,7 @@ dependencies = [
 
 [[package]]
 name = "sync-dnse"
-version = "0.1.0"
+version = "0.2.1"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -3495,7 +3496,7 @@ dependencies = [
 
 [[package]]
 name = "sync-fireant"
-version = "0.1.0"
+version = "0.1.2"
 dependencies = [
  "axum",
  "chrono",

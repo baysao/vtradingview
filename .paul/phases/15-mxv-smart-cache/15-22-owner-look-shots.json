@@ -1,0 +1,40 @@
+{
+  "plan": "15-22",
+  "at": "2026-12-04",
+  "deploy": { "version": "0.3.39", "ref": "73a046a", "result": "DEPLOY OK", "rollback": "MISE_ENV=host mise run deploy 0.3.38 8c20679" },
+  "outcome": "verified by agent on production; owner saved-indicator data and taste judgment remain",
+  "browser": {
+    "obscura": "used on production (public origin); its SSRF guard refuses loopback, so the pre-deploy local pass used Playwright",
+    "playwright": "used for the 390-width pass only (obscura has no persistent resize; per-capture width closes the popover)"
+  },
+  "hosted_checks": [
+    { "check": "local /api/health", "result": "200" },
+    { "check": "public /api/health", "result": "200" },
+    { "check": "public /SOURCE.txt commit", "result": "73a046a4d26459f1dd40399df38184e23a6ef4c6" },
+    { "check": "public /admin/ signed out", "result": "404" },
+    { "check": "public engine pages", "result": "vela.html 200, lightweight.html 200, klinechart.html 200, hub.html 200" }
+  ],
+  "steps": [
+    { "step": 1, "result": "PASS", "detail": "production: #engines gone; #chartBtn in #chartWrap; text Vela; name 'Chart type: Vela'; aria-controls chartMenu; expanded false; chevron present; frame /vela.html" },
+    { "step": 2, "result": "PASS", "detail": "menu open; rows vela/lightweight/klinechart in order; Vela aria-current; expanded true; no dots" },
+    { "step": 3, "result": "PASS", "detail": "pick KLineChart: engine=klinechart; frame /klinechart.html?symbol=BTCUSD&tf=M1&source=biquote (instrument, broker, tf kept); trigger 'KLineChart'; menu closed; focus on trigger" },
+    { "step": 4, "result": "PASS (mechanism)", "detail": "back to Vela: frame /vela.html, same market BTCUSD/biquote/M1; saved-indicator reappearance needs the owner's own indicators (fresh profiles had 0)" },
+    { "step": 5, "result": "PASS", "detail": "screenshots light/dark at 1280 (obscura) and 390 (playwright); menu fits the 390 viewport (rect right 329 of 390); trigger visible; live candles render (frxXAUUSD 1m) in both themes" },
+    { "step": 6, "result": "PASS", "detail": "hosted checks above all green" }
+  ],
+  "functional_script": { "script": "scripts/verify_chart_menu.mjs", "result": "20/20 checks passed (pre-deploy local served page)" },
+  "observation": "Switching to KLineChart while on frxXAUUSD/deriv let the engine report BTCUSD/biquote in the obscura headless context. Cause is the known 12-03 sync-XHR fallback (hub/lab.js:195,217): a status-0 synchronous /api/symbols request leaves LabSymbols with only the BTCUSD fallback, so the klinechart seed resolves to BTCUSD. A real browser's sync XHR succeeds. Not a 15-22 defect (the old three buttons ran the identical handler); with BTCUSD/biquote all three engines keep the market.",
+  "screenshots": [
+    "15-22-mcp-light-1280.png",
+    "15-22-mcp-light-390.png",
+    "15-22-mcp-dark-1280.png",
+    "15-22-mcp-dark-390.png",
+    "15-22-prod-light-390.png",
+    "15-22-prod-dark-390.png"
+  ],
+  "owner_still_to_do": [
+    "confirm their saved indicators reappear on Vela (needs their data)",
+    "taste judgment against the tf/broker controls"
+  ],
+  "debt": "DEBT-113 (owner look after deploy); owner result to 15-22-owner-look.txt"
+}

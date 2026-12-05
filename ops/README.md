@@ -7,23 +7,32 @@ on the host with sudo, or says otherwise.
 
 ## What runs where
 
-All services run through the portable runner (`mise-tasks/service`), NOT systemd (owner
-decision 2026-12-01: consistent workflows across OSes; binaries installed by mise; pid + log
-files under `.services/`; env sourced from `/etc/vtv/env`, the same contract the old units
-used). The retired unit files are kept in `mise-tasks/retired/` for reference only.
+Services run under pitchfork (mise's daemon manager), the same way on dev and the host, with no
+systemd unit of ours (owner decision 2026-12-03, D-055). On the host, `/app/pitchfork.toml`
+(copy of record: `ops/app/pitchfork.toml`) holds two peer daemons under one supervisor:
 
-| Process | Start with | Listens on | Config |
+| Daemon | Runs | Listens on | Config |
 |---|---|---|---|
-| hub-server (release binary) | `MISE_ENV=host mise run service vtv start` | 127.0.0.1:8770 | `/etc/vtv/env` |
-| redis | `MISE_ENV=host mise run service redis start` | 127.0.0.1:6379 | flags in the runner |
-| sync-fireant | `MISE_ENV=host mise run service sync start` | outbound only | `/etc/vtv/env` |
-| caddy | `MISE_ENV=host mise run service caddy start` | 80/443 | `ops/Caddyfile` on /app |
+| `caddy` | `/app`: `mise run serve` (caddy run --config Caddyfile) | 80/443 | `/app/Caddyfile` |
+| `vtradingview` | this repo: `mise-tasks/serve` = redis and the hub as one group | 127.0.0.1:6379, 127.0.0.1:8770 | `/etc/vtv/env`, `ops/redis.conf` |
 | cloudflared | its own installer (unchanged) | outbound only | `/etc/cloudflared/config.yml` |
-| Postgres 17 | distro service | 127.0.0.1:5432 | distro config |
-| backup | `MISE_ENV=host mise run backup` (schedule: cron or the retired timer pattern) | nightly 04:00 UTC | `mise-tasks/backup` |
+| Postgres 17 | distro service (out of scope for D-055) | 127.0.0.1:5432 | distro config |
 
-Quick reference (every service): `mise run service <vtv|redis|caddy|sync> <start|stop|restart|status|logs>`;
-`mise run service:all` / `service:stop-all` for the group.
+`mise-tasks/svc` starts each member with host settings when `/etc/vtv/env` exists (hub: `mise which vtv`;
+redis: the mise redis, data in `REDIS_DIR` = /var/lib/vtv-redis) and dev settings otherwise. Any member
+exiting restarts the group; redis saves its RDB on every clean stop.
+
+The symbol catalog is the hub's own background collector (16-01), not a third child: on boot
+and every `SYMBOLS_INTERVAL` (default 3600 s) the hub fetches each source's list and writes the
+`symbols:*` keys with staging+RENAME, refusing an empty fetch so a failed refresh never clears a
+set. Env: `SYMBOLS_INTERVAL`; fireant needs `SYNC_FIREANT_ACCOUNTS`. Key layout, per-source fetch
+sources and the caps rule: `docs/hub-symbols.md`.
+
+Control (same task names on dev): `mise run up | down | status | logs | restart` in the repo acts on
+`vtradingview`; in `/app`, `mise run up` (ops/app/mise-tasks.toml) re-applies caddy's bind-ports
+capability and starts both. Boot: one line in the ubuntu crontab,
+`@reboot cd /app && PATH=/home/ubuntu/.local/bin:/usr/bin:/bin mise run up`. Logs:
+`pitchfork logs vtradingview` (SQLite store, 7 days).
 
 ## VPS prep (one time)
 
@@ -115,77 +124,20 @@ inbound port; HSTS is set by Cloudflare, not by the origin.
 
 ## Services
 
-One systemd unit boots mise; mise runs and supervises every service (owner model: the unit's
-ExecStart is `mise run service:all`, nothing else is systemd's business). Bootstrap, then start:
+Bootstrap once, then start (see "What runs where" for the daemons):
 
 ```sh
-cd /opt/vtv/repo
-MISE_ENV=host mise run provision        # installs every pinned tool (vtv, redis, caddy, sync-fireant, pgsqlite)
-MISE_ENV=host mise run service:units    # write + enable /etc/systemd/system/vtradingview.service
-MISE_ENV=host mise run health           # probe
+cd /app/vtradingview/repo
+MISE_ENV=host mise install              # every pinned tool (vtv, redis, pitchfork, ...)
+cd /app && mise run up                  # caddy + vtradingview under pitchfork
+MISE_ENV=host mise run status           # from the repo: the daemon list
 ```
 
-The unit calls `mise run service:all` (mise-tasks/serve-all): starts redis -> vtv -> sync ->
-caddy detached (pid + log files under `.services/`), then supervises: a dead child is restarted
-within 5 s, the whole tree stops cleanly on SIGTERM, and `Restart=always` covers a supervisor
-crash. Without the unit the same task runs interactively. Control surface: `systemctl
-start/stop/restart vtradingview` for the tree; `mise run service <svc> status|logs` for one.
-
-Deploy, two modes (both write `hub/SOURCE.txt`, restart via the runner, smoke `/api/health`,
-print the rollback command):
+Deploy a released version (no systemctl; writes hub/SOURCE.txt, pins the version in the git-ignored
+`mise.host.local.toml`, restarts `vtradingview`, smokes local and public `/api/health`, prints the rollback):
 
 ```sh
-# preferred: install the prebuilt release asset, no build and no rust toolchain on the host
-cd /opt/vtv/repo && MISE_ENV=host mise run deploy --from-mise 0.1.0
-# fallback: build from the pushed commit on the host (needs rustup, ~5 min)
-MISE_ENV=host mise run deploy
-```
-
-The prebuilt route uses `mise.toml`'s `[tools."http:vtv"]`: the dev box builds the linux
-tarballs (cargo-zigbuild) and uploads them to the self-hosted registry
-(registry.giaodich.online), and mise installs that asset under
-`~/.local/share/mise/installs/http-vtv/<version>/`. `--from-mise` pins the version with
-`mise use` and swaps in `mise which vtv`, so a rollback is the same one-liner as before.
-A deploy is then: build + upload from the dev box → `mise run deploy --from-mise <version> (MISE_ENV=host)`.
-GitHub Actions CI/CD is turned off (owner decision 2026-12-01: the dev box builds the windows
-and linux binaries).
-
-**Any redeploy that runs `git checkout` by hand must end with the source write** (DEBT-032:
-a bare checkout reverts `hub/SOURCE.txt`, the AGPL offer, to the repo placeholder):
-
-```sh
-sudo -u vtv git -C /opt/vtv/repo checkout -f <tag>
-sudo -u vtv env HOME=/opt/vtv MISE_ENV=host /usr/local/bin/mise install
-bash mise-tasks/write-source   # rewrite the AGPL offer for the checked-out tree
-MISE_ENV=host mise run service vtv restart
-```
-
-The dev stack no longer needs gaffa: `mise run dev` (or `mise run dev:db`, `dev:redis`,
-`dev:hub`, `dev:tunnel`). `mise run gates` runs the Rust gate set; `mise run design` runs the
-served-page design gates.
-
-The host has the same task shape in `mise.host.toml` (loaded with `MISE_ENV=host`; the live
-copies run from `/app/.mise.toml` under `mise-app.service` and converge on the repo file):
-
-| Task | What it does |
-|------|--------------|
-| `MISE_ENV=host mise run serve` | caddy in the foreground (what `mise-app.service` runs) |
-| `MISE_ENV=host mise run restart` | daemon-reload + restart vtv after a binary swap |
-| `MISE_ENV=host mise run health` | liveness probe on 127.0.0.1:8770 |
-| `MISE_ENV=host mise run logs` | follow the hub's journald log |
-| `MISE_ENV=host mise run provision` | one-time bootstrap: apt redis + `mise install` |
-
-Env never flows through mise on the host: systemd's `EnvironmentFile=/etc/vtv/env` owns runtime
-secrets; mise owns tool versions and control tasks only.
-
-Verify afterwards:
-
-```sh
-MISE_ENV=host mise run service vtv status
-curl -fs https://vtradingview.com/api/health
-echo '(hardening notes moved to mise-tasks/retired/vtv.service; the portable runner does not apply unit hardening)'
-grep -q 'http_status:404' /etc/cloudflared/config.yml
-grep -q '127.0.0.1:8770' /etc/cloudflared/config.yml
+cd /app/vtradingview/repo && MISE_ENV=host mise run deploy 0.3.38 8c20679
 ```
 
 ## Backups
@@ -235,3 +187,11 @@ must be public before launch. Keep the repo public; a private repo breaks the li
 - DEBT-021: the public repository URL filled into `hub/notices.html` (DEBT-018's prerequisite
   domain work makes the URL real).
 - Q2 (data redistribution terms), Q3 (trademark): read before announcing.
+
+## Hub page changes need a vtv.service restart
+
+The hub's pages (`hub/*.html`) are served with a Content-Security-Policy that lists a `sha256` hash for each inline `<script>` block. The CSP hashes are computed when the process starts, not per request. So after any change to a page's inline script, restart the service before or right after the files are in place:
+
+    sudo systemctl restart vtv.service
+
+Without the restart the browser blocks the changed inline script, and the hub never initialises. Check the live page afterwards: the hub must reach `st` (the hub's state object) and show no CSP errors from our own scripts.

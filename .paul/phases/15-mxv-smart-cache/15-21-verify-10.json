@@ -1,0 +1,343 @@
+{
+  "base": "http://127.0.0.1:8770",
+  "at": "2026-12-03T21:53:50.648Z",
+  "passed": 66,
+  "total": 67,
+  "results": [
+    {
+      "name": "AC-1.1: BTCUSD menu rows in exact order",
+      "ok": true,
+      "detail": "got(25): Deriv | Bybit | perpetual | USDC perpetual | spot  BYBIT_S_BTCUSDT | spot  BYBIT_S_BTCUSD | inverse | futures 04DEC26 | futures 11DEC26 | futures 18DEC26 | futures 24SEP27 | futures 25DEC26 | futures 25JUN27 | futures 26MAR27 | futures 29JAN27 | USDC perpetual - mark price | inverse - mark price | perpetual - mark price | USDC perpetual - index price | inverse - index price | perpetual - index price | Binance | Biquote | Not offered for BTCUSD | FireAnt\nwant(25): Deriv | Bybit | perpetual | USDC perpetual | spot  BYBIT_S_BTCUSDT | spot  BYBIT_S_BTCUSD | inverse | futures 04DEC26 | futures 11DEC26 | futures 18DEC26 | futures 24SEP27 | futures 25DEC26 | futures 25JUN27 | futures 26MAR27 | futures 29JAN27 | USDC perpetual - mark price | inverse - mark price | perpetual - mark price | USDC perpetual - index price | inverse - index price | perpetual - index price | Binance | Biquote | Not offered for BTCUSD | FireAnt"
+    },
+    {
+      "name": "AC-1.5: #brokers and #variant no longer exist",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "case 1 pick Deriv: chartHub.broker/ticker and chart equal deriv/cryBTCUSD",
+      "ok": true,
+      "detail": "chartHub=deriv/cryBTCUSD chart=deriv/cryBTCUSD"
+    },
+    {
+      "name": "case 1 pick Deriv: menu closed after pick",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "case 1 pick Bybit: chartHub.broker/ticker and chart equal bybit/BYBIT_BTCUSDT",
+      "ok": true,
+      "detail": "chartHub=bybit/BYBIT_BTCUSDT chart=bybit/BYBIT_BTCUSDT"
+    },
+    {
+      "name": "case 1 pick Bybit: menu closed after pick",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "case 1 pick perpetual: chartHub.broker/ticker and chart equal bybit/BYBIT_BTCUSDT",
+      "ok": true,
+      "detail": "chartHub=bybit/BYBIT_BTCUSDT chart=bybit/BYBIT_BTCUSDT"
+    },
+    {
+      "name": "case 1 pick perpetual: menu closed after pick",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "case 1 pick USDC perpetual: chartHub.broker/ticker and chart equal bybit/BYBIT_BTCPERP",
+      "ok": true,
+      "detail": "chartHub=bybit/BYBIT_BTCPERP chart=bybit/BYBIT_BTCPERP"
+    },
+    {
+      "name": "case 1 pick USDC perpetual: menu closed after pick",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "case 1 pick spot  BYBIT_S_BTCUSDT: chartHub.broker/ticker and chart equal bybit/BYBIT_S_BTCUSDT",
+      "ok": true,
+      "detail": "chartHub=bybit/BYBIT_S_BTCUSDT chart=bybit/BYBIT_S_BTCUSDT"
+    },
+    {
+      "name": "case 1 pick spot  BYBIT_S_BTCUSDT: menu closed after pick",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "case 1 pick spot  BYBIT_S_BTCUSD: chartHub.broker/ticker and chart equal bybit/BYBIT_S_BTCUSD",
+      "ok": true,
+      "detail": "chartHub=bybit/BYBIT_S_BTCUSD chart=bybit/BYBIT_S_BTCUSD"
+    },
+    {
+      "name": "case 1 pick spot  BYBIT_S_BTCUSD: menu closed after pick",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "case 1 pick inverse: chartHub.broker/ticker and chart equal bybit/BYBIT_I_BTCUSD",
+      "ok": true,
+      "detail": "chartHub=bybit/BYBIT_I_BTCUSD chart=bybit/BYBIT_I_BTCUSD"
+    },
+    {
+      "name": "case 1 pick inverse: menu closed after pick",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "case 1 pick futures 04DEC26: chartHub.broker/ticker and chart equal bybit/BYBIT_BTCUSDT-04DEC26",
+      "ok": true,
+      "detail": "chartHub=bybit/BYBIT_BTCUSDT-04DEC26 chart=bybit/BYBIT_BTCUSDT-04DEC26"
+    },
+    {
+      "name": "case 1 pick futures 04DEC26: menu closed after pick",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "case 1 pick futures 11DEC26: chartHub.broker/ticker and chart equal bybit/BYBIT_BTCUSDT-11DEC26",
+      "ok": true,
+      "detail": "chartHub=bybit/BYBIT_BTCUSDT-11DEC26 chart=bybit/BYBIT_BTCUSDT-11DEC26"
+    },
+    {
+      "name": "case 1 pick futures 11DEC26: menu closed after pick",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "case 1 pick futures 18DEC26: chartHub.broker/ticker and chart equal bybit/BYBIT_BTCUSDT-18DEC26",
+      "ok": true,
+      "detail": "chartHub=bybit/BYBIT_BTCUSDT-18DEC26 chart=bybit/BYBIT_BTCUSDT-18DEC26"
+    },
+    {
+      "name": "case 1 pick futures 18DEC26: menu closed after pick",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "case 1 pick futures 24SEP27: chartHub.broker/ticker and chart equal bybit/BYBIT_BTCUSDT-24SEP27",
+      "ok": true,
+      "detail": "chartHub=bybit/BYBIT_BTCUSDT-24SEP27 chart=bybit/BYBIT_BTCUSDT-24SEP27"
+    },
+    {
+      "name": "case 1 pick futures 24SEP27: menu closed after pick",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "case 1 pick futures 25DEC26: chartHub.broker/ticker and chart equal bybit/BYBIT_BTCUSDT-25DEC26",
+      "ok": true,
+      "detail": "chartHub=bybit/BYBIT_BTCUSDT-25DEC26 chart=bybit/BYBIT_BTCUSDT-25DEC26"
+    },
+    {
+      "name": "case 1 pick futures 25DEC26: menu closed after pick",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "case 1 pick futures 25JUN27: chartHub.broker/ticker and chart equal bybit/BYBIT_BTCUSDT-25JUN27",
+      "ok": true,
+      "detail": "chartHub=bybit/BYBIT_BTCUSDT-25JUN27 chart=bybit/BYBIT_BTCUSDT-25JUN27"
+    },
+    {
+      "name": "case 1 pick futures 25JUN27: menu closed after pick",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "case 1 pick futures 26MAR27: chartHub.broker/ticker and chart equal bybit/BYBIT_BTCUSDT-26MAR27",
+      "ok": true,
+      "detail": "chartHub=bybit/BYBIT_BTCUSDT-26MAR27 chart=bybit/BYBIT_BTCUSDT-26MAR27"
+    },
+    {
+      "name": "case 1 pick futures 26MAR27: menu closed after pick",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "case 1 pick futures 29JAN27: chartHub.broker/ticker and chart equal bybit/BYBIT_BTCUSDT-29JAN27",
+      "ok": true,
+      "detail": "chartHub=bybit/BYBIT_BTCUSDT-29JAN27 chart=bybit/BYBIT_BTCUSDT-29JAN27"
+    },
+    {
+      "name": "case 1 pick futures 29JAN27: menu closed after pick",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "case 1 pick USDC perpetual - mark price: chartHub.broker/ticker and chart equal bybit/BYBIT_BTCPERP.MARK",
+      "ok": true,
+      "detail": "chartHub=bybit/BYBIT_BTCPERP.MARK chart=bybit/BYBIT_BTCPERP.MARK"
+    },
+    {
+      "name": "case 1 pick USDC perpetual - mark price: menu closed after pick",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "case 1 pick inverse - mark price: chartHub.broker/ticker and chart equal bybit/BYBIT_I_BTCUSD.MARK",
+      "ok": true,
+      "detail": "chartHub=bybit/BYBIT_I_BTCUSD.MARK chart=bybit/BYBIT_I_BTCUSD.MARK"
+    },
+    {
+      "name": "case 1 pick inverse - mark price: menu closed after pick",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "case 1 pick perpetual - mark price: chartHub.broker/ticker and chart equal bybit/BYBIT_BTCUSDT.MARK",
+      "ok": true,
+      "detail": "chartHub=bybit/BYBIT_BTCUSDT.MARK chart=bybit/BYBIT_BTCUSDT.MARK"
+    },
+    {
+      "name": "case 1 pick perpetual - mark price: menu closed after pick",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "case 1 pick USDC perpetual - index price: chartHub.broker/ticker and chart equal bybit/BYBIT_BTCPERP.INDEX",
+      "ok": true,
+      "detail": "chartHub=bybit/BYBIT_BTCPERP.INDEX chart=bybit/BYBIT_BTCPERP.INDEX"
+    },
+    {
+      "name": "case 1 pick USDC perpetual - index price: menu closed after pick",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "case 1 pick inverse - index price: chartHub.broker/ticker and chart equal bybit/BYBIT_I_BTCUSD.INDEX",
+      "ok": true,
+      "detail": "chartHub=bybit/BYBIT_I_BTCUSD.INDEX chart=bybit/BYBIT_I_BTCUSD.INDEX"
+    },
+    {
+      "name": "case 1 pick inverse - index price: menu closed after pick",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "case 1 pick perpetual - index price: chartHub.broker/ticker and chart equal bybit/BYBIT_BTCUSDT.INDEX",
+      "ok": true,
+      "detail": "chartHub=bybit/BYBIT_BTCUSDT.INDEX chart=bybit/BYBIT_BTCUSDT.INDEX"
+    },
+    {
+      "name": "case 1 pick perpetual - index price: menu closed after pick",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "case 1 pick Binance: chartHub.broker/ticker and chart equal binance/BTCUSD",
+      "ok": true,
+      "detail": "chartHub=binance/BTCUSD chart=binance/BTCUSD"
+    },
+    {
+      "name": "case 1 pick Binance: menu closed after pick",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "case 1 pick Biquote: chartHub.broker/ticker and chart equal biquote/BTCUSD",
+      "ok": false,
+      "detail": "chartHub=binance/BTCUSD chart=binance/BTCUSD"
+    },
+    {
+      "name": "case 1 pick Biquote: menu closed after pick",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "AC-1.2: no two rows share visible text",
+      "ok": true,
+      "detail": "25/25"
+    },
+    {
+      "name": "AC-1.2: the two \"spot\" rows carry tickers",
+      "ok": true,
+      "detail": "spot  BYBIT_S_BTCUSDT | spot  BYBIT_S_BTCUSD"
+    },
+    {
+      "name": "AC-1.3 BONKUSDT: only offered brokers enabled",
+      "ok": true,
+      "detail": "Biquote"
+    },
+    {
+      "name": "AC-1.3 BONKUSDT: note reads \"Not offered for BONKUSDT\"",
+      "ok": true,
+      "detail": "Not offered for BONKUSDT"
+    },
+    {
+      "name": "AC-1.3 BONKUSDT: the rest disabled",
+      "ok": true,
+      "detail": "Deriv,Bybit,Binance,FireAnt"
+    },
+    {
+      "name": "AC-1.4: trigger reads Bybit · perpetual on BYBIT_BTCUSDT",
+      "ok": true,
+      "detail": "Bybit · perpetual"
+    },
+    {
+      "name": "AC-1.4: trigger reads Deriv on frxXAUUSD",
+      "ok": true,
+      "detail": "Deriv"
+    },
+    {
+      "name": "case 2: disabled fireant click changes nothing",
+      "ok": true,
+      "detail": "chartHub bybit/BYBIT_BTCUSDT -> bybit/BYBIT_BTCUSDT"
+    },
+    {
+      "name": "case 2: disabled row is disabled and aria-disabled",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "case 3: menu still open after the status repaint",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "case 3: bybit dot bad and name says not answering",
+      "ok": true,
+      "detail": "dot bad / Bybit, not answering: feed timeout"
+    },
+    {
+      "name": "case 3: trigger dot bad too",
+      "ok": true,
+      "detail": "dot bad"
+    },
+    {
+      "name": "case 4: market echo source biquote sets the trigger to Biquote",
+      "ok": true,
+      "detail": "Biquote / Broker: Biquote, connected"
+    },
+    {
+      "name": "case 4: chartHub.broker follows the echo",
+      "ok": true,
+      "detail": "biquote"
+    },
+    {
+      "name": "keyboard: ArrowDown walks enabled rows in order (current, next variant, next broker)",
+      "ok": true,
+      "detail": "BYBIT_BTCUSDT > BYBIT_BTCPERP > BYBIT_S_BTCUSDT"
+    },
+    {
+      "name": "keyboard: focus never lands on a disabled row",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "keyboard: Home first enabled, End last enabled",
+      "ok": true,
+      "detail": "cryBTCUSD .. BTCUSD"
+    },
+    {
+      "name": "keyboard: Escape closes and focus returns to the trigger",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "header row picks bybit opts[0]: chartHub.broker/ticker and chart equal bybit/BYBIT_BTCUSDT",
+      "ok": true,
+      "detail": "chartHub=bybit/BYBIT_BTCUSDT chart=bybit/BYBIT_BTCUSDT"
+    }
+  ]
+}

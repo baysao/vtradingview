@@ -250,6 +250,7 @@ impl EmptyStreaks {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn refresh_intraday(
     http: &reqwest::Client,
     account: &Account,
@@ -323,8 +324,12 @@ pub fn h4_from_h1(h1: &[crate::rest::Bar]) -> Vec<crate::rest::Bar> {
         let start = b.ts - b.ts.rem_euclid(H4);
         match out.last_mut() {
             Some(cur) if cur.ts == start => {
-                cur.h = cur.h.max(b.h);
-                cur.l = cur.l.min(b.l);
+                if b.h > cur.h {
+                    cur.h = b.h;
+                }
+                if b.l < cur.l {
+                    cur.l = b.l;
+                }
                 cur.c = b.c;
                 cur.v += b.v;
             }

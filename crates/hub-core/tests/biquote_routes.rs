@@ -93,8 +93,8 @@ async fn unmounted_source_refuses_and_merges_nothing() {
     );
 }
 
-/// The cache-hit path: a fresh shared ring answers without the upstream, and
-/// the hit counter moves. Requires REDIS_TEST_URL.
+/// The cache-hit path (15-18): a stored head with its fresh marker answers without the
+/// upstream, and the hit counter moves. Requires REDIS_TEST_URL.
 #[tokio::test]
 async fn fresh_ring_answers_without_the_upstream() {
     let Some(url) = redis_url() else {
@@ -112,17 +112,8 @@ async fn fresh_ring_answers_without_the_upstream() {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_secs() as i64;
-    layer
-        .record(
-            "biquote",
-            hub_types::market::Tf::M1,
-            symbol,
-            &[bq_bar(now_ms)],
-        )
-        .await
-        .unwrap();
-    layer
-        .record_shared(hub_types::market::Tf::M1, symbol, &[bq_bar(now_ms)])
+    hub_core::market::bar_cache::BarCache::new(layer.conn.clone())
+        .put(hub_types::market::Tf::M1, symbol, &[bq_bar(now_ms)])
         .await
         .unwrap();
     let state = AppState::build_with_biquote(
@@ -346,12 +337,10 @@ fn iso(ms: i64) -> String {
     )
 }
 
-/// AC-4's stale-on-error half: a ring exists (aged out of Fresh), the upstream
-/// fails, and the route serves the stale ring instead of the 502. The ring's
-/// freshness window for M1 is 90 s, so the test ages the newest bar by writing
-/// an old ts. Requires REDIS_TEST_URL.
+/// 15-17 (D-051b, pure expiry): an upstream failure is a 502 with the cause verbatim; an old
+/// sync ring is never served and nothing is stored. Requires REDIS_TEST_URL.
 #[tokio::test]
-async fn upstream_failure_serves_the_stale_ring_not_a_502() {
+async fn upstream_failure_is_a_502_with_the_cause_and_no_stale_ring() {
     let Some(url) = redis_url() else {
         return;
     };
@@ -366,7 +355,8 @@ async fn upstream_failure_serves_the_stale_ring_not_a_502() {
     let idx = n - 2 - (std::process::id() as usize % 5);
     let symbol = entries[idx]["name"].as_str().unwrap().to_string();
     let symbol = symbol.as_str();
-    // An M1 bar from an hour ago: the ring exists but is Stale (M1's window is 90 s).
+    // A stored bar with no fresh marker: the refresh goes to the origin, and a failure is a 502
+    // (15-18 A2: no stale copy is served).
     let old_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -374,16 +364,20 @@ async fn upstream_failure_serves_the_stale_ring_not_a_502() {
         - 3600;
     let old_ms = old_ms - old_ms % 60;
     layer
-        .record(
-            "biquote",
-            hub_types::market::Tf::M1,
-            symbol,
-            &[bq_bar(old_ms)],
-        )
+        .record_shared(hub_types::market::Tf::M1, symbol, &[bq_bar(old_ms)])
         .await
         .unwrap();
-    layer
-        .record_shared(hub_types::market::Tf::M1, symbol, &[bq_bar(old_ms)])
+    let mut conn = layer.conn.clone();
+    let _: () = redis::cmd("DEL")
+        .arg(format!("bars:fresh:M1:{symbol}"))
+        .query_async(&mut conn)
+        .await
+        .unwrap();
+    let before: Vec<String> = redis::cmd("ZRANGE")
+        .arg(format!("bars:shared:M1:{symbol}"))
+        .arg(0)
+        .arg(-1)
+        .query_async(&mut conn)
         .await
         .unwrap();
     // The client points at a dead port: the upstream fetch always fails.
@@ -399,11 +393,21 @@ async fn upstream_failure_serves_the_stale_ring_not_a_502() {
         &format!("/api/bars?source=biquote&symbol={symbol}&tf=M1"),
     )
     .await;
-    assert_eq!(status, 200, "stale-on-error: {body}");
-    let bars = body.as_array().expect("bare array of bars");
-    assert!(
-        bars.iter().any(|b| b["time"] == old_ms),
-        "the stale ring's bars came back: {}",
-        bars.len()
-    );
+    assert_eq!(status, 502, "no stale copy under D-051b: {body}");
+    let err = body["error"].as_str().expect("an error body");
+    assert!(err.starts_with("biquote:") && err.contains("127.0.0.1:9"), "the cause verbatim: {err}");
+    let marker: bool = redis::cmd("EXISTS")
+        .arg(format!("bars:fresh:M1:{symbol}"))
+        .query_async(&mut conn)
+        .await
+        .unwrap();
+    assert!(!marker, "a failed fetch sets no marker");
+    let after: Vec<String> = redis::cmd("ZRANGE")
+        .arg(format!("bars:shared:M1:{symbol}"))
+        .arg(0)
+        .arg(-1)
+        .query_async(&mut conn)
+        .await
+        .unwrap();
+    assert_eq!(after, before, "a failed fetch writes nothing");
 }

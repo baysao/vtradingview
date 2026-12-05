@@ -1,0 +1,21 @@
+15-19 AC-2 dev up/down (Windows, 2026-12-03T16:53:07Z), redis on 16381 via a scratch env file
+before: hub=0 redis16381=0
+mise run up exit 0
+health 200
+after up: hub=1 redis16381=1
+status:
+open-source-tradingview/vtradingview  running
+keys: 5341
+pitchfork Stopped daemon open-source-tradingview/vtradingview
+serve --stop: stopped redis hub symbols
+health after down 000
+after down: hub=0 redis16381=0
+
+rerun with run = "mise run vtv:serve" (2026-12-03T17:03:05Z)
+before: hub=0 redis16381=0
+mise run up exit 0
+health 200
+after up: hub=1 redis16381=1
+serve --stop: stopped redis hub symbols
+health after down 000
+after down: hub=0 redis16381=0

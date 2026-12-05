@@ -3,12 +3,16 @@
 //! 01-01 owns `ticker`, `bars_query`, `instruments`; 01-02 adds `candles`, `feed_health`, `backoff`.
 
 pub mod backoff;
+pub mod bar_cache;
 pub mod budget;
 pub mod bars_query;
+pub mod catalog_gate;
 pub mod candles;
 pub mod feed_health;
 pub mod instruments;
+pub mod origin;
 pub mod redis_bars;
+pub mod relation;
 pub mod ticker;
 
 pub use bars_query::BarsQuery;

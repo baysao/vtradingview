@@ -11,6 +11,8 @@ hub-types.workspace = true
 # The MXV mapping (11-02): one table, the sync service's crate re-exported. The redis
 # client rides here too (the hub reads what sync-fireant writes; docs/commodity-sync.md).
 sync-fireant = { path = "../sync-fireant" }
+# The DNSE origin client (15-17): the hub fetches DNSE bars itself on a cache miss.
+sync-dnse = { path = "../sync-dnse" }
 redis = { version = "0.27", default-features = false, features = ["tokio-comp", "connection-manager"] }
 csv = "1.3"
 axum.workspace = true

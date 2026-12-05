@@ -55,6 +55,8 @@ async fn instruments_carry_exchange_kind_and_exact_facets() {
         .query_async(&mut conn)
         .await;
     let _: Result<i64, _> = conn.del(format!("symbols:meta:dnse:{no_meta}")).await;
+    // 15-17: the relation is stored; drop any copy another run left so this request builds it.
+    let _: Result<i64, _> = conn.del("symbols:relation").await;
 
     let mut cfg = Config::from_lookup(|_| None).unwrap();
     cfg.http_port = 8775;

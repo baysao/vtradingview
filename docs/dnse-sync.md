@@ -56,4 +56,22 @@ Redis, and records the numbers in this table. No value is taken from the referen
   throttle, subscription diff).
 - `cargo clippy -p sync-dnse --all-targets -- -D warnings`: clean.
 - Started with no credentials and no symbols: refuses start with exit 1, prints no value.
-- Not run: any live DNSE call, any Redis write. Both need the owner's run.
+- Live REST verified (2026-12-04, `.env` creds, dev box): sync-dnse `build_request` signed
+  `GET /price/ohlc` returned 200 with 30 FPT M1 bars for the 14:00-15:00 ICT session window
+  (OHLCV values populated, ts = bar open, epoch seconds). Outside session hours the same
+  signed call returns 200 with empty `t[]` arrays plus `nextTime` (next session open), so
+  empty bodies are normal and must never clear stored bars. The WebSocket stream also
+  authenticated with the same credentials (stream auth is separate from REST signing).
+- Transport note for dev boxes: a dead or absent local proxy exported as `HTTPS_PROXY`/
+  `HTTP_PROXY` (reqwest honours these, PowerShell does not) makes every reqwest call fail
+  with `tunnel error ... os error 10061`. Clear both vars before running sync-dnse or any
+  hub fetch locally. Server hosts run without proxy vars and are unaffected.
+- Still not run: sustained rate (REST req/s, symbols per WS connection), reconnect
+  behaviour, 1-minute bar latency, D1 full-list refresh time.
+
+## Reproducing the live check
+
+`cargo run -p sync-dnse --example probe_signed` (keep the example checked in) prints the
+parsed bar count plus a raw status/body for the same window. It is the standing credential
+check: run it whenever DNSE starts failing to separate credential problems from transport
+or market-hours problems.

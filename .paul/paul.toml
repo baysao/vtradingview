@@ -15,23 +15,18 @@ status = "in_progress"
 phases = 3
 
 [phase]
-number = 14
-name = "MT5 chart color schemes"
-status = "complete"
-plans_completed = 2
-# milestone v0.4 complete (11-14); the owner picks the next milestone
+number = 16
+name = "hub-owned-symbol-catalog"
+status = "in_progress"
+plans_completed = 1
 
 [loop]
-position = "IDLE"
-# The hold pair below is NOT this loop's hold: it is phase 09's owner host session
-# (DEBT-047, blocking phase-09-exit). Clear it when the observation records land in
-# 09-03-SUMMARY.md.
-hold_until = "2026-12-04T00:00:00+07:00"
-hold_reason = "Owner runs the manager install on 103.93.92.204, one `cloudflared tunnel login`, then the four phase-08 checkpoint observations (DEBT-047); the agent cannot reach that host."
+position = "APPLY"
+plan = "16-02"
 
 [satellite]
 groom = true
 
 [stats]
-total_plans = 37
-last_activity = "2026-12-02T16:00:00+07:00"
+total_plans = 43
+last_activity = "2026-12-05T14:40:00+07:00"

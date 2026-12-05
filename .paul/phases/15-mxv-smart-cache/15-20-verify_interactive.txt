@@ -1,0 +1,4 @@
+verify_interactive: FAIL: a state change nobody can see
+  x [C invisible] C:\Users\Dell\project\trade\open-source-tradingview\hub\hub.html  button.lb-btn "1 chart": aria-expanded flipped, but the control looks identical
+  Fix: give the control itself a visual state - a track that fills, an icon that
+       swaps, a label that changes. aria-checked alone serves only a screen reader.

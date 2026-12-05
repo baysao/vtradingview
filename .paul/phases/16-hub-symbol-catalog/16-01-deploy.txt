@@ -1,0 +1,75 @@
+16-01 host deploy (2026-12-05)
+=============================
+
+Version:   vtv 0.3.40
+Ref:       e23ee3b42321a139379bb39a4c720520ecb4c713
+Host:      14.225.216.12 (ubuntu, port 3333), repo /app/vtradingview/repo
+Previous:  0.3.39 at 73a046a
+Rollback:  MISE_ENV=host mise run deploy 0.3.39 73a046a
+
+Build
+-----
+cargo zigbuild --release -p hub-server --target x86_64-unknown-linux-musl
+  CARGO_TARGET_DIR=target-linux (separate from the Windows target dir)
+  Finished in 5m40s; ELF 64-bit LSB, statically linked, stripped, 18,324,512 bytes.
+  sha256 f12980e89ade180ee65679fb3556d35f57d2fbbcd736efe082b242018129d5f7
+  (local and remote checksums match).
+
+Asset
+-----
+Packed on the host from the uploaded binary:
+  tar member: -rwxr-xr-x hub-server (18,324,512 bytes)
+  /app/registry/vtv-v0.3.40-linux-x64.tar.gz, 7,716,629 bytes, root:root 0644
+  https://registry.giaodich.online/vtv-v0.3.40-linux-x64.tar.gz -> HTTP/2 200
+
+Deploy
+------
+MISE_ENV=host mise run deploy 0.3.40 e23ee3b
+  ==> checkout e23ee3b (was 73a046a)
+  hub/SOURCE.txt: offer written for e23ee3b42321a139379bb39a4c720520ecb4c713
+  mise installed http:vtv@0.3.40 (previous 0.3.39)
+  pitchfork restarted the group; DEPLOY OK: vtv 0.3.40 at e23ee3b
+  ROLLBACK: MISE_ENV=host mise run deploy 0.3.39 73a046a
+
+Verification (host, 2026-12-05T00:43Z..00:45Z)
+-----------------------------------------------
+/api/health            local 200, public (https://vtradingview.com) 200
+hub/SOURCE.txt         commit e23ee3b42321a139379bb39a4c720520ecb4c713
+/admin/                404 signed out (never 403)
+process                app/vtradingview running; vtv 0.3.40 pid; redis 8.12.0 pid
+children               serve group = redis + hub; no symbols-loop process
+
+Collector first pass (hub log):
+  00:43:41 symbol_catalog: biquote: 2093 symbol(s)
+  00:43:41 symbol_catalog: binance: 9 symbol(s)
+  00:43:42 symbol_catalog: bybit: 1467 symbol(s)
+  00:43:43 symbol_catalog: deriv: 43 symbol(s)
+  00:43:43 symbol_catalog: dnse: 1548 symbol(s)
+  00:43:43 symbol_catalog: fireant: 3800 symbol(s)
+  no "refresh failed", no cap error, no BusyLoadingError in the last 400 lines
+
+Redis sets (port 6379):
+  biquote=2093 binance=9 bybit=1467 deriv=43 dnse=1548 fireant=3800
+  caps: all six symbols:limit:{src} = 0 (created by SETNX; 0 = no cap)
+  symbols:dnse:updated_at = 1796431423 (2026-12-05T00:43:43Z)
+
+Reader surface:
+  /api/instruments: brokers = deriv, bybit, binance, biquote, dnse, fireant
+                    instruments = 6776
+                    facets.brokers = {binance 9, biquote 2093, bybit 943, deriv 43, dnse 1548, fireant 3800}
+  /api/symbols:     keys symbols, mt5, arm, deriv, bybit, ws_port (unchanged)
+                    per-source entries: biquote 2093, deriv 43, binance 9, dnse 1548
+                    (fireant was never in this array; the search bar reads /api/instruments)
+
+Bars (the DEBT-099 host half):
+  /api/bars?source=dnse&symbol=FPT&tf=M1&limit=3      -> 200, real bars
+  /api/bars?source=fireant&symbol=FPT&tf=D1&limit=3   -> 200, real bars
+  /api/bars?source=fireant&symbol=FPT&tf=M1&limit=3   -> 502 "FireAnt has daily bars only; tf M1 is not available"
+                                                          (the verbatim cause, not a catalog refusal)
+
+Verdict
+-------
+AC-4 host half PASS: symbols:dnse 1 -> 1548 and symbols:fireant 3800 on production, both
+written by the hub collector on the first pass. DEBT-063 discharged: SYNC_FIREANT_ACCOUNTS is
+present in /etc/vtv/env (presence check only; the value was never read or printed), and the
+FireAnt fetch succeeded with it.

@@ -1,0 +1,9 @@
+plant1 exit 101
+plant2 exit 101
+15-18 must-not-break red (2026-12-03). Check: justrust test -p hub-core --test bar_cache (REDIS_TEST_URL=redis://127.0.0.1:16380)
+plant 1: merge script without ZREMRANGEBYSCORE before ZADD.
+  failed: ac3_marker_gone_fetches_since_the_newest_bar_and_replaces_the_forming_bar ("one member per bar time": left 2, right 1)
+          ac8_the_cap_keeps_the_newest_and_raises_lo (stream write duplicated bar 480: left 7, right 6)
+plant 2: head refresh calls fetch(None) instead of fetch(since).
+  failed: ac3 ("the refresh asks since the newest stored bar": left [None, None], right [None, Some(1796313660)])
+Restored from a copy after each plant. Full output: 15-18-mnb-red-1.raw, 15-18-mnb-red-2.raw.

@@ -1,0 +1,22 @@
+PASS  [1] button shows a short label with a chevron  (1m #i-chevron-down)
+PASS  [1] chips are 1m 5m 1H D  (1m 5m 1H D)
+PASS  [1] chart loads on first open
+PASS  [2] menu headers MINUTES HOURS DAYS  (MINUTES,HOURS,DAYS)
+PASS  [2] exactly the current row is highlighted  ({"tf":"M1","rowTf":"M1","highlighted":true,"rows":1})
+PASS  [3] pick 15 minutes: chart loaded
+PASS  [3] button reads 15m and chart tf is M15  ({"src":"M15","saved":"M15"})
+PASS  [4] star 4 hours adds a 4H chip  (1m 5m 1H 4H D)
+PASS  [4] 4H chip still there after reload  (1m 5m 1H 4H D)
+PASS  [5] on 15m (a minutes tf) MINUTES reopens expanded
+PASS  [5] on 1H MINUTES stays collapsed after close and reopen  (false rows visible=false)
+PASS  [1-5] no page error
+PASS  [6] light 1280px: menu still open after the tap  ({"open":true,"l":330,"t":36.5,"r":510,"b":306.5,"w":180,"vw":1280,"vh":800})
+PASS  [6] light 1280px: menu inside the viewport  ({"open":true,"l":330,"t":36.5,"r":510,"b":306.5,"w":180,"vw":1280,"vh":800})
+PASS  [6] light 390px: menu still open after the tap  ({"open":true,"l":194,"t":36.5,"r":374,"b":306.5,"w":180,"vw":390,"vh":844})
+PASS  [6] light 390px: menu inside the viewport  ({"open":true,"l":194,"t":36.5,"r":374,"b":306.5,"w":180,"vw":390,"vh":844})
+PASS  [6] graphite 1280px: menu still open after the tap  ({"open":true,"l":330,"t":36.5,"r":510,"b":306.5,"w":180,"vw":1280,"vh":800})
+PASS  [6] graphite 1280px: menu inside the viewport  ({"open":true,"l":330,"t":36.5,"r":510,"b":306.5,"w":180,"vw":1280,"vh":800})
+PASS  [6] graphite 390px: menu still open after the tap  ({"open":true,"l":194,"t":36.5,"r":374,"b":306.5,"w":180,"vw":390,"vh":844})
+PASS  [6] graphite 390px: menu inside the viewport  ({"open":true,"l":194,"t":36.5,"r":374,"b":306.5,"w":180,"vw":390,"vh":844})
+
+20/20 checks passed

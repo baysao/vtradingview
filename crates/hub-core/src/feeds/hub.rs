@@ -26,11 +26,8 @@ pub struct Wanted {
     /// can check it (a uuid the session owns, or `local` when auth is off), not in the pure
     /// parser.
     pub bridge: Option<String>,
-    /// 11-02: the subscribe said `source:"mxv"`. The Source field keeps Binance (from_wire's
-    /// fallback) so every non-mxv path is unchanged; only ws.rs's mxv branch reads this.
-    pub mxv: bool,
-    /// 13-01: the subscribe said `source:"biquote"`. Same pattern as `mxv` (D-009 parity:
-    /// unknown sources still fall back to Binance); only ws.rs's biquote branch reads this.
+    /// 13-01: the subscribe said `source:"biquote"`. D-009 parity: unknown sources still
+    /// fall back to Binance; only ws.rs's biquote branch reads this.
     pub biquote: bool,
 }
 
@@ -159,6 +156,17 @@ impl FeedHub {
         let history_err =
             |e: String| Refusal::History(format!("{} history failed: {e}", source.display()));
         let ticker = Ticker::parse(source, &want.symbol).map_err(|e| history_err(e.0))?;
+        // The catalog gate (16-02): a symbol the catalog does not list is refused before the
+        // demand write, the cache and the upstream.
+        let listing = crate::market::catalog_gate::check(
+            self.inner.redis_bars.as_ref(),
+            source.as_str(),
+            &want.symbol,
+        )
+        .await;
+        if let Some((_, text)) = listing.refusal(source.as_str(), &want.symbol) {
+            return Err(Refusal::Unlisted(text));
+        }
         // An open live subscription is a view: it is demand for the syncs (15-05).
         if let Some(layer) = &self.inner.redis_bars {
             layer

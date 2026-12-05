@@ -1,6 +1,6 @@
 # 15-09 SUMMARY: /api/bars reads the shared ring only
 
-**Status: applied, uncommitted.** Fix for the duplicate read seen in the production trace (`LRANGE bars:shared:M30:XAUUSD` then `LRANGE bars:deriv:M30:frxXAUUSD`).
+**Status: applied and committed (b7ef4bd). Staging checkpoint not run. Plan not closed.** Fix for the duplicate read seen in the production trace (`LRANGE bars:shared:M30:XAUUSD` then `LRANGE bars:deriv:M30:frxXAUUSD`).
 
 ## Cause (measured)
 - `crates/hub-core/src/routes/market.rs` read the shared ring first, then fell back to the per-source key `bars:{source}:{tf}:{symbol}`.

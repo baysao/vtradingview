@@ -1,14 +1,14 @@
 {
  "gate": "verify_responsive",
  "page": "hub.html",
- "base": "http://127.0.0.1:18780",
+ "base": "http://127.0.0.1:53899",
  "result": "pass",
- "ts": 1796192388.683784,
+ "ts": 1796391988.650415,
  "stamp": {
-  "port": null,
-  "commit": "eb41e78",
+  "port": 53899,
+  "commit": "8401a1c",
   "static_sha": "00fc930e5e39dd7f820906d02805ebc891c2e8f2a28cc6a903e7e31cb100ee0f",
-  "started": "2026-12-02T06:19:48Z"
+  "started": "2026-12-04T13:46:28Z"
  },
  "counts": {
   "pass": true,
@@ -16,19 +16,19 @@
    {
     "width": 320,
     "overflow": 0,
-    "focusables": 25,
+    "focusables": 17,
     "covered": 0
    },
    {
     "width": 768,
     "overflow": 0,
-    "focusables": 25,
+    "focusables": 17,
     "covered": 0
    },
    {
     "width": 1280,
     "overflow": 0,
-    "focusables": 25,
+    "focusables": 17,
     "covered": 0
    }
   ]
