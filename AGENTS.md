@@ -14,7 +14,7 @@
 ## Tools
 
 - Rust: use `justrust` not cargo. `justrust check|test|build|clippy|run` take cargo's args, return cargo's exit code.
-- Linux binaries: build from Windows with cargo-zigbuild (Zig as C cross-compiler, static musl output). No WSL or Docker. Not yet verified in this repo. Once verified, record the exact commands here. Use a separate target dir from the Windows build.
+- Linux binaries: build from Windows with cargo-zigbuild (Zig as C cross-compiler, static musl output). No WSL or Docker. Verified 2026-12-05 (vtv 0.3.40: ELF 64-bit x86-64, statically linked, stripped): `CARGO_TARGET_DIR=target-linux cargo zigbuild --release -p hub-server --target x86_64-unknown-linux-musl`. The tar holds one file, `hub-server` mode 0755 (the host deploy renames it to `vtv`). Use a separate target dir from the Windows build (`target-linux/`, git-ignored).
 - Browser: obscura MCP (`mcp__obscura__browser_*`) first. Playwright MCP (`mcp__playwright__browser_*`) only if obscura is down, errors, or lacks the capability (drag/drop, upload, dialogs, media emulation, resize). Say why when falling back.
 - Search, in order:
   1. `ygrep` first, before Grep, Glob, or Task explore.
