@@ -23,17 +23,17 @@ after v0.3.
 Milestone: v0.4, reopened for phase 15
 Phase: 16 (hub-owned symbol catalog), 1 of 2 plans unified
 Plan: 16-01 UNIFIED 2026-12-05 (dev); 16-02 (catalog-gated requests) not yet planned
-Status: UNIFIED 2026-12-05. 16-01 ships the hub-owned symbol catalog: the hub writes every
-`symbols:*` set, the bash `symbols-*` collectors are retired, live dnse 1548 / fireant 3800 /
-bybit 1467 / biquote 2093. Host deploy pending (handoff; production still runs the pre-16-01
-hub). Phase 16 stays open for 16-02.
+Status: UNIFIED 2026-12-05 and deployed to production as vtv 0.3.40 at e23ee3b. 16-01 ships the
+hub-owned symbol catalog: the hub writes every `symbols:*` set, the bash `symbols-*` collectors
+are retired, and the host's first pass filled dnse 1548 / fireant 3800 / bybit 1467 /
+biquote 2093 / deriv 43. Phase 16 stays open for 16-02.
 15-20 unified; 15-21 applied (owner look DEBT-108 open); 15-22 applied + deployed +
 unified, Task 3 verified by agent on production (obscura + Playwright for phone width); only the
 owner's saved-indicator check and taste judgment remain (DEBT-113).
 Overlap exception (APPLY 15-22): 15-21 (APPLYING, owner look DEBT-108) and 15-22 both write
 hub/hub.html. 15-21's tree is committed and clean (git diff empty), so it no longer edits the file;
 serializing 15-22 behind 15-21's owner look would stall the chart-type control for no routing gain.
-Last activity: 2026-12-05T07:33+07:00, Unified 16-01 (hub-owned symbol catalog; host deploy pending)
+Last activity: 2026-12-05T07:52+07:00, Deployed 16-01 (vtv 0.3.40 at e23ee3b; production dnse 1548, fireant 3800)
 
 Progress:
 - Milestone: [████████░░] 80% (v0.4: 11-14 done; 15 open; 16 1/2)
@@ -62,17 +62,17 @@ PLAN ──▶ APPLY ──▶ UNIFY
                             mnb red 101 -> green 10/10 (re-run 10/10 at UNIFY); clippy both ways +
                             workspace green. fmt 280 diffs pre-existing at HEAD (DEBT-115);
                             workspace/test-idp 2 pre-existing mxv bar_cache failures (DEBT-114).
-                            Host deploy pending (handoff). Phase 16 open: 16-02 not yet planned.]
+                            Deployed 0.3.40 at e23ee3b; host dnse 1548, fireant 3800, no collector
+                            errors. Phase 16 open: 16-02 not yet planned.]
 ```
 ## Session Continuity
 
-Last session: 2026-12-05T07:33+07:00 (16-01 unified)
-Stopped at: 16-01 UNIFIED (dev). Hub owns the symbol catalog; bash symbols-* retired; live dnse
- 1548 / fireant 3800 / bybit 1467 / biquote 2093 / deriv 43; caps preserved; mnb re-run 10/10
+Last session: 2026-12-05T07:52+07:00 (16-01 unified and deployed)
+Stopped at: 16-01 UNIFIED and DEPLOYED as vtv 0.3.40 at e23ee3b (rollback 0.3.39 at 73a046a).
+ Host first pass: dnse 1548, fireant 3800, bybit 1467, biquote 2093, deriv 43, binance 9;
+ dnse FPT M1 200; fireant FPT D1 200; /api/instruments 6,776; /admin 404. mnb re-run 10/10
  green at UNIFY. Phase 16 open: 16-02 (catalog-gated requests) not yet planned.
- DUE (handoff): host deploy of 16-01 (production still runs the pre-16-01 hub); needs the work
- committed + pushed so the host can fetch the ref.
-Next action: the host deploy first (owner decision), then /paul:plan for 16-02.
+Next action: /paul:plan for 16-02 (catalog-gated requests).
 Resume file: .paul/phases/16-hub-symbol-catalog/16-01-SUMMARY.md
 Resume context:
 - 16-01 writer is the hub (`symbol_catalog.rs`); dnse list is the bundled curated JSON
@@ -80,9 +80,9 @@ Resume context:
 - MXV is fully deleted (DEBT-112 done, commit 8401a1c); phase 16 does no MXV work.
 - Serve group is redis + hub only; `SYMBOLS_INTERVAL` (default 3600) drives both the collector
   and `market/relation.rs`.
-- Prod: symbols:dnse and symbols:fireant are still empty until the 16-01 deploy; caps are live.
+- Production now runs 0.3.40; the bash symbols-* tasks no longer exist in the deployed checkout.
 - Open debt from 16-01: DEBT-114 (stale mxv bar_cache tests), DEBT-115 (repo fmt baseline),
-  DEBT-116 (DNSE pseudo-indices labelled stock).
+  DEBT-116 (DNSE pseudo-indices labelled stock). DEBT-063 discharged at deploy.
 
 ### Earlier session notes
 

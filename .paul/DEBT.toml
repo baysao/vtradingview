@@ -692,8 +692,9 @@ kind = "uat"
 origin = "11-01 plan (pre-registered human-only input, paul-plan rule)"
 owner = "owner"
 trigger = "event:sync-commodity-credentials"
-status = "waiting"
+status = "done"
 check = { type = "command", run = "ssh 14.225.216.12 \"grep -c '^SYNC_FIREANT_ACCOUNTS=' /etc/vtv/env\"", expect_nonzero = true, note = "the check asserts presence only; the value itself is never printed or committed" }
+resolved = "2026-12-05: presence check returns 1 on the host, and the 16-01 deploy's hub FireAnt fetch wrote 3,800 symbols (16-01-deploy.txt). The owner's input landed; the value was never read."
 
 [[debt]]
 id = "DEBT-064"

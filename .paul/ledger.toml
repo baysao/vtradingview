@@ -869,3 +869,10 @@ phase = 16
 plan = "16-01"
 at = "2026-12-05T07:33:00+07:00"
 result = "UNIFIED (dev). Plan vs actual: 5/5 tasks; 7/7 ACs on the dev half (AC-4 host fill + the deploy itself are a handoff step, recorded not claimed). Must-not-break re-run green 10/10 (red 101 recorded). Reflect skipped (reflect: none); rsi skipped; judge_rounds 0; debt: overdue=0 scheduled=2 waiting=43 open=0 done=67 dropped=4 (DEBT-099 discharged at APPLY; DEBT-114/115/116 opened). Phase 16 NOT transitioned: ROADMAP names 16-02 (catalog-gated requests) as the second plan; its PLAN.md does not exist yet, so 1 of 2 plans."
+
+[[entry]]
+action = "deploy"
+phase = 16
+plan = "16-01"
+at = "2026-12-05T07:52:00+07:00"
+result = "DEPLOYED vtv 0.3.40 at e23ee3b (cargo zigbuild --release -p hub-server --target x86_64-unknown-linux-musl, separate target-linux dir; packed on the host with hub-server 0755; sha256 f12980e8 matched local/remote; published to registry.giaodich.online, HTTP 200). Host: health local+public 200, SOURCE e23ee3b, /admin 404, serve group redis+hub (no symbols-loop). Collector first pass 00:43:41-43 wrote biquote 2093, binance 9, bybit 1467, deriv 43, dnse 1548, fireant 3800; no errors; caps 0. dnse FPT M1 200; fireant FPT D1 200 (M1 refused verbatim); /api/instruments 6776 with dnse+fireant brokers. DEBT-063 discharged (SYNC_FIREANT_ACCOUNTS present; the fireant fetch succeeded with it). Rollback 0.3.39 at 73a046a. Evidence 16-01-deploy.txt. debt: overdue=0 scheduled=2 waiting=42 open=0 done=68 dropped=4"

@@ -1,6 +1,6 @@
 # 16-01 SUMMARY: hub-owned symbol catalog
 
-**Status:** UNIFIED 2026-12-05 (dev). Host deploy pending (handoff step; not a plan task).
+**Status:** UNIFIED 2026-12-05 (dev). Deployed to production 2026-12-05 as vtv 0.3.40 at e23ee3b.
 **Plan:** `.paul/phases/16-hub-symbol-catalog/16-01-PLAN.md`
 **Applied:** 2026-12-04
 **Unified:** 2026-12-05
@@ -43,7 +43,7 @@ The hub-server now collects every source's symbol list itself and writes the Red
 | AC-1 hub writes every set, bash layout | PASS (dev) | `16-01-live-check.txt` s1,s4: counts match; meta/group keys match the dump (group sums equal set sizes) |
 | AC-2 safe write (empty refused, others refresh, warning names source) | PASS | mnb red/green (unit) + s6: `DEL symbols:bybit`, restart -> back at 1467 within 1 s; live bybit/fireant fetch failures kept their sets and logged `symbol_catalog: <src> refresh failed` |
 | AC-3 reader compatibility | PASS (with caveat) | s5: `/api/symbols` and `/api/instruments` keys/shapes unchanged; per-broker variant sets identical except the dnse fill and bybit upstream churn. Raw byte diff is not empty because the pre-switch baseline had a failed bybit refresh and a stale relation (honest note in s5) |
-| AC-4 dnse + fireant fill | PASS (dev half) | s1: dnse 1 -> 1548, fireant 3800 (hub logged in with `SYNC_FIREANT_ACCOUNTS`). Host fill is a deploy-time check |
+| AC-4 dnse + fireant fill | PASS (dev + host) | dev s1: dnse 1 -> 1548, fireant 3800. Host after the 0.3.40 deploy: dnse 1548, fireant 3800, both written by the collector's first pass (`16-01-deploy.txt`) |
 | AC-5 caps + one-writer | PASS | s2 caps `0 0 0 0 1 0` before/after (dnse keeps live 1); s3 `updated_at` stamped |
 | AC-6 bash collectors retire cleanly | PASS | `grep -r "symbols-loop\|symbols-seed\|symbols-refresh\|symbols-meta" docs ops scripts mise.toml mise-tasks` exit 1 (clean); `svc` usage `svc <redis\|hub> \| svc ready <redis\|hub> \| svc stop redis`; `serve` starts redis + hub; `pitchfork.toml` unchanged |
 | AC-7 boot not blocked | PASS | collector spawns (never awaited); first pass runs in the background; `wait_until_ready` PING-polls Redis so a loading RDB does not lose the first pass |
@@ -138,11 +138,18 @@ Full record in `16-01-gates.txt`.
 - `.paul/DEBT.toml` (DEBT-099 discharged; DEBT-114/115/116 opened)
 - Evidence: `16-01-live-check.txt`, `16-01-mnb-red.txt`, `16-01-mnb.txt`, `16-01-gates.txt`
 
-## Deploy note
+## Deploy
 
-The plan changes the hub binary; production still runs the pre-16-01 hub. A host deploy
-(`MISE_ENV=host mise run deploy <version> <ref>` on the host) is the UNIFY/handoff step,
-after which the host's empty `symbols:dnse`/`symbols:fireant` fill on the first pass.
+Deployed 2026-12-05: **vtv 0.3.40 at e23ee3b** (rollback 0.3.39 at 73a046a). Built with
+`cargo zigbuild --release -p hub-server --target x86_64-unknown-linux-musl` (statically
+linked), published to `registry.giaodich.online`, then `MISE_ENV=host mise run deploy 0.3.40
+e23ee3b` on the host.
+
+Host verification (`16-01-deploy.txt`): health 200 local and public; SOURCE e23ee3b; the
+collector's first pass wrote all six sets (dnse 1548, fireant 3800, bybit 1467, biquote 2093,
+deriv 43, binance 9) with no errors; dnse FPT M1 bars 200; fireant FPT D1 200; `/api/instruments`
+serves dnse and fireant brokers (6,776 instruments); `/admin/` 404; the serve group is redis +
+hub with no symbols-loop process.
 
 ## Reflect and RSI
 
@@ -152,9 +159,9 @@ after which the host's empty `symbols:dnse`/`symbols:fireant` fill on the first 
 
 ## UNIFY reconciliation
 
-- Plan vs actual: 5/5 tasks executed; 7/7 ACs pass on the dev half. AC-4's host fill and the
-  deploy itself remain a handoff step, recorded here rather than claimed.
+- Plan vs actual: 5/5 tasks executed; 7/7 ACs pass, AC-4 on dev and host (deploy above).
 - Phase position: 16-01 is the first of phase 16's two plans (ROADMAP names 16-02,
   catalog-gated requests, owner scope extension 2026-12-04). 16-02's PLAN.md does not exist
   yet, so phase 16 is **not** closed here: 1 of 2 plans.
-- Debt at close: overdue 0, scheduled 2, waiting 43, open 0, done 67, dropped 4.
+- Debt at close: overdue 0, scheduled 2, waiting 42, open 0, done 68, dropped 4 (DEBT-063
+  discharged at deploy).
